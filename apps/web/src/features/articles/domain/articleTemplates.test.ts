@@ -49,7 +49,6 @@ test('ADR-0177 新建弹窗与空态接入常用模板快选与双入口内容�
     'utf-8',
   );
   assert.match(pageSrc, /article-empty-quickstart/);
-  assert.match(pageSrc, /article-folder-quickstart/);
   assert.match(pageSrc, /handleQuickCreateFromTemplate/);
 
   const treeSrc = readFileSync(

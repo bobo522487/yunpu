@@ -43,9 +43,9 @@ import { type FlattenedItem, type SensorContext, type TreeItem as TreeItemType }
 import { applyTreeCollapse } from './treeCollapse';
 import { StaticTree } from './StaticTree';
 import { SortableTreeItem } from './components/SortableTreeItem';
-import { TreeItem, type TreeExtraMenuItem } from './components/TreeItem';
+import { TreeItem, type TreeExtraMenuItem, type TreeMenuRenderHelpers } from './components/TreeItem';
 
-const indentationWidth = 22;
+const indentationWidth = 24;
 
 const dropAnimationConfig: DropAnimation = {
   duration: 200,
@@ -105,6 +105,7 @@ interface TreeProps {
   onItemsChange: (items: TreeItemType[]) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
+  renderMenuContent?: (item: FlattenedItem, helpers: TreeMenuRenderHelpers) => React.ReactNode;
   alwaysShowActions?: boolean;
   getExtraMenuItems?: (item: FlattenedItem) => TreeExtraMenuItem[];
   activeId?: string | null;
@@ -139,6 +140,7 @@ function DraggableTree({
   onItemsChange,
   renderIcon,
   renderActions,
+  renderMenuContent,
   alwaysShowActions,
   getExtraMenuItems,
   activeId: selectedId,
@@ -449,6 +451,7 @@ function DraggableTree({
                 onDuplicate={onDuplicate}
                 renderIcon={renderIcon}
                 renderActions={renderActions}
+                renderMenuContent={renderMenuContent}
                 alwaysShowActions={alwaysShowActions}
                 extraMenuItems={getExtraMenuItems ? getExtraMenuItems(item) : undefined}
                 onClick={onSelect}

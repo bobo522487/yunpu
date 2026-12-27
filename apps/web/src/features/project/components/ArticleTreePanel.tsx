@@ -1,13 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FileText,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  Plus,
-} from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   DropdownMenu,
@@ -15,6 +7,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  NocoFolderIcon,
+  NocoFolderOpenIcon,
+  NocoPlusCircleIcon,
+} from '@/components/icons/nocodb-tree-icons';
 import { Tree } from '../../../components/common/Tree/Tree';
 import {
   diffTreeCollapseState,
@@ -42,6 +39,10 @@ import {
 import { useBooksQuery } from '../../books/queries';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { updateFolderRequest } from '../../lineage/api';
+import {
+  FolderMoreMenuContent,
+  LeafMoreMenuContent,
+} from './TreeNodeMoreMenu';
 
 interface ArticleModalState {
   open: boolean;
@@ -100,15 +101,28 @@ export const ArticleTreePanel: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
   const { data: books = [] } = useBooksQuery(canWrite ? activeProjectId : '');
 
+  const rawSelectedId = selectedNodeIdByProject[activeProjectId];
   const activeNodeId =
-    selectedNodeIdByProject[activeProjectId] ??
-    (findFirstArticleId(treeItems) || String(treeItems[0]?.id || ''));
+    rawSelectedId && articlesById.has(rawSelectedId)
+      ? rawSelectedId
+      : findFirstArticleId(treeItems) || '';
+
+  const folderOptions = useMemo(
+    () =>
+      Array.from(foldersById.values())
+        .sort((a, b) => a.seq - b.seq)
+        .map((folder) => ({ id: folder.id, name: folder.name })),
+    [foldersById],
+  );
 
   const handleSelect = (item: FlattenedItem) => {
-    if (item.type === 'folder' && activeNodeId === String(item.id)) {
-      setFolderCollapsed(activeProjectId, String(item.id), !item.collapsed);
-    }
+    if (item.type === 'folder') return;
     selectNode(activeProjectId, String(item.id));
+  };
+
+  const handleToggleFolderCollapse = (folderId: string) => {
+    if (!activeProjectId) return;
+    setFolderCollapsed(activeProjectId, folderId, !collapsedFolders[folderId]);
   };
 
   const handleExpandAllFolders = () => {
@@ -123,6 +137,52 @@ export const ArticleTreePanel: React.FC = () => {
       next[folderId] = true;
     }
     setCollapsedFolders(activeProjectId, next);
+  };
+
+  const handleMoveArticleToFolder = async (
+    articleId: string,
+    targetFolderId: string | null,
+  ) => {
+    if (!activeProjectId) return;
+    const doc = articlesById.get(articleId);
+    if (!doc || (doc.folderId ?? null) === targetFolderId) return;
+    setActionError(null);
+    try {
+      const siblingCount = Array.from(articlesById.values()).filter(
+        (item) => (item.folderId ?? null) === targetFolderId,
+      ).length;
+      await updateArticleRequest(activeProjectId, articleId, {
+        folderId: targetFolderId,
+        seq: siblingCount,
+        version: doc.version,
+      });
+      if (targetFolderId) {
+        setFolderCollapsed(activeProjectId, targetFolderId, false);
+      }
+      await invalidateArticlesDirectory(queryClient, activeProjectId);
+    } catch (err) {
+      setActionError(errorMessage(err));
+    }
+  };
+
+  const handleCreateFolderAndMoveArticle = async (articleId: string) => {
+    if (!activeProjectId) return;
+    const doc = articlesById.get(articleId);
+    if (!doc) return;
+    setActionError(null);
+    try {
+      const newFolderId = await addFolder();
+      if (!newFolderId) return;
+      await updateArticleRequest(activeProjectId, articleId, {
+        folderId: newFolderId,
+        seq: 0,
+        version: doc.version,
+      });
+      setFolderCollapsed(activeProjectId, newFolderId, false);
+      await invalidateArticlesDirectory(queryClient, activeProjectId);
+    } catch (err) {
+      setActionError(errorMessage(err));
+    }
   };
 
   const openCreateModal = (parentId?: string) => {
@@ -154,6 +214,23 @@ export const ArticleTreePanel: React.FC = () => {
         status: doc?.status,
         privacy: doc?.privacy,
       },
+    });
+  };
+
+  const handleRemoveNode = (id: string) => {
+    setActionError(null);
+    if (foldersById.has(id)) {
+      void removeNode(id).catch((err) => setActionError(errorMessage(err)));
+      return;
+    }
+    const title = articlesById.get(id)?.title || '该谱文';
+    const warning = formatBookReferenceWarning(
+      findBooksReferencingArticle(id, books),
+    );
+    setPendingDelete({
+      id,
+      title,
+      description: warning || '删除后不可恢复。',
     });
   };
 
@@ -225,9 +302,9 @@ export const ArticleTreePanel: React.FC = () => {
   const renderIcon = (item: FlattenedItem) => {
     if (item.type === 'folder') {
       return item.collapsed ? (
-        <Folder size={15} className="text-foreground/75" />
+        <NocoFolderIcon size={16} tinted className="text-foreground/75" />
       ) : (
-        <FolderOpen size={15} className="text-foreground/75" />
+        <NocoFolderOpenIcon size={16} tinted className="text-foreground/75" />
       );
     }
     return (
@@ -259,7 +336,7 @@ export const ArticleTreePanel: React.FC = () => {
                   data-testid="article-tree-create-btn"
                   className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg border border-border/70 bg-background/80 px-2.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <Plus size={16} className="shrink-0 text-primary" />
+                  <NocoPlusCircleIcon size={16} className="shrink-0 text-primary" />
                   <span>新建</span>
                 </button>
               </DropdownMenuTrigger>
@@ -278,7 +355,7 @@ export const ArticleTreePanel: React.FC = () => {
                   }}
                   className="cursor-pointer gap-2 text-[13px]"
                 >
-                  <FolderPlus size={14} className="text-muted-foreground" />
+                  <NocoFolderIcon size={15} className="text-muted-foreground" />
                   <span>新建文件夹</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -301,59 +378,61 @@ export const ArticleTreePanel: React.FC = () => {
                 void handleTreeChange(next);
               }}
               activeId={activeNodeId}
+              onCollapse={handleToggleFolderCollapse}
               onSelect={handleSelect}
               draggable={canWrite}
-              onEdit={canWrite ? openEditModal : undefined}
-              editLabel="编辑属性"
-              canEdit={canWrite ? (item) => item.type === 'article' : undefined}
               onRename={canWrite ? (id, name) => {
                 setActionError(null);
                 void renameNode(id, name).catch((err) =>
                   setActionError(errorMessage(err)),
                 );
               } : undefined}
-              onRemove={canWrite ? (id) => {
-                setActionError(null);
-                if (foldersById.has(id)) {
-                  void removeNode(id).catch((err) =>
-                    setActionError(errorMessage(err)),
-                  );
-                  return;
-                }
-                const title = articlesById.get(id)?.title || '该谱文';
-                const warning = formatBookReferenceWarning(
-                  findBooksReferencingArticle(id, books),
-                );
-                setPendingDelete({
-                  id,
-                  title,
-                  description: warning || '删除后不可恢复。',
-                });
-              } : undefined}
               onAdd={canWrite ? (id) => openCreateModal(id) : undefined}
-              onDuplicate={canWrite ? (id) => {
-                setActionError(null);
-                void duplicateNode(id).catch((err) =>
-                  setActionError(errorMessage(err)),
-                );
-              } : undefined}
-              getExtraMenuItems={(item) => {
-                if (item.type !== 'folder') return [];
-                return [
-                  {
-                    key: 'expand-all',
-                    label: '展开全部',
-                    icon: <ChevronsUpDown size={13} className="text-muted-foreground" />,
-                    onClick: handleExpandAllFolders,
-                  },
-                  {
-                    key: 'collapse-all',
-                    label: '收起全部',
-                    icon: <ChevronsDownUp size={13} className="text-muted-foreground" />,
-                    onClick: handleCollapseAllFolders,
-                  },
-                ];
-              }}
+              renderMenuContent={
+                canWrite
+                  ? (item, { startEditing }) => {
+                      const itemId = String(item.id);
+                      if (item.type === 'folder') {
+                        return (
+                          <FolderMoreMenuContent
+                            onExpandAll={handleExpandAllFolders}
+                            onCollapseAll={handleCollapseAllFolders}
+                            onRename={startEditing}
+                            onDelete={() => handleRemoveNode(itemId)}
+                          />
+                        );
+                      }
+                      const doc = articlesById.get(itemId);
+                      return (
+                        <LeafMoreMenuContent
+                          idLabel="谱文 ID"
+                          itemId={itemId}
+                          entityNoun="谱文"
+                          onRename={startEditing}
+                          editAction={{
+                            label: '编辑属性',
+                            onClick: () => openEditModal(itemId),
+                          }}
+                          onDuplicate={() => {
+                            setActionError(null);
+                            void duplicateNode(itemId).catch((err) =>
+                              setActionError(errorMessage(err)),
+                            );
+                          }}
+                          folders={folderOptions}
+                          currentFolderId={doc?.folderId ?? null}
+                          onMoveToFolder={(targetFolderId) => {
+                            void handleMoveArticleToFolder(itemId, targetFolderId);
+                          }}
+                          onCreateFolderAndMove={() => {
+                            void handleCreateFolderAndMoveArticle(itemId);
+                          }}
+                          onDelete={() => handleRemoveNode(itemId)}
+                        />
+                      );
+                    }
+                  : undefined
+              }
               renderIcon={renderIcon}
               collapsible
               removable={canWrite}

@@ -2,9 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
-  ArrowRight,
-  FileText,
-  FolderOpen,
   FolderPlus,
   Plus,
   ScrollText,
@@ -29,10 +26,7 @@ import {
   resolveReferencingBooksForArticle,
 } from '../domain/articleBookLayout';
 
-import {
-  extractPlainTextFromHtml,
-  findFirstArticleId,
-} from '../articleData';
+import { findFirstArticleId } from '../articleData';
 import { getArticleTemplate } from '../domain/articleTemplates';
 
 const QUICKSTART_TEMPLATES = [
@@ -42,7 +36,6 @@ const QUICKSTART_TEMPLATES = [
   { id: 'motto', label: '祖训家规' },
   { id: 'biography', label: '人物传略' },
 ] as const;
-import { contentJsonToHtml } from '../domain/articleContentCodec';
 import {
   useArticleActions,
   useProjectArticlesSnapshot,
@@ -50,13 +43,6 @@ import {
 import { WordArticleEditor } from '../components/WordArticleEditor';
 import { ArticleConflictDialog } from '../components/ArticleConflictDialog';
 import { ArticleMetaModal } from '../components/ArticleMetaModal';
-
-function formatArticleUpdatedAt(raw: string): string {
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return raw;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
-}
 
 const ArticlesPage: React.FC = () => {
   const navigate = useNavigate();
@@ -107,34 +93,20 @@ const ArticlesPage: React.FC = () => {
   }, [activeProjectId, routeSearch.articleId, selectArticleNode]);
 
   const defaultArticleId = useMemo(
-    () =>
-      findFirstArticleId(articleTree) ||
-      (articleTree[0]?.id ? String(articleTree[0].id) : ''),
+    () => findFirstArticleId(articleTree) || '',
     [articleTree],
   );
 
   const selectedArticleNodeId =
     selectedArticleNodeIdByProject[activeProjectId] ?? defaultArticleId;
 
-  const selectedArticleNode = useMemo(
-    () =>
-      (selectedArticleNodeId
-        ? findItemDeep(articleTree, selectedArticleNodeId)
-        : null) ||
-      (defaultArticleId ? findItemDeep(articleTree, defaultArticleId) : null) ||
-      articleTree[0] ||
-      null,
-    [articleTree, selectedArticleNodeId, defaultArticleId],
-  );
-
-  const filteredVolumeChildren = useMemo(() => {
-    if (!selectedArticleNode?.children?.length) return [];
-    return selectedArticleNode.children.map((child) => {
-      const childId = String(child.id);
-      const doc = articlesById.get(childId);
-      return { child, doc };
-    });
-  }, [selectedArticleNode, articlesById]);
+  const selectedArticleNode = useMemo(() => {
+    const candidate = selectedArticleNodeId
+      ? findItemDeep(articleTree, selectedArticleNodeId)
+      : null;
+    if (candidate && candidate.type === 'article') return candidate;
+    return defaultArticleId ? findItemDeep(articleTree, defaultArticleId) : null;
+  }, [articleTree, selectedArticleNodeId, defaultArticleId]);
 
   const activeArticleDoc = useMemo(() => {
     if (!selectedArticleNode || selectedArticleNode.type !== 'article') {
@@ -197,11 +169,7 @@ const ArticlesPage: React.FC = () => {
   const handleQuickCreateFromTemplate = (templateId: string) => {
     const template = getArticleTemplate(templateId);
     if (!template) return;
-    const targetParentId =
-      selectedArticleNode?.type === 'folder'
-        ? String(selectedArticleNode.id)
-        : undefined;
-    void addArticle(targetParentId, {
+    void addArticle(undefined, {
       title: template.name,
       subtitle: template.defaultSubtitle,
       author: activeProject?.hallName
@@ -313,9 +281,6 @@ const ArticlesPage: React.FC = () => {
           params: { projectId: activeProjectId },
         },
         { label: '谱文' },
-        ...(selectedArticleNode?.type === 'folder'
-          ? [{ label: selectedArticleNode.data?.name || '文件夹' }]
-          : []),
       ]}
       headerActions={
         canWrite ? (
@@ -347,9 +312,7 @@ const ArticlesPage: React.FC = () => {
       }
       footerLeading={
         <span className="tabular-nums">
-          {selectedArticleNode?.type === 'folder'
-            ? `当前文件夹共 ${selectedArticleNode.children?.length || 0} 篇谱文`
-            : `共 ${articlesById.size} 篇谱文`}
+          共 {articlesById.size} 篇谱文
         </span>
       }
       footerTrailing={
@@ -393,172 +356,62 @@ const ArticlesPage: React.FC = () => {
           </div>
         </div>
 
-        {selectedArticleNode?.type === 'folder' ? (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-[14px] font-semibold text-foreground min-w-0">
-                <FolderOpen size={16} className="text-primary shrink-0" />
-                <span className="truncate">
-                  {selectedArticleNode.data?.name || '文件夹'}
-                </span>
-                <span className="text-[12px] font-medium text-muted-foreground tabular-nums shrink-0">
-                  ({selectedArticleNode.children?.length || 0} 篇)
-                </span>
-              </div>
-
-            </div>
-
-            {selectedArticleNode.children?.length ? (
-              <div className="space-y-4">
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {filteredVolumeChildren.map(({ child, doc }) => {
-                  const childId = String(child.id);
-                  const snippet = extractPlainTextFromHtml(
-                    doc?.contentJson ? contentJsonToHtml(doc.contentJson) : ''
-                  ).slice(0, 88);
-                  return (
-                    <button
-                      key={childId}
-                      type="button"
-                      onClick={() =>
-                        selectArticleNode(activeProjectId, childId)
-                      }
-                      className="flex flex-col justify-between gap-3 p-4 rounded-xl border border-border bg-card hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-card-hover)] transition-all text-left cursor-pointer group"
-                    >
-                      <div className="space-y-1.5 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                            <FileText
-                              size={15}
-                              className="text-primary shrink-0"
-                            />
-                            <span className="text-[14px] font-semibold text-foreground truncate group-hover:text-primary transition-colors">
-                              {doc?.title || child.data?.name || childId}
-                            </span>
-
-                          </div>
-                          <ArrowRight
-                            size={14}
-                            className="text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0"
-                          />
-                        </div>
-                        {snippet && (
-                          <p className="text-[12px] text-muted-foreground leading-relaxed line-clamp-2">
-                            {snippet}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 text-[12px] text-muted-foreground tabular-nums pt-2 border-t border-border/60">
-                        <span>{doc?.wordCount ?? 0} 字</span>
-                        {doc?.updatedAt && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="truncate">{formatArticleUpdatedAt(doc.updatedAt)}</span>
-                          </>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-border bg-card/50 py-12 px-6 text-center space-y-3">
-                <p className="text-[13px] text-muted-foreground">
-                  {canWrite
-                    ? '该文件夹下暂无谱文，点击右上角「新建谱文」或从左侧目录拖拽篇章移入。'
-                    : '该文件夹下暂无谱文。'}
-                </p>
-                {canWrite && (
-                  <div className="space-y-3 pt-1">
-                    <div
-                      className="flex flex-wrap items-center justify-center gap-2"
-                      data-testid="article-folder-quickstart"
-                    >
-                      {QUICKSTART_TEMPLATES.map((tpl) => (
-                        <Button
-                          key={tpl.id}
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleQuickCreateFromTemplate(tpl.id)}
-                          className="h-8 text-[12px]"
-                        >
-                          + {tpl.label}
-                        </Button>
-                      ))}
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setIsCreateArticleOpen(true)}
-                      className="h-8 gap-1.5 text-[13px]"
-                    >
-                      <Plus size={14} /> 自定义新建谱文
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
+        <div className="rounded-xl border border-dashed border-border bg-card/60 py-12 px-6 text-center space-y-4">
+          <div className="w-11 h-11 rounded-xl bg-[var(--surface-subtle)] border border-border mx-auto flex items-center justify-center text-primary">
+            <ScrollText size={20} />
           </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-border bg-card/60 py-12 px-6 text-center space-y-4">
-            <div className="w-11 h-11 rounded-xl bg-[var(--surface-subtle)] border border-border mx-auto flex items-center justify-center text-primary">
-              <ScrollText size={20} />
-            </div>
-            <div className="space-y-1">
-              <h2 className="yp-h2 text-foreground">
-                {canWrite ? '开始编修家族谱文' : '暂无家族谱文'}
-              </h2>
-              <p className="text-[13px] text-muted-foreground max-w-md mx-auto leading-relaxed">
-                {canWrite
-                  ? '可在左侧谱文目录中新建文件夹与谱文篇章，使用右侧简易 Word 编辑器撰写谱序、凡例、家训与传记。'
-                  : '当前家族尚未编修谱文，可联系家族编辑者或所有者添加。'}
-              </p>
-            </div>
-            {canWrite && (
-              <div className="space-y-3 pt-1">
-                <div
-                  className="flex flex-wrap items-center justify-center gap-2"
-                  data-testid="article-empty-quickstart"
-                >
-                  {QUICKSTART_TEMPLATES.map((tpl) => (
-                    <Button
-                      key={tpl.id}
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleQuickCreateFromTemplate(tpl.id)}
-                      className="h-8 text-[12px]"
-                    >
-                      + {tpl.label}
-                    </Button>
-                  ))}
-                </div>
-                <div className="flex items-center justify-center gap-2.5">
+          <div className="space-y-1">
+            <h2 className="yp-h2 text-foreground">
+              {canWrite ? '开始编修家族谱文' : '暂无家族谱文'}
+            </h2>
+            <p className="text-[13px] text-muted-foreground max-w-md mx-auto leading-relaxed">
+              {canWrite
+                ? '可在左侧谱文目录中新建文件夹与谱文篇章，使用右侧简易 Word 编辑器撰写谱序、凡例、家训与传记。'
+                : '当前家族尚未编修谱文，可联系家族编辑者或所有者添加。'}
+            </p>
+          </div>
+          {canWrite && (
+            <div className="space-y-3 pt-1">
+              <div
+                className="flex flex-wrap items-center justify-center gap-2"
+                data-testid="article-empty-quickstart"
+              >
+                {QUICKSTART_TEMPLATES.map((tpl) => (
                   <Button
+                    key={tpl.id}
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      void addArticleFolder().catch((err) =>
-                        toast.error(`新建文件夹失败：${err instanceof Error ? err.message : '未知错误'}`),
-                      );
-                    }}
-                    className="h-8 gap-1.5 text-[13px]"
+                    onClick={() => handleQuickCreateFromTemplate(tpl.id)}
+                    className="h-8 text-[12px]"
                   >
-                    <FolderPlus size={14} /> 新建文件夹
+                    + {tpl.label}
                   </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => setIsCreateArticleOpen(true)}
-                    className="h-8 gap-1.5 text-[13px]"
-                  >
-                    <Plus size={14} /> 新建谱文
-                  </Button>
-                </div>
+                ))}
               </div>
-            )}
-          </div>
-        )}
+              <div className="flex items-center justify-center gap-2.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void addArticleFolder().catch((err) =>
+                      toast.error(`新建文件夹失败：${err instanceof Error ? err.message : '未知错误'}`),
+                    );
+                  }}
+                  className="h-8 gap-1.5 text-[13px]"
+                >
+                  <FolderPlus size={14} /> 新建文件夹
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setIsCreateArticleOpen(true)}
+                  className="h-8 gap-1.5 text-[13px]"
+                >
+                  <Plus size={14} /> 新建谱文
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {articleConflict ? (
@@ -578,27 +431,20 @@ const ArticlesPage: React.FC = () => {
         mode="create"
         initialValue={{
           title: '',
-          subtitle:
-            selectedArticleNode?.type === 'folder'
-              ? selectedArticleNode.data?.name
-              : '',
+          subtitle: '',
           author: activeProject?.hallName
             ? `${activeProject.hallName}编委会`
             : '家族编委会',
         }}
         onClose={() => setIsCreateArticleOpen(false)}
         onSubmit={(values) => {
-          const targetParentId =
-            selectedArticleNode?.type === 'folder'
-              ? String(selectedArticleNode.id)
-              : undefined;
           const template = values.templateId
             ? getArticleTemplate(values.templateId)
             : undefined;
           const contentHtml = template
             ? template.buildContent(seedContext)
             : undefined;
-          void addArticle(targetParentId, {
+          void addArticle(undefined, {
             ...values,
             docType: template?.docType ?? 'custom',
             contentHtml,

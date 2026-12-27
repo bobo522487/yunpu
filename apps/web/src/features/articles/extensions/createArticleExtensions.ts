@@ -41,6 +41,7 @@ export function createArticleExtensions(options?: {
   getPeople?: () => MentionCandidate[];
   getProjectId?: () => string;
   getInjectedHeader?: () => ArticleInjectedHeaderState | null;
+  onOpenImageLibrary?: () => void;
   withFigureView?: boolean;
   withPagination?: boolean;
   sheetSpec?: PaginatedSheetDimensions;
@@ -94,7 +95,9 @@ export function createArticleExtensions(options?: {
     TableRowPlus,
     TableHeaderPlus,
     TableCellPlus,
-    SlashCommand,
+    SlashCommand.configure({
+      onOpenImageLibrary: options?.onOpenImageLibrary,
+    }),
     PersonMentionSuggestion.configure({ getPeople }),
   ];
 

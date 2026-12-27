@@ -744,3 +744,257 @@
     box-shadow: none !important;
   }
 }
+
+/* NocoDB-aligned Pure-White Flow Article Editor (ADR-0197) */
+.article-flow-prose {
+  font-family: 'Inter', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 15.5px;
+  line-height: 1.72;
+  color: #1f293a;
+  word-break: break-word;
+}
+
+.dark .article-flow-prose {
+  color: var(--foreground);
+}
+
+.article-flow-prose[data-font-preset='serif'] {
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
+}
+
+.article-flow-prose[data-font-preset='kai'] {
+  font-family: 'LXGW WenKai GB', 'Kaiti SC', 'KaiTi', 'Noto Serif SC', serif;
+}
+
+.article-flow-prose .ProseMirror {
+  outline: none;
+  min-height: 52vh;
+  background: transparent;
+}
+
+.article-flow-prose p {
+  margin: 0.55em 0;
+  text-indent: 0;
+}
+
+.article-flow-prose h1 {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+  margin: 1.15em 0 0.45em;
+  text-indent: 0;
+}
+
+.article-flow-prose h2 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  margin: 1.05em 0 0.4em;
+  text-indent: 0;
+}
+
+.article-flow-prose h3 {
+  font-size: 17.5px;
+  font-weight: 600;
+  line-height: 1.44;
+  margin: 0.9em 0 0.35em;
+  text-indent: 0;
+}
+
+.article-flow-prose h1:first-child,
+.article-flow-prose h2:first-child,
+.article-flow-prose h3:first-child {
+  margin-top: 0.25em;
+}
+
+.article-flow-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+  pointer-events: none;
+  height: 0;
+  text-indent: 0;
+}
+
+.article-flow-prose [contenteditable='false'] p.is-editor-empty:first-child::before {
+  display: none;
+}
+
+.article-flow-prose ul {
+  list-style-type: disc;
+  padding-left: 1.55em;
+  margin: 0.6em 0;
+}
+
+.article-flow-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.55em;
+  margin: 0.6em 0;
+}
+
+.article-flow-prose li {
+  margin: 0.22em 0;
+}
+
+.article-flow-prose li p {
+  margin: 0.15em 0;
+  text-indent: 0;
+}
+
+.article-flow-prose blockquote {
+  margin: 0.9em 0;
+  padding: 0.5em 1em;
+  border-left: 3px solid var(--border-strong);
+  background-color: var(--surface-subtle);
+  border-radius: 0 6px 6px 0;
+  color: var(--muted-foreground);
+  font-style: normal;
+}
+
+.article-flow-prose blockquote p {
+  margin: 0.25em 0;
+  text-indent: 0;
+}
+
+.article-flow-prose hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.4em 0;
+}
+
+.article-flow-prose table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 1em 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.55;
+  border-radius: 6px;
+}
+
+.article-flow-prose th,
+.article-flow-prose td {
+  min-width: 1em;
+  border: 1px solid var(--border);
+  padding: 7px 10px;
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.article-flow-prose th {
+  font-weight: 600;
+  text-align: left;
+  background-color: var(--surface-subtle);
+}
+
+.article-flow-prose .selectedCell:after {
+  z-index: 2;
+  position: absolute;
+  content: "";
+  inset: 0;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  pointer-events: none;
+}
+
+.article-flow-prose .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background-color: color-mix(in oklab, var(--primary) 50%, transparent);
+  pointer-events: none;
+}
+
+.article-flow-prose .puwen-figure,
+.article-flow-prose .image-plus-wrapper {
+  margin: 1.15em auto;
+  text-align: center;
+}
+
+.article-flow-prose .puwen-figure img,
+.article-flow-prose .image-plus-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.article-flow-prose .puwen-figure figcaption {
+  margin-top: 0.4em;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  text-indent: 0;
+}
+
+.article-flow-prose .puwen-interlinear {
+  display: inline-grid;
+  grid-template-rows: 1fr 1fr;
+  font-size: 0.58em;
+  line-height: 1.18;
+  vertical-align: middle;
+  text-indent: 0;
+}
+
+.article-flow-prose .puwen-person-mention {
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--accent-foreground);
+  font-weight: 500;
+}
+
+.article-flow-prose .puwen-person-mention.is-missing {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+.article-flow-prose .puwen-footnote {
+  font-size: 0.75em;
+  vertical-align: super;
+  color: var(--primary);
+}
+
+.article-flow-prose .puwen-page-break {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 1.5em 0;
+  height: 20px;
+  user-select: none;
+  cursor: pointer;
+}
+
+.article-flow-prose .puwen-page-break::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.article-flow-prose .puwen-page-break-label {
+  position: relative;
+  z-index: 1;
+  padding: 1px 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+}
+
+.article-flow-prose .puwen-page-break.ProseMirror-selectednode::before {
+  border-top-color: var(--primary);
+}
+
+.article-flow-prose .puwen-page-break.ProseMirror-selectednode .puwen-page-break-label {
+  border-color: var(--primary);
+  color: var(--primary);
+}

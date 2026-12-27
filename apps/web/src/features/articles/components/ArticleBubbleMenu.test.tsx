@@ -115,7 +115,7 @@ async function waitForBubbleMenuHidden(timeoutMs = 1500): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const tippyBox = document.querySelector<HTMLElement>('[data-tippy-root] .tippy-box');
-    const btn = document.querySelector<HTMLElement>('button[aria-label="字体"]');
+    const btn = document.querySelector<HTMLElement>('button[aria-label="粗体 (Ctrl+B)"]');
     const visible =
       tippyBox &&
       btn &&
@@ -139,7 +139,7 @@ async function clickButtonByText(root: ParentNode, text: string): Promise<void> 
 }
 
 describe('ArticleBubbleMenu interactive formatting', () => {
-  it('applies font family, font size, steppers, marks, color, line height, align, and clear format via real pointer clicks in StrictMode', async () => {
+  it('applies inline marks, color, block types (including 正文), align, clear format and exposes reserved AI writing slot without comment button', async () => {
     let editorRef: Editor | null = null;
     const { unmount } = await render(
       <StrictMode>
@@ -156,32 +156,8 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     const editor = editorRef!;
 
     editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
-    const fontBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="字体"]');
 
-    // 1. Font family dropdown
-    await userEvent.click(fontBtn);
-    const fontDropdown = await waitForSelector<HTMLElement>('[data-tippy-root] .overflow-y-auto');
-    await clickButtonByText(fontDropdown, '霞鹜文楷');
-    const lxgw = FONT_FAMILIES.find((f) => f.shortLabel === '霞鹜文楷')!;
-    expect(editor.getAttributes('textStyle').fontFamily).toBe(lxgw.value);
-
-    // 2. Font size dropdown
-    const sizeBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="字号"]');
-    await userEvent.click(sizeBtn);
-    const sizeDropdown = await waitForSelector<HTMLElement>('[data-tippy-root] .overflow-y-auto');
-    await clickButtonByText(sizeDropdown, '二号');
-    expect(editor.getAttributes('textStyle').fontSize).toBe('29px');
-
-    // 3. A+ / A- steppers
-    const incBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="增大字号"]');
-    await userEvent.click(incBtn);
-    expect(editor.getAttributes('textStyle').fontSize).toBe('32px');
-
-    const decBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="减小字号"]');
-    await userEvent.click(decBtn);
-    expect(editor.getAttributes('textStyle').fontSize).toBe('29px');
-
-    // 4. Bold / Italic / Underline
+    // 1. Bold / Italic / Underline / Strike
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="粗体 (Ctrl+B)"]'));
     expect(editor.isActive('bold')).toBe(true);
 
@@ -191,43 +167,48 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="下划线 (Ctrl+U)"]'));
     expect(editor.isActive('underline')).toBe(true);
 
-    // 5. Text color
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="删除线"]'));
+    expect(editor.isActive('strike')).toBe(true);
+
+    // 2. Text color
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="文字颜色"]'));
     const redBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="朱砂红"]');
     await userEvent.click(redBtn);
     expect(editor.getAttributes('textStyle').color).toBe('#991B1B');
 
-    // 6. Line height (unified 1.2–2.0 presets)
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="行距"]'));
-    await waitForSelector<HTMLButtonElement>('button[aria-label="行距"][aria-expanded="true"]');
-    const tippyRoot = document.querySelector('[data-tippy-root]')!;
-    await clickButtonByText(tippyRoot, '1.75 倍');
-    expect(editor.getAttributes('paragraph').lineHeight).toBe('1.75');
+    // 3. Block transforms: H2 -> 正文 -> Quote -> BulletList -> 正文
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="标题 2"]'));
+    expect(editor.isActive('heading', { level: 2 })).toBe(true);
 
-    // 7. Alignment
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="正文"]'));
+    expect(editor.isActive('heading')).toBe(false);
+    expect(editor.isActive('paragraph')).toBe(true);
+
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="引用块"]'));
+    expect(editor.isActive('blockquote')).toBe(true);
+
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="引用块"]'));
+    expect(editor.isActive('blockquote')).toBe(false);
+
+    // 4. Alignment
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="对齐方式"]'));
     await waitForSelector<HTMLButtonElement>('button[aria-label="对齐方式"][aria-expanded="true"]');
+    const tippyRoot = document.querySelector('[data-tippy-root]')!;
     await clickButtonByText(tippyRoot, '居中对齐');
     expect(editor.isActive({ textAlign: 'center' })).toBe(true);
 
-    // 8. Clear formatting (also removes first-line 2-char indent)
+    // 5. Reserved AI writing button present & disabled, no comment button
+    const aiBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-ai-writing-btn"]');
+    expect(aiBtn.disabled).toBe(true);
+    expect(document.querySelector('[data-testid="article-bubble-menu"] button[aria-label*="评论"]')).toBeNull();
+
+    // 6. Clear formatting (also removes first-line 2-char indent)
     editor.chain().focus().setTextIndent('2em').setTextSelection({ from: 1, to: 5 }).run();
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="清除格式"]'));
     expect(editor.isActive('bold')).toBe(false);
-    expect(editor.getAttributes('textStyle').fontFamily).toBeUndefined();
-    expect(editor.getAttributes('textStyle').fontSize).toBeUndefined();
     expect(editor.getAttributes('paragraph').textIndent).toBe('0');
     const firstParagraph = document.querySelector('.article-word-prose p') as HTMLElement;
     expect(getComputedStyle(firstParagraph).textIndent).toBe('0px');
-
-    // 9. Heading selection preserves explicit 16px (小四) instead of unsetting back to heading default
-    editor.chain().focus().setHeading({ level: 1 }).setTextSelection({ from: 1, to: 5 }).run();
-    const headingSizeBtn = await waitForSelector<HTMLButtonElement>('[data-tippy-root] button[aria-label="字号"]');
-    expect(headingSizeBtn.textContent).toContain('二号');
-    await userEvent.click(headingSizeBtn);
-    const headingSizeDropdown = await waitForSelector<HTMLElement>('[data-tippy-root] .overflow-y-auto');
-    await clickButtonByText(headingSizeDropdown, '小四');
-    expect(editor.getAttributes('textStyle').fontSize).toBe('16px');
 
     unmount();
   });
@@ -249,7 +230,7 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     const editor = editorRef!;
 
     editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
-    await waitForSelector<HTMLButtonElement>('button[aria-label="字体"]');
+    await waitForSelector<HTMLButtonElement>('button[aria-label="粗体 (Ctrl+B)"]');
 
     await screen.rerender(
       <StrictMode>

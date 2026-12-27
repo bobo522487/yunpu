@@ -1,140 +1,96 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
-  BookCheck,
-  BookOpen,
   CheckCircle2,
   Eye,
-  FileText,
+  History,
   ListTree,
-  Maximize2,
-  Minimize2,
-  Minus,
-  Plus,
+  Play,
   RotateCw,
-  Search,
   Settings,
   SlidersHorizontal,
-  Stamp,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { useEmbeddedSidebarToggle } from '@/components/layout/project-shell-context';
 import type { BookSaveEntry } from '../queries';
 import type { BookRecord } from '../types';
-import type { BookReaderToolbarState } from './BookUnifiedReaderStage';
 
 export interface BookWorkspaceTopBarProps {
   book: BookRecord;
-  books: readonly BookRecord[];
-  onSelectBook: (bookId: string) => void;
   saveState?: BookSaveEntry;
   onRetrySave?: () => void;
   onResetSave?: () => void;
   publishedEditionSeq?: number | null;
-  readerState: BookReaderToolbarState;
-  onJumpToPageNumber: (pageNo: number) => void;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onToggleFitMode: () => void;
-  onToggleSpreadMode: () => void;
-  onToggleProofWatermark: () => void;
-  onOpenSearch: () => void;
-  onToggleFullscreen: () => void;
+  hasUnpublishedChanges?: boolean;
   isGlobalSettingsActive: boolean;
   onOpenGlobalSettings: () => void;
   onOpenBuildModal: () => void;
+  onOpenLaunchPreview: () => void;
+  shareSlot?: React.ReactNode;
+  publishSlot?: React.ReactNode;
 }
 
 /**
- * 谱书工作台唯一 48px 极简单行顶栏（ADR-0196）：
- * - 左：当前谱书切换 + 静默保存状态 + 已发布版次；
- * - 中：页码跳转、单页/对开分段切换、缩放、校样水印、搜索与全屏；
- * - 右：全书设置、右侧属性栏开关、唯一主按钮「制作与导出」。
+ * NocoDB 风格谱书工作台极简单行 48px 顶栏（ADR-0200）：
+ * - 左：侧栏展开按钮 + 当前谱书标题 + 静默发布状态（草稿 / 已发 #N · 小程序可见 / 有未发布更改）+ 自动保存状态；
+ * - 右：全书设置 + 历史版本与 PDF 导出（时钟图标）+ 「预览」（Launch）+ 「分享」（Share）+ 「发布」（Publish）。
  */
 export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   book,
-  books,
-  onSelectBook,
   saveState,
   onRetrySave,
   onResetSave,
   publishedEditionSeq = null,
-  readerState,
-  onJumpToPageNumber,
-  onZoomIn,
-  onZoomOut,
-  onToggleFitMode,
-  onToggleSpreadMode,
-  onToggleProofWatermark,
-  onOpenSearch,
-  onToggleFullscreen,
+  hasUnpublishedChanges = false,
   isGlobalSettingsActive,
   onOpenGlobalSettings,
   onOpenBuildModal,
+  onOpenLaunchPreview,
+  shareSlot,
+  publishSlot,
 }) => {
   const sidebarToggle = useEmbeddedSidebarToggle();
-  const [pageDraft, setPageDraft] = useState(
-    String(readerState.currentPageNumber),
-  );
-
-  useEffect(() => {
-    setPageDraft(String(readerState.currentPageNumber));
-  }, [readerState.currentPageNumber]);
-
-  const commitPageDraft = () => {
-    const parsed = Number.parseInt(pageDraft.trim(), 10);
-    if (
-      Number.isFinite(parsed) &&
-      parsed >= 1 &&
-      parsed <= Math.max(1, readerState.totalPages)
-    ) {
-      onJumpToPageNumber(parsed);
-    } else {
-      setPageDraft(String(readerState.currentPageNumber));
-    }
-  };
+  const displayTitle = book.volumeNo
+    ? `${book.bookName} · ${book.volumeNo}`
+    : book.bookName;
 
   return (
     <header
       data-testid="book-workspace-topbar"
-      className="h-12 px-3 lg:px-4 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0"
+      className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-3 lg:px-4"
     >
-      {/* Left: Book identity / switcher & quiet save status */}
-      <div className="flex items-center gap-2 min-w-0">
+      {/* Left: Book identity, quiet publish status & auto-save state */}
+      <div className="flex min-w-0 items-center gap-2">
         {sidebarToggle}
-        {books.length > 1 ? (
-          <select
-            aria-label="切换谱书"
-            data-testid="book-topbar-switcher"
-            value={book.id}
-            onChange={(e) => onSelectBook(e.target.value)}
-            className="h-8 max-w-[200px] rounded-md border border-transparent bg-transparent px-1.5 text-[14px] font-semibold text-foreground hover:bg-accent/60 focus:border-border focus:outline-none focus:ring-2 focus:ring-ring truncate cursor-pointer transition-colors"
-          >
-            {books.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.volumeNo
-                  ? `${item.bookName} · ${item.volumeNo}`
-                  : item.bookName}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <h1 className="text-[14px] font-semibold text-foreground truncate max-w-[220px]">
-            {book.volumeNo
-              ? `${book.bookName} · ${book.volumeNo}`
-              : book.bookName}
-          </h1>
-        )}
+        <h1
+          className="max-w-[260px] truncate text-[14px] font-semibold text-foreground"
+          title={displayTitle}
+        >
+          {displayTitle}
+        </h1>
 
-        {publishedEditionSeq != null && (
+        {publishedEditionSeq != null ? (
           <button
             type="button"
             data-testid="book-published-status-pill"
             onClick={onOpenBuildModal}
-            className="hidden xl:inline-flex items-center gap-1 text-[12px] text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+            className="yp-touch-target hidden sm:inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400 transition-colors hover:bg-emerald-500/15 tabular-nums whitespace-nowrap"
           >
-            <CheckCircle2 size={12} aria-hidden />
-            <span>已发 #{publishedEditionSeq}</span>
+            <CheckCircle2 size={12} aria-hidden="true" />
+            <span>已发 #{publishedEditionSeq} · 小程序可见</span>
+            {hasUnpublishedChanges && (
+              <span
+                title="有未发布更改"
+                className="h-1.5 w-1.5 rounded-full bg-primary"
+              />
+            )}
           </button>
+        ) : (
+          <span
+            data-testid="book-draft-status-pill"
+            className="hidden sm:inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground whitespace-nowrap"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+            <span>草稿</span>
+          </span>
         )}
 
         {saveState?.status === 'saving' && (
@@ -142,7 +98,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
             data-testid="book-save-status"
             role="status"
             aria-live="polite"
-            className="text-[12px] text-muted-foreground shrink-0"
+            className="shrink-0 text-[12px] text-muted-foreground"
           >
             保存中…
           </span>
@@ -153,16 +109,16 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
             role="status"
             aria-live="polite"
             title={saveState.error}
-            className="inline-flex items-center gap-1 text-[12px] font-medium text-destructive shrink-0"
+            className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-destructive"
           >
             <span>保存失败</span>
             {onRetrySave && (
               <button
                 type="button"
                 onClick={onRetrySave}
-                className="inline-flex items-center gap-0.5 h-6 px-1.5 rounded border border-destructive/40 hover:bg-destructive/10 cursor-pointer"
+                className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-0.5 rounded border border-destructive/40 px-1.5 hover:bg-destructive/10"
               >
-                <RotateCw size={11} aria-hidden />
+                <RotateCw size={11} aria-hidden="true" />
                 <span>重试</span>
               </button>
             )}
@@ -170,7 +126,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
               <button
                 type="button"
                 onClick={onResetSave}
-                className="inline-flex items-center h-6 px-1.5 rounded border border-border hover:bg-muted cursor-pointer text-foreground"
+                className="yp-touch-target inline-flex h-6 cursor-pointer items-center rounded border border-border px-1.5 text-foreground hover:bg-muted"
               >
                 刷新
               </button>
@@ -179,176 +135,50 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
         )}
       </div>
 
-      {/* Center: Canvas navigation, single/spread toggle & zoom controls */}
-      <div className="hidden lg:flex items-center gap-2 shrink-0">
-        {/* Page jump */}
-        <div className="flex items-center gap-1 text-[12px] text-muted-foreground tabular-nums">
-          <input
-            type="text"
-            inputMode="numeric"
-            aria-label="当前页码"
-            data-testid="book-topbar-page-input"
-            value={pageDraft}
-            onChange={(e) => setPageDraft(e.target.value)}
-            onBlur={commitPageDraft}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                commitPageDraft();
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            className="w-11 h-7 rounded-md border border-border/80 bg-background px-1.5 text-center text-[12px] text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-          <span>/ {readerState.totalPages}</span>
-        </div>
-
-        <span className="h-4 w-px bg-border/80" aria-hidden />
-
-        {/* Single / Spread segmented control */}
-        <div
-          role="group"
-          aria-label="阅览模式"
-          className="inline-flex items-center rounded-md border border-border/80 bg-[var(--surface-subtle)] p-0.5"
-        >
-          <button
-            type="button"
-            data-testid="book-topbar-single-page-btn"
-            aria-pressed={!readerState.spreadMode}
-            onClick={() => {
-              if (readerState.spreadMode) onToggleSpreadMode();
-            }}
-            className={`h-6 px-2 rounded text-[12px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
-              !readerState.spreadMode
-                ? 'bg-card text-foreground shadow-2xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <FileText size={12} aria-hidden />
-            <span>单页</span>
-          </button>
-          <button
-            type="button"
-            data-testid="book-topbar-spread-page-btn"
-            aria-pressed={readerState.spreadMode}
-            onClick={() => {
-              if (!readerState.spreadMode) onToggleSpreadMode();
-            }}
-            className={`h-6 px-2 rounded text-[12px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
-              readerState.spreadMode
-                ? 'bg-card text-foreground shadow-2xs'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <BookOpen size={12} aria-hidden />
-            <span>对开</span>
-          </button>
-        </div>
-
-        <span className="h-4 w-px bg-border/80" aria-hidden />
-
-        {/* Zoom controls */}
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={onZoomOut}
-            title="缩小"
-            aria-label="缩小"
-            className="h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-          >
-            <Minus size={13} aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleFitMode}
-            title={readerState.fitMode === 'page' ? '切换适宽' : '切换适页'}
-            className="h-7 min-w-[46px] px-1.5 rounded-md text-[12px] text-foreground hover:bg-accent tabular-nums transition-colors cursor-pointer"
-          >
-            {readerState.zoomPct}%
-          </button>
-          <button
-            type="button"
-            onClick={onZoomIn}
-            title="放大"
-            aria-label="放大"
-            className="h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-          >
-            <Plus size={13} aria-hidden />
-          </button>
-        </div>
-
-        <span className="h-4 w-px bg-border/80" aria-hidden />
-
-        {/* Proof watermark, search, fullscreen */}
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            data-testid="book-topbar-proof-btn"
-            aria-pressed={readerState.showProofWatermark}
-            onClick={onToggleProofWatermark}
-            title="校样水印"
-            aria-label="校样水印"
-            className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
-              readerState.showProofWatermark
-                ? 'bg-primary/10 text-primary'
-                : 'text-muted-foreground hover:text-foreground hover:bg-accent'
-            }`}
-          >
-            <Stamp size={14} aria-hidden />
-          </button>
-          <button
-            type="button"
-            data-testid="book-topbar-search-btn"
-            onClick={onOpenSearch}
-            title="搜索谱书内容 (Ctrl+F)"
-            aria-label="搜索谱书内容"
-            className="h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-          >
-            <Search size={14} aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleFullscreen}
-            title={readerState.isFullscreen ? '退出全屏' : '全屏校样'}
-            aria-label={readerState.isFullscreen ? '退出全屏' : '全屏校样'}
-            className="h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-          >
-            {readerState.isFullscreen ? (
-              <Minimize2 size={14} aria-hidden />
-            ) : (
-              <Maximize2 size={14} aria-hidden />
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Right: Global settings & sole primary CTA */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* Right: Global settings, Versions/PDF, Launch (预览), Share (分享), Publish (发布) */}
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           data-testid="book-global-settings-btn"
           aria-pressed={isGlobalSettingsActive}
           onClick={onOpenGlobalSettings}
           title="全书设置"
-          className={`h-8 px-2.5 rounded-md text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+          className={`yp-touch-target inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors ${
             isGlobalSettingsActive
               ? 'bg-primary/10 text-primary'
-              : 'text-muted-foreground hover:text-foreground hover:bg-accent'
+              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
           }`}
         >
-          <Settings size={14} aria-hidden />
-          <span className="hidden sm:inline">全书设置</span>
+          <Settings size={14} aria-hidden="true" />
+          <span className="hidden xl:inline">全书设置</span>
         </button>
 
-        <Button
+        <button
           type="button"
-          size="sm"
           data-testid="book-publish-open-btn"
           onClick={onOpenBuildModal}
-          className="h-8 px-3 gap-1.5 text-[12px]"
+          title="历史版本与 PDF 导出"
+          aria-label="历史版本与 PDF 导出"
+          className="yp-touch-target inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          <BookCheck size={14} aria-hidden />
-          <span>制作与导出</span>
-        </Button>
+          <History size={15} aria-hidden="true" />
+        </button>
+
+        <span className="mx-0.5 hidden sm:block h-4 w-px bg-border/80" aria-hidden="true" />
+
+        <button
+          type="button"
+          data-testid="book-launch-preview-btn"
+          onClick={onOpenLaunchPreview}
+          title="全屏预览谱书"
+          className="yp-touch-target inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Play size={12} aria-hidden="true" />
+          <span>预览</span>
+        </button>
+
+        {shareSlot}
+        {publishSlot}
       </div>
     </header>
   );
@@ -389,7 +219,7 @@ export const BookWorkspaceMobileBar: React.FC<BookWorkspaceMobileBarProps> = ({
               : 'text-muted-foreground'
           }`}
         >
-          <Icon size={13} aria-hidden />
+          <Icon size={13} aria-hidden="true" />
           <span>{tab.label}</span>
         </button>
       );

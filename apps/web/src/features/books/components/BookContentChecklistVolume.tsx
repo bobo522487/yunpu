@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -7,6 +7,8 @@ import {
   ChevronRight,
   FilePlus,
   FileText,
+  Folder,
+  FolderOpen,
   FolderPlus,
   GitFork,
   GripVertical,
@@ -50,8 +52,6 @@ function getLeafTitle(node: CatalogLeafNode): string {
   return node.displayTitle || '系统页';
 }
 
-
-
 export interface BookContentChecklistVolumeProps {
   volume: CatalogVolume;
   isCollapsed: boolean;
@@ -68,6 +68,10 @@ export interface BookContentChecklistVolumeProps {
   onRequestAddLineage: (volume: CatalogVolume) => void;
   onSelectChapter?: (volume: CatalogVolume, chapter: CatalogChapterNode) => void;
   onRequestDelete: (target: { id: string; title: string; isChapter?: boolean }) => void;
+  /** 扁平 NocoDB 侧栏树模式（ADR-0200）：去卡片边框，以可折叠多级文件夹承载段与章节 */
+  variant?: 'standalone' | 'sidebar-tree';
+  /** 外部触发新建文件夹（章节）的递增信号 */
+  triggerAddFolderSeq?: number;
 }
 
 export const BookContentChecklistVolume: React.FC<
@@ -88,7 +92,10 @@ export const BookContentChecklistVolume: React.FC<
   onRequestAddLineage,
   onSelectChapter,
   onRequestDelete,
+  variant = 'standalone',
+  triggerAddFolderSeq = 0,
 }) => {
+  const isFlatTree = variant === 'sidebar-tree';
   const isLineageSection = volume.id === 'lineage';
   const sectionLabel =
     SECTION_META[volume.id as CatalogSectionCode]?.title ?? volume.title;
@@ -101,6 +108,24 @@ export const BookContentChecklistVolume: React.FC<
   const [newChapterTitle, setNewChapterTitle] = useState('');
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
   const [editingChapterTitle, setEditingChapterTitle] = useState('');
+  const [collapsedChapters, setCollapsedChapters] = useState<
+    Record<string, boolean>
+  >({});
+
+  useEffect(() => {
+    if (triggerAddFolderSeq > 0 && !isLineageSection) {
+      if (isCollapsed) onToggleCollapse();
+      setAddingChapter(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triggerAddFolderSeq]);
+
+  const toggleChapterCollapse = (chapterId: string) => {
+    setCollapsedChapters((prev) => ({
+      ...prev,
+      [chapterId]: !prev[chapterId],
+    }));
+  };
 
   const handleConfirmAddChapter = () => {
     const trimmed = newChapterTitle.trim();
@@ -198,112 +223,150 @@ export const BookContentChecklistVolume: React.FC<
         {(handleProps) => (
           <div
             data-testid={`book-checklist-item-${node.id}`}
-            className={`group rounded-lg border px-2 py-1.5 transition-colors ${
-              isActivePage
-                ? 'border-primary/40 bg-primary/5'
-                : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-            }`}
+            className={
+              isFlatTree
+                ? `group relative rounded-md px-1 py-1 transition-colors ${
+                    isActivePage
+                      ? 'bg-primary/10 text-primary before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
+                      : 'hover:bg-[var(--surface-hover)]'
+                  }`
+                : `group rounded-lg border px-2 py-1.5 transition-colors ${
+                    isActivePage
+                      ? 'border-primary/40 bg-primary/5'
+                      : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                  }`
+            }
           >
-            <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              {...handleProps}
-              aria-label={`拖拽排序「${title}」`}
-              title="拖拽调整顺序"
-              className="h-6 w-4 shrink-0 flex items-center justify-center rounded text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing"
-            >
-              <GripVertical size={12} />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                {...handleProps}
+                aria-label={`拖拽排序「${title}」`}
+                title="拖拽调整顺序"
+                className={`h-5 w-3.5 shrink-0 flex items-center justify-center rounded text-muted-foreground/45 hover:text-foreground cursor-grab active:cursor-grabbing ${
+                  isFlatTree
+                    ? '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity'
+                    : ''
+                }`}
+              >
+                <GripVertical size={11} />
+              </button>
 
-            <button
-              type="button"
-              aria-current={isActivePage ? 'true' : undefined}
-              onClick={() => onSelectLeaf(node.id, jumpRange?.start ?? 0)}
-              title={
-                jumpRange
-                  ? pageLabel
-                    ? `点击跳转到「${title}」（${pageLabel}）`
-                    : `点击打开「${title}」`
-                  : `点击管理「${title}」`
-              }
-              className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-            >
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                {node.nodeType === 'lineage' ? (
-                  <GitFork size={13} />
-                ) : node.nodeType === 'system' ? (
-                  <Sparkles size={13} />
+              <button
+                type="button"
+                aria-current={isActivePage ? 'true' : undefined}
+                onClick={() => onSelectLeaf(node.id, jumpRange?.start ?? 0)}
+                title={
+                  jumpRange
+                    ? pageLabel
+                      ? `点击跳转到「${title}」（${pageLabel}）`
+                      : `点击打开「${title}」`
+                    : `点击管理「${title}」`
+                }
+                className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+              >
+                {isFlatTree ? (
+                  <span
+                    className={`shrink-0 ${
+                      isActivePage ? 'text-primary' : 'text-muted-foreground'
+                    }`}
+                  >
+                    {node.nodeType === 'lineage' ? (
+                      <GitFork size={13} />
+                    ) : node.nodeType === 'system' ? (
+                      <Sparkles size={13} />
+                    ) : (
+                      <FileText size={13} />
+                    )}
+                  </span>
                 ) : (
-                  <FileText size={13} />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-foreground">
-                  {title}
-                </span>
-                {issueLabel && (
-                  <span className="block truncate text-[12px] text-amber-700 dark:text-amber-300">
-                    {issueLabel}
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                    {node.nodeType === 'lineage' ? (
+                      <GitFork size={13} />
+                    ) : node.nodeType === 'system' ? (
+                      <Sparkles size={13} />
+                    ) : (
+                      <FileText size={13} />
+                    )}
                   </span>
                 )}
-              </span>
-              {pageLabel && (
-                <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
-                  {pageLabel}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block truncate text-[12px] ${
+                      isActivePage
+                        ? 'font-semibold text-primary'
+                        : 'font-medium text-foreground'
+                    }`}
+                  >
+                    {title}
+                  </span>
+                  {issueLabel && (
+                    <span className="block truncate text-[12px] text-amber-700 dark:text-amber-300">
+                      {issueLabel}
+                    </span>
+                  )}
                 </span>
-              )}
-            </button>
+                {pageLabel && (
+                  <span className="shrink-0 text-[12px] font-mono tabular-nums text-muted-foreground/80">
+                    {pageLabel}
+                  </span>
+                )}
+              </button>
 
-            <div className="flex items-center gap-0.5 shrink-0 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
-              <button
-                type="button"
-                disabled={index === 0}
-                aria-label="上移"
-                title="上移"
-                onClick={() =>
-                  onRunCommand({
-                    type: 'move_node',
-                    volumeId: volume.id,
-                    parentChapterId,
-                    nodeId: node.id,
-                    direction: 'up',
-                  })
-                }
-                className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-              >
-                <ArrowUp size={12} />
-              </button>
-              <button
-                type="button"
-                disabled={index === total - 1}
-                aria-label="下移"
-                title="下移"
-                onClick={() =>
-                  onRunCommand({
-                    type: 'move_node',
-                    volumeId: volume.id,
-                    parentChapterId,
-                    nodeId: node.id,
-                    direction: 'down',
-                  })
-                }
-                className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-              >
-                <ArrowDown size={12} />
-              </button>
-              <button
-                type="button"
-                aria-label={`移出「${title}」`}
-                title="从本谱书移出（不影响原内容）"
-                onClick={() => onRequestDelete({ id: node.id, title })}
-                className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
+              <div className="flex items-center gap-0.5 shrink-0 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  aria-label="上移"
+                  title="上移"
+                  onClick={() =>
+                    onRunCommand({
+                      type: 'move_node',
+                      volumeId: volume.id,
+                      parentChapterId,
+                      nodeId: node.id,
+                      direction: 'up',
+                    })
+                  }
+                  className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ArrowUp size={11} />
+                </button>
+                <button
+                  type="button"
+                  disabled={index === total - 1}
+                  aria-label="下移"
+                  title="下移"
+                  onClick={() =>
+                    onRunCommand({
+                      type: 'move_node',
+                      volumeId: volume.id,
+                      parentChapterId,
+                      nodeId: node.id,
+                      direction: 'down',
+                    })
+                  }
+                  className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ArrowDown size={11} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`移出「${title}」`}
+                  title="从本谱书移出（不影响原内容）"
+                  onClick={() => onRequestDelete({ id: node.id, title })}
+                  className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
             </div>
             {subItems.length > 0 && (
-              <div className="mt-1.5 pl-12 flex flex-wrap items-center gap-1.5">
+              <div
+                className={`mt-1 flex flex-wrap items-center gap-1 ${
+                  isFlatTree ? 'pl-6' : 'pl-12'
+                }`}
+              >
                 {subItems.map((sub) => {
                   const subPageLabel = formatCatalogPageRange(sub.range.printed);
                   const isSubActive =
@@ -321,15 +384,15 @@ export const BookContentChecklistVolume: React.FC<
                           ? `跳转到「${title} · ${sub.label}」（${subPageLabel}）`
                           : `跳转到「${title} · ${sub.label}」`
                       }
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] transition-colors cursor-pointer ${
                         isSubActive
-                          ? 'border-primary/45 bg-primary/10 text-primary font-medium'
-                          : 'border-border/70 bg-background/80 text-muted-foreground hover:border-primary/35 hover:text-foreground'
+                          ? 'bg-primary/15 text-primary font-medium'
+                          : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
                       }`}
                     >
                       <span>{sub.label}</span>
                       {subPageLabel && (
-                        <span className="font-mono tabular-nums opacity-85">
+                        <span className="font-mono tabular-nums opacity-80">
                           {subPageLabel}
                         </span>
                       )}
@@ -352,6 +415,9 @@ export const BookContentChecklistVolume: React.FC<
     const isEditing = editingChapterId === chapter.id;
     const isChapterActive =
       activeItemKey === `chapter:${volume.id}:${chapter.id}`;
+    const isChapterCollapsed = Boolean(collapsedChapters[chapter.id]);
+    const FolderIcon = isChapterCollapsed ? Folder : FolderOpen;
+
     return (
       <SortableRow
         key={chapter.id}
@@ -366,22 +432,63 @@ export const BookContentChecklistVolume: React.FC<
           <div
             data-testid={`book-checklist-chapter-${chapter.id}`}
             aria-current={isChapterActive ? 'true' : undefined}
-            className={`rounded-lg border p-1.5 space-y-1 transition-colors ${
-              isChapterActive
-                ? 'border-primary/45 bg-primary/5'
-                : 'border-border/60 bg-muted/25'
-            }`}
+            className={
+              isFlatTree
+                ? 'space-y-0.5'
+                : `rounded-lg border p-1.5 space-y-1 transition-colors ${
+                    isChapterActive
+                      ? 'border-primary/45 bg-primary/5'
+                      : 'border-border/60 bg-muted/25'
+                  }`
+            }
           >
-            <div className="group flex items-center gap-1 px-1 py-0.5">
+            <div
+              className={`group flex items-center gap-1 rounded-md px-1 py-1 transition-colors ${
+                isFlatTree && isChapterActive
+                  ? 'bg-primary/10 text-primary'
+                  : isFlatTree
+                    ? 'hover:bg-[var(--surface-hover)]'
+                    : ''
+              }`}
+            >
               <button
                 type="button"
                 {...handleProps}
                 aria-label={`拖拽排序章节「${chapter.title}」`}
-                title="拖拽调整章节顺序"
-                className="h-6 w-4 shrink-0 flex items-center justify-center rounded text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing"
+                title="拖拽调整文件夹顺序"
+                className={`h-5 w-3.5 shrink-0 flex items-center justify-center rounded text-muted-foreground/45 hover:text-foreground cursor-grab active:cursor-grabbing ${
+                  isFlatTree
+                    ? '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity'
+                    : ''
+                }`}
               >
-                <GripVertical size={12} />
+                <GripVertical size={11} />
               </button>
+
+              <button
+                type="button"
+                onClick={() => toggleChapterCollapse(chapter.id)}
+                aria-label={
+                  isChapterCollapsed
+                    ? `展开文件夹「${chapter.title}」`
+                    : `收起文件夹「${chapter.title}」`
+                }
+                className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                {isChapterCollapsed ? (
+                  <ChevronRight size={12} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={12} aria-hidden="true" />
+                )}
+              </button>
+
+              <FolderIcon
+                size={13}
+                className={`shrink-0 ${
+                  isChapterActive ? 'text-primary' : 'text-muted-foreground'
+                }`}
+                aria-hidden="true"
+              />
 
               {isEditing ? (
                 <div className="flex-1 min-w-0 flex items-center gap-1">
@@ -419,8 +526,8 @@ export const BookContentChecklistVolume: React.FC<
                     setEditingChapterId(chapter.id);
                     setEditingChapterTitle(chapter.title);
                   }}
-                  title="单击管理章节，双击重命名"
-                  className="flex-1 min-w-0 text-left truncate text-[12px] font-semibold text-foreground/85 hover:text-foreground cursor-pointer"
+                  title="单击管理文件夹，双击重命名"
+                  className="flex-1 min-w-0 text-left truncate text-[12px] font-medium text-foreground cursor-pointer"
                 >
                   {chapter.title}
                 </button>
@@ -431,23 +538,29 @@ export const BookContentChecklistVolume: React.FC<
                   <button
                     type="button"
                     aria-label={`向「${chapter.title}」添加谱文`}
-                    title="向本章节添加谱文"
-                    onClick={() => onRequestAddArticle(volume, chapter)}
-                    className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
+                    title="向本文件夹添加谱文"
+                    onClick={() => {
+                      setCollapsedChapters((prev) => ({
+                        ...prev,
+                        [chapter.id]: false,
+                      }));
+                      onRequestAddArticle(volume, chapter);
+                    }}
+                    className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
                   >
-                    <FilePlus size={12} />
+                    <FilePlus size={11} />
                   </button>
                   <button
                     type="button"
                     aria-label={`重命名章节「${chapter.title}」`}
-                    title="重命名章节"
+                    title="重命名文件夹"
                     onClick={() => {
                       setEditingChapterId(chapter.id);
                       setEditingChapterTitle(chapter.title);
                     }}
-                    className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
+                    className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
                   >
-                    <Pencil size={12} />
+                    <Pencil size={11} />
                   </button>
                   <button
                     type="button"
@@ -462,9 +575,9 @@ export const BookContentChecklistVolume: React.FC<
                         direction: 'up',
                       })
                     }
-                    className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                    className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
                   >
-                    <ArrowUp size={12} />
+                    <ArrowUp size={11} />
                   </button>
                   <button
                     type="button"
@@ -479,14 +592,14 @@ export const BookContentChecklistVolume: React.FC<
                         direction: 'down',
                       })
                     }
-                    className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                    className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
                   >
-                    <ArrowDown size={12} />
+                    <ArrowDown size={11} />
                   </button>
                   <button
                     type="button"
                     aria-label={`删除章节「${chapter.title}」`}
-                    title="移除章节"
+                    title="移除文件夹"
                     onClick={() =>
                       onRequestDelete({
                         id: chapter.id,
@@ -494,74 +607,105 @@ export const BookContentChecklistVolume: React.FC<
                         isChapter: true,
                       })
                     }
-                    className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+                    className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
                   >
-                    <Trash2 size={12} />
+                    <Trash2 size={11} />
                   </button>
                 </div>
               )}
             </div>
 
-            <DroppableContainer
-              id={`chapter:${volume.id}:${chapter.id}`}
-              data={{
-                kind: 'chapter',
-                volumeId: volume.id,
-                chapterId: chapter.id,
-              }}
-              className="pl-2 space-y-0.5 min-h-[24px]"
-            >
-              <SortableContext
-                items={chapter.children.map((c) => c.id)}
-                strategy={verticalListSortingStrategy}
+            {!isChapterCollapsed && (
+              <DroppableContainer
+                id={`chapter:${volume.id}:${chapter.id}`}
+                data={{
+                  kind: 'chapter',
+                  volumeId: volume.id,
+                  chapterId: chapter.id,
+                }}
+                className={
+                  isFlatTree
+                    ? 'ml-3.5 border-l border-border/55 pl-1.5 space-y-0.5 min-h-[20px]'
+                    : 'pl-2 space-y-0.5 min-h-[24px]'
+                }
               >
-                {chapter.children.length === 0 ? (
-                  <p className="px-2 py-1.5 text-[11px] text-muted-foreground/70">
-                    暂无内容
-                  </p>
-                ) : (
-                  chapter.children.map((child, childIdx) =>
-                    renderLeafRow(
-                      child,
-                      childIdx,
-                      chapter.children.length,
-                      chapter.id,
-                    ),
-                  )
-                )}
-              </SortableContext>
-            </DroppableContainer>
+                <SortableContext
+                  items={chapter.children.map((c) => c.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  {chapter.children.length === 0 ? (
+                    <p className="px-2 py-1 text-[12px] text-muted-foreground/70">
+                      空文件夹
+                    </p>
+                  ) : (
+                    chapter.children.map((child, childIdx) =>
+                      renderLeafRow(
+                        child,
+                        childIdx,
+                        chapter.children.length,
+                        chapter.id,
+                      ),
+                    )
+                  )}
+                </SortableContext>
+              </DroppableContainer>
+            )}
           </div>
         )}
       </SortableRow>
     );
   };
 
+  const VolumeFolderIcon = isCollapsed ? Folder : FolderOpen;
+
   return (
     <section
       data-testid={`book-checklist-section-${volume.id}`}
-      className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+      className={
+        isFlatTree
+          ? 'space-y-0.5'
+          : 'rounded-xl border border-border/70 bg-card/60 overflow-hidden'
+      }
     >
-      <div className="px-2.5 py-2 flex items-center justify-between gap-1.5 bg-[var(--surface-subtle)]/60">
+      <div
+        className={
+          isFlatTree
+            ? 'group flex h-7 items-center justify-between gap-1 rounded-md px-1 transition-colors hover:bg-[var(--surface-hover)]'
+            : 'px-2.5 py-2 flex items-center justify-between gap-1.5 bg-[var(--surface-subtle)]/60'
+        }
+      >
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+          className="flex items-center gap-1 min-w-0 flex-1 text-left cursor-pointer"
         >
           {isCollapsed ? (
-            <ChevronRight size={14} className="text-muted-foreground shrink-0" />
+            <ChevronRight size={13} className="text-muted-foreground shrink-0" />
           ) : (
-            <ChevronDown size={14} className="text-muted-foreground shrink-0" />
+            <ChevronDown size={13} className="text-muted-foreground shrink-0" />
           )}
-          <span className="text-[12px] font-semibold text-foreground">
+          {isFlatTree && (
+            <VolumeFolderIcon
+              size={13}
+              className="text-muted-foreground shrink-0"
+              aria-hidden="true"
+            />
+          )}
+          <span className="truncate text-[12px] font-medium text-foreground/90">
             {sectionLabel}
           </span>
-          <span className="text-[12px] text-muted-foreground tabular-nums">
-            ({itemCount})
+          <span className="text-[12px] text-muted-foreground/80 tabular-nums">
+            {itemCount}
           </span>
         </button>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div
+          className={`flex items-center gap-0.5 shrink-0 ${
+            isFlatTree
+              ? '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 transition-opacity'
+              : ''
+          }`}
+        >
           {!isLineageSection && (
             <button
               type="button"
@@ -570,11 +714,16 @@ export const BookContentChecklistVolume: React.FC<
                 if (isCollapsed) onToggleCollapse();
                 setAddingChapter(true);
               }}
-              title={`在「${sectionLabel}」中新建章节`}
-              className="h-6 px-1.5 rounded text-[12px] text-muted-foreground hover:bg-background hover:text-foreground inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+              title={`在「${sectionLabel}」中新建文件夹（章节）`}
+              aria-label={`在「${sectionLabel}」中新建文件夹`}
+              className={
+                isFlatTree
+                  ? 'h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer transition-colors'
+                  : 'h-6 px-1.5 rounded text-[12px] text-muted-foreground hover:bg-background hover:text-foreground inline-flex items-center gap-0.5 cursor-pointer transition-colors'
+              }
             >
               <FolderPlus size={12} />
-              <span>章节</span>
+              {!isFlatTree && <span>章节</span>}
             </button>
           )}
           <button
@@ -585,10 +734,15 @@ export const BookContentChecklistVolume: React.FC<
                 : onRequestAddArticle(volume)
             }
             title={`向「${sectionLabel}」添加${isLineageSection ? '世系' : '谱文'}`}
-            className="h-6 px-1.5 rounded text-[12px] text-muted-foreground hover:bg-background hover:text-foreground inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+            aria-label={`向「${sectionLabel}」添加${isLineageSection ? '世系' : '谱文'}`}
+            className={
+              isFlatTree
+                ? 'h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer transition-colors'
+                : 'h-6 px-1.5 rounded text-[12px] text-muted-foreground hover:bg-background hover:text-foreground inline-flex items-center gap-0.5 cursor-pointer transition-colors'
+            }
           >
             <Plus size={12} />
-            <span>添加</span>
+            {!isFlatTree && <span>添加</span>}
           </button>
         </div>
       </div>
@@ -597,10 +751,14 @@ export const BookContentChecklistVolume: React.FC<
         <DroppableContainer
           id={`section:${volume.id}`}
           data={{ kind: 'section', volumeId: volume.id }}
-          className="p-1.5 space-y-1"
+          className={
+            isFlatTree
+              ? 'ml-2.5 border-l border-border/55 pl-1.5 py-0.5 space-y-0.5'
+              : 'p-1.5 space-y-1'
+          }
         >
           {addingChapter && (
-            <div className="flex items-center gap-1 rounded-lg border border-primary/40 bg-background px-2 py-1">
+            <div className="flex items-center gap-1 rounded-md border border-primary/40 bg-background px-2 py-1">
               <input
                 type="text"
                 autoFocus
@@ -613,7 +771,7 @@ export const BookContentChecklistVolume: React.FC<
                     setNewChapterTitle('');
                   }
                 }}
-                placeholder="输入章节名称，回车创建"
+                placeholder="输入文件夹（章节）名，回车创建"
                 aria-label="新建章节名称"
                 className="flex-1 min-w-0 text-[12px] bg-transparent text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
               />
@@ -621,7 +779,7 @@ export const BookContentChecklistVolume: React.FC<
                 type="button"
                 aria-label="确认创建章节"
                 onClick={handleConfirmAddChapter}
-                className="h-6 w-6 rounded flex items-center justify-center text-primary hover:bg-primary/10 cursor-pointer"
+                className="h-5 w-5 rounded flex items-center justify-center text-primary hover:bg-primary/10 cursor-pointer"
               >
                 <Check size={12} />
               </button>
@@ -632,7 +790,7 @@ export const BookContentChecklistVolume: React.FC<
                   setAddingChapter(false);
                   setNewChapterTitle('');
                 }}
-                className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-muted cursor-pointer"
+                className="h-5 w-5 rounded flex items-center justify-center text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 <X size={12} />
               </button>
@@ -644,7 +802,7 @@ export const BookContentChecklistVolume: React.FC<
             strategy={verticalListSortingStrategy}
           >
             {volume.items.length === 0 ? (
-              <p className="px-2 py-2 text-[12px] text-muted-foreground/75">
+              <p className="px-2 py-1 text-[12px] text-muted-foreground/70">
                 暂无内容
               </p>
             ) : (

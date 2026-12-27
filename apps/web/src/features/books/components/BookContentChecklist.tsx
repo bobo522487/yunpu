@@ -18,6 +18,8 @@ import {
   ChevronDown,
   ChevronRight,
   FilePlus,
+  Folder,
+  FolderOpen,
   GitFork,
   ListOrdered,
   PanelLeftClose,
@@ -74,6 +76,11 @@ import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import { BookContentChecklistVolume } from './BookContentChecklistVolume';
 
+export interface BookChecklistExternalAction {
+  id: number;
+  type: 'add_article' | 'add_lineage' | 'add_folder';
+}
+
 export interface BookContentChecklistProps {
   projectId: string;
   book: BookRecord;
@@ -109,6 +116,10 @@ export interface BookContentChecklistProps {
   onOpenBuildModal?: () => void;
   /** 顶栏已承载全书设置与制作导出时，隐藏清单内重复按钮，仅在有异常或未同步项时显示静默提示条（ADR-0196） */
   hideGlobalActions?: boolean;
+  /** 嵌入 ProjectSidebar 的扁平 NocoDB 树模式（ADR-0200） */
+  variant?: 'standalone' | 'sidebar-tree';
+  /** 来自左侧谱书节点 `+` 菜单的外部快捷指令 */
+  externalAction?: BookChecklistExternalAction | null;
 }
 
 interface ArticleModalTarget {
@@ -118,9 +129,9 @@ interface ArticleModalTarget {
 }
 
 /**
- * 一体化谱书内容编排清单（ADR-0173 / ADR-0176）：
- * - 首尾固定展示「封面」（封面/内页/扉页正反）与「封底」（内页/封底），不计页码、点击直达预览；
- * - 中段提供卷首/正文/世系/附录编排，支持新建/重命名章节、拖拽排序、上下微调与双向高亮联动。
+ * 一体化谱书内容编排清单（ADR-0173 / ADR-0176 / ADR-0200）：
+ * - 支持独立面板模式（移动端/回退）与 NocoDB 侧栏扁平多级树模式（`谱书 → 文件夹 → 页面`）；
+ * - 首尾固定展示「封面」（封一/封二）、「扉页」（正/反）与「封底」（内页/封底），中段支持卷段与自定义章节文件夹折叠、拖拽排序与双向高亮联动。
  */
 export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   projectId,
@@ -152,7 +163,10 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   onResetSave,
   onOpenBuildModal,
   hideGlobalActions = false,
+  variant = 'standalone',
+  externalAction = null,
 }) => {
+  const isFlatTree = variant === 'sidebar-tree';
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
     [book.sections],
@@ -205,6 +219,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     title: string;
     isChapter?: boolean;
   } | null>(null);
+  const [addFolderTriggerSeq, setAddFolderTriggerSeq] = useState(0);
+  const lastHandledExternalActionRef = useRef<number>(0);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -380,6 +396,29 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     [volumes],
   );
 
+  const defaultBodyVolume =
+    volumes.find((v) => v.id === 'body') ?? volumes[0] ?? null;
+  const defaultLineageVolume =
+    volumes.find((v) => v.id === 'lineage') ?? volumes[0] ?? null;
+
+  // 响应来自左侧谱书行 `+` 菜单的快捷新增指令
+  useEffect(() => {
+    if (!externalAction) return;
+    if (lastHandledExternalActionRef.current === externalAction.id) return;
+    lastHandledExternalActionRef.current = externalAction.id;
+    if (externalAction.type === 'add_article' && defaultBodyVolume) {
+      setArticleModalTarget({ volume: defaultBodyVolume });
+    } else if (externalAction.type === 'add_lineage' && defaultLineageVolume) {
+      setLineageModalTarget(defaultLineageVolume);
+    } else if (externalAction.type === 'add_folder' && defaultBodyVolume) {
+      setCollapsedSections((prev) => ({
+        ...prev,
+        [defaultBodyVolume.id]: false,
+      }));
+      setAddFolderTriggerSeq((seq) => seq + 1);
+    }
+  }, [externalAction, defaultBodyVolume, defaultLineageVolume]);
+
   const selectAndJump = (itemKey: string, pageNo: number) => {
     setSelectedItemState({ bookId: book.id, key: itemKey });
     if (onSelectTarget) {
@@ -435,12 +474,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     setCollapsedSections((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const defaultBodyVolume =
-    volumes.find((v) => v.id === 'body') ?? volumes[0] ?? null;
-  const defaultLineageVolume =
-    volumes.find((v) => v.id === 'lineage') ?? volumes[0] ?? null;
-
-  if (collapsed) {
+  if (collapsed && !isFlatTree) {
     return (
       <aside
         data-testid="book-content-checklist"
@@ -494,100 +528,225 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     );
   }
 
+  const renderBindingFolderGroup = (group: {
+    id: string;
+    testId: string;
+    title: string;
+    items: Array<{ key: string; label: string; physicalPage: number }>;
+  }) => {
+    const isCollapsedGroup = Boolean(collapsedSections[group.id]);
+    const GroupFolderIcon = isCollapsedGroup ? Folder : FolderOpen;
+
+    return (
+      <section
+        key={group.id}
+        data-testid={group.testId}
+        className={
+          isFlatTree
+            ? 'space-y-0.5'
+            : 'rounded-xl border border-border/70 bg-card/60 overflow-hidden'
+        }
+      >
+        <div
+          className={
+            isFlatTree
+              ? 'flex h-7 items-center justify-between gap-1 rounded-md px-1 transition-colors hover:bg-[var(--surface-hover)]'
+              : 'px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60'
+          }
+        >
+          <button
+            type="button"
+            onClick={() => toggleSection(group.id)}
+            className="flex flex-1 min-w-0 items-center gap-1 text-left cursor-pointer"
+          >
+            {isCollapsedGroup ? (
+              <ChevronRight
+                size={13}
+                className="text-muted-foreground shrink-0"
+              />
+            ) : (
+              <ChevronDown
+                size={13}
+                className="text-muted-foreground shrink-0"
+              />
+            )}
+            {isFlatTree && (
+              <GroupFolderIcon
+                size={13}
+                className="text-muted-foreground shrink-0"
+                aria-hidden="true"
+              />
+            )}
+            <span className="truncate text-[12px] font-medium text-foreground/90">
+              {group.title}
+            </span>
+            <span className="text-[12px] text-muted-foreground/80 tabular-nums">
+              {isFlatTree ? group.items.length : `(${group.items.length})`}
+            </span>
+          </button>
+        </div>
+        {!isCollapsedGroup && (
+          <div
+            className={
+              isFlatTree
+                ? 'ml-2.5 border-l border-border/55 pl-1.5 py-0.5 space-y-0.5'
+                : 'p-1.5 space-y-0.5'
+            }
+          >
+            {group.items.map((item) => {
+              const itemKey = `binding:${item.key}`;
+              const isActive = matchesChecklistItemKey(itemKey, activeItemKey);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-testid={`book-checklist-binding-${item.key}`}
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => selectAndJump(itemKey, item.physicalPage)}
+                  className={
+                    isFlatTree
+                      ? `relative w-full flex items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-primary/10 text-primary font-semibold before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
+                            : 'text-foreground/90 hover:bg-[var(--surface-hover)]'
+                        }`
+                      : `w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'border-primary/40 bg-primary/5'
+                            : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                        }`
+                  }
+                >
+                  {isFlatTree ? (
+                    <BookOpen
+                      size={13}
+                      className={`shrink-0 ${
+                        isActive ? 'text-primary' : 'text-muted-foreground'
+                      }`}
+                    />
+                  ) : (
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                      <BookOpen size={13} />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-medium">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  };
+
   return (
     <aside
       data-testid="book-content-checklist"
-      className="flex flex-col h-full min-h-0 bg-background border-r border-border/80"
+      data-variant={variant}
+      className={
+        isFlatTree
+          ? 'flex flex-col select-none'
+          : 'flex flex-col h-full min-h-0 bg-background border-r border-border/80'
+      }
     >
-      {/* 清单顶栏：标题 + 全局设置 + 收起 + 快速添加 */}
-      <div className="px-2.5 py-2 border-b border-border/70 flex items-center justify-between gap-1 shrink-0">
-        <div className="flex items-center gap-1 min-w-0">
-          <span className="text-[13px] font-semibold text-foreground truncate">
-            谱书内容
-          </span>
-          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[12px] font-medium text-muted-foreground tabular-nums">
-            {totalItems}
-          </span>
-        </div>
+      {/* 独立面板模式才显示顶栏（侧栏扁平树模式由父级谱书行承载操作） */}
+      {!isFlatTree && (
+        <div className="px-2.5 py-2 border-b border-border/70 flex items-center justify-between gap-1 shrink-0">
+          <div className="flex items-center gap-1 min-w-0">
+            <span className="text-[13px] font-semibold text-foreground truncate">
+              谱书内容
+            </span>
+            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[12px] font-medium text-muted-foreground tabular-nums">
+              {totalItems}
+            </span>
+          </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="book-sync-all-content-btn"
-            onClick={onSyncAllFamilyContent}
-            title="同步全族"
-            aria-label="同步全族"
-            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-          >
-            <RefreshCw size={13} />
-          </Button>
-          {defaultBodyVolume && (
+          <div className="flex items-center gap-0.5 shrink-0">
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              data-testid="book-quick-add-article-btn"
-              onClick={() =>
-                setArticleModalTarget({ volume: defaultBodyVolume })
-              }
-              title="添加谱文"
-              aria-label="添加谱文"
+              data-testid="book-sync-all-content-btn"
+              onClick={onSyncAllFamilyContent}
+              title="同步全族"
+              aria-label="同步全族"
               className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
             >
-              <FilePlus size={13} />
+              <RefreshCw size={13} />
             </Button>
-          )}
-          {defaultLineageVolume && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="book-quick-add-lineage-btn"
-              onClick={() => setLineageModalTarget(defaultLineageVolume)}
-              title="添加世系"
-              aria-label="添加世系"
-              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-            >
-              <GitFork size={13} />
-            </Button>
-          )}
-          {!hideGlobalActions && onOpenGlobalSettings && (
-            <button
-              type="button"
-              data-testid="book-global-settings-btn"
-              aria-pressed={isGlobalSettingsActive}
-              onClick={onOpenGlobalSettings}
-              title="谱书设置"
-              aria-label="谱书设置"
-              className={`yp-touch-target h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                isGlobalSettingsActive
-                  ? 'bg-primary/10 text-primary'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-accent'
-              }`}
-            >
-              <Settings size={13} />
-            </button>
-          )}
-          {onToggleCollapse && (
-            <button
-              type="button"
-              data-testid="book-checklist-collapse-btn"
-              onClick={onToggleCollapse}
-              title="收起目录"
-              aria-label="收起目录"
-              className="yp-touch-target h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <PanelLeftClose size={14} />
-            </button>
-          )}
+            {defaultBodyVolume && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="book-quick-add-article-btn"
+                onClick={() =>
+                  setArticleModalTarget({ volume: defaultBodyVolume })
+                }
+                title="添加谱文"
+                aria-label="添加谱文"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+              >
+                <FilePlus size={13} />
+              </Button>
+            )}
+            {defaultLineageVolume && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="book-quick-add-lineage-btn"
+                onClick={() => setLineageModalTarget(defaultLineageVolume)}
+                title="添加世系"
+                aria-label="添加世系"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+              >
+                <GitFork size={13} />
+              </Button>
+            )}
+            {!hideGlobalActions && onOpenGlobalSettings && (
+              <button
+                type="button"
+                data-testid="book-global-settings-btn"
+                aria-pressed={isGlobalSettingsActive}
+                onClick={onOpenGlobalSettings}
+                title="谱书设置"
+                aria-label="谱书设置"
+                className={`yp-touch-target h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  isGlobalSettingsActive
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-accent'
+                }`}
+              >
+                <Settings size={13} />
+              </button>
+            )}
+            {onToggleCollapse && (
+              <button
+                type="button"
+                data-testid="book-checklist-collapse-btn"
+                onClick={onToggleCollapse}
+                title="收起目录"
+                aria-label="收起目录"
+                className="yp-touch-target h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <PanelLeftClose size={14} />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* 主体：封面 + 编排四段（可拖拽/章节管理）+ 封底 */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
-        {/* 固定装帧页：封面（封一、封二）与扉页（正面、反面）拆分呈现（ADR-0186） */}
+      {/* 主体：封面 + 编排四段（可折叠文件夹/章节/拖拽）+ 封底 */}
+      <div
+        className={
+          isFlatTree
+            ? 'space-y-0.5 py-0.5'
+            : 'flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3'
+        }
+      >
         {[
           {
             id: '__front_matter__',
@@ -603,85 +762,24 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           },
         ]
           .filter((group) => group.items.length > 0)
-          .map((group) => (
-            <section
-              key={group.id}
-              data-testid={group.testId}
-              className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
-            >
-              <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
-                <button
-                  type="button"
-                  onClick={() => toggleSection(group.id)}
-                  className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-                >
-                  {collapsedSections[group.id] ? (
-                    <ChevronRight
-                      size={14}
-                      className="text-muted-foreground shrink-0"
-                    />
-                  ) : (
-                    <ChevronDown
-                      size={14}
-                      className="text-muted-foreground shrink-0"
-                    />
-                  )}
-                  <span className="text-[12px] font-semibold text-foreground">
-                    {group.title}
-                  </span>
-                  <span className="text-[12px] text-muted-foreground tabular-nums">
-                    ({group.items.length})
-                  </span>
-                </button>
-              </div>
-              {!collapsedSections[group.id] && (
-                <div className="p-1.5 space-y-0.5">
-                  {group.items.map((item) => {
-                    const itemKey = `binding:${item.key}`;
-                    const isActive = matchesChecklistItemKey(itemKey, activeItemKey);
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        data-testid={`book-checklist-binding-${item.key}`}
-                        aria-current={isActive ? 'true' : undefined}
-                        onClick={() => selectAndJump(itemKey, item.physicalPage)}
-                        className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                          isActive
-                            ? 'border-primary/40 bg-primary/5'
-                            : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-                        }`}
-                      >
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                          <BookOpen size={13} />
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                          {item.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          ))}
+          .map(renderBindingFolderGroup)}
 
         {totalItems === 0 ? (
           <div
             data-testid="book-checklist-empty-guide"
-            className="rounded-xl border border-dashed border-border bg-[var(--surface-subtle)]/70 p-4 text-center space-y-3 my-4"
+            className="rounded-lg border border-dashed border-border bg-[var(--surface-subtle)]/70 p-3 text-center space-y-2.5 my-2"
           >
-            <div className="w-10 h-10 mx-auto rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <BookOpen size={18} />
+            <div className="w-8 h-8 mx-auto rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+              <BookOpen size={16} />
             </div>
             {familyCounts.totalCount > 0 ? (
               <>
                 <div className="space-y-1">
-                  <p className="text-[14px] font-semibold text-foreground">
+                  <p className="text-[13px] font-semibold text-foreground">
                     一键装入全族内容
                   </p>
                   <p className="text-[12px] text-muted-foreground leading-relaxed">
-                    检测到家族已有 {familyCounts.articleCount} 篇谱文、
+                    已有 {familyCounts.articleCount} 篇谱文、
                     {familyCounts.chartCount} 个世系，点一下立刻排成完整谱书。
                   </p>
                 </div>
@@ -690,38 +788,38 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                   size="sm"
                   data-testid="book-empty-auto-assemble-btn"
                   onClick={onSyncAllFamilyContent}
-                  className="yp-touch-target gap-1.5"
+                  className="yp-touch-target gap-1.5 text-[12px]"
                 >
-                  <Sparkles size={14} />
+                  <Sparkles size={13} />
                   <span>一键自动成书</span>
                 </Button>
               </>
             ) : (
               <>
                 <div className="space-y-1">
-                  <p className="text-[14px] font-semibold text-foreground">
-                    先录入族人或谱文，再自动成书
+                  <p className="text-[13px] font-semibold text-foreground">
+                    先录入族人或谱文
                   </p>
                   <p className="text-[12px] text-muted-foreground leading-relaxed">
-                    当前家族还没有录入世系和谱文。录好后回到这里，点一下就能生成精美家谱。
+                    录好世系与谱文后，回到这里即可一键成书。
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
                   <Link
                     to="/projects/$projectId/lineage"
                     params={{ projectId }}
-                    className="yp-touch-target inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                    className="yp-touch-target inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
                   >
-                    <GitFork size={13} />
+                    <GitFork size={12} />
                     <span>去录入世系</span>
                   </Link>
                   <Link
                     to="/projects/$projectId/articles"
                     params={{ projectId }}
-                    className="yp-touch-target inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-[12px] font-medium text-foreground hover:bg-accent transition-colors"
+                    className="yp-touch-target inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[12px] font-medium text-foreground hover:bg-accent transition-colors"
                   >
-                    <FilePlus size={13} />
-                    <span>去写第一篇谱文</span>
+                    <FilePlus size={12} />
+                    <span>去写谱文</span>
                   </Link>
                 </div>
               </>
@@ -743,6 +841,12 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                 <BookContentChecklistVolume
                   key={volume.id}
                   volume={volume}
+                  variant={variant}
+                  triggerAddFolderSeq={
+                    volume.id === defaultBodyVolume?.id
+                      ? addFolderTriggerSeq
+                      : 0
+                  }
                   isCollapsed={Boolean(collapsedSections[volume.id])}
                   onToggleCollapse={() => toggleSection(volume.id)}
                   issueByArticleId={issueByArticleId}
@@ -779,62 +883,90 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               const indexPageLabel = formatCatalogPageRange(
                 indexBindingInfo?.printedRange,
               );
+              const isTocActive = activeItemKey === 'binding:toc';
+              const isIndexActive = activeItemKey === 'binding:index';
+
               return (
                 <>
                   {prefaceVolumes.map(renderVolume)}
+
+                  {/* 目录系统页 */}
                   <section
                     data-testid="book-checklist-toc"
-                    className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+                    className={
+                      isFlatTree
+                        ? ''
+                        : 'rounded-xl border border-border/70 bg-card/60 overflow-hidden'
+                    }
                   >
-                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
-                      <button
-                        type="button"
-                        onClick={() => toggleSection('__toc__')}
-                        className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-                      >
-                        {collapsedSections.__toc__ ? (
-                          <ChevronRight
-                            size={14}
-                            className="text-muted-foreground shrink-0"
-                          />
-                        ) : (
-                          <ChevronDown
-                            size={14}
-                            className="text-muted-foreground shrink-0"
-                          />
-                        )}
-                        <span className="text-[12px] font-semibold text-foreground">
-                          目录
-                        </span>
-                        <span className="text-[12px] text-muted-foreground tabular-nums">
-                          ({tocBindingInfo?.count ?? 0})
-                        </span>
-                      </button>
-                    </div>
-                    {!collapsedSections.__toc__ && (
-                      <div className="p-1.5 space-y-0.5">
+                    {!isFlatTree && (
+                      <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                        <button
+                          type="button"
+                          onClick={() => toggleSection('__toc__')}
+                          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                        >
+                          {collapsedSections.__toc__ ? (
+                            <ChevronRight
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          ) : (
+                            <ChevronDown
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          )}
+                          <span className="text-[12px] font-semibold text-foreground">
+                            目录
+                          </span>
+                          <span className="text-[12px] text-muted-foreground tabular-nums">
+                            ({tocBindingInfo?.count ?? 0})
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                    {(isFlatTree || !collapsedSections.__toc__) && (
+                      <div className={isFlatTree ? '' : 'p-1.5 space-y-0.5'}>
                         <button
                           type="button"
                           data-testid="book-checklist-binding-toc"
-                          aria-current={
-                            activeItemKey === 'binding:toc' ? 'true' : undefined
-                          }
+                          aria-current={isTocActive ? 'true' : undefined}
                           onClick={() =>
                             selectAndJump(
                               'binding:toc',
                               tocBindingInfo?.startPhysicalPage ?? 0,
                             )
                           }
-                          className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                            activeItemKey === 'binding:toc'
-                              ? 'border-primary/40 bg-primary/5'
-                              : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-                          }`}
+                          className={
+                            isFlatTree
+                              ? `relative w-full flex items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors cursor-pointer ${
+                                  isTocActive
+                                    ? 'bg-primary/10 text-primary font-semibold before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
+                                    : 'text-foreground/90 hover:bg-[var(--surface-hover)]'
+                                }`
+                              : `w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                                  isTocActive
+                                    ? 'border-primary/40 bg-primary/5'
+                                    : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                                }`
+                          }
                         >
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                            <ListOrdered size={13} />
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                          {isFlatTree ? (
+                            <ListOrdered
+                              size={13}
+                              className={`shrink-0 ${
+                                isTocActive
+                                  ? 'text-primary'
+                                  : 'text-muted-foreground'
+                              }`}
+                            />
+                          ) : (
+                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                              <ListOrdered size={13} />
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1 truncate text-[12px] font-medium">
                             目录
                           </span>
                           {!tocBindingInfo && (
@@ -846,66 +978,90 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                       </div>
                     )}
                   </section>
+
                   {bodyVolumes.map(renderVolume)}
+
+                  {/* 索引系统页 */}
                   <section
                     data-testid="book-checklist-index"
-                    className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+                    className={
+                      isFlatTree
+                        ? ''
+                        : 'rounded-xl border border-border/70 bg-card/60 overflow-hidden'
+                    }
                   >
-                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
-                      <button
-                        type="button"
-                        onClick={() => toggleSection('__index__')}
-                        className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-                      >
-                        {collapsedSections.__index__ ? (
-                          <ChevronRight
-                            size={14}
-                            className="text-muted-foreground shrink-0"
-                          />
-                        ) : (
-                          <ChevronDown
-                            size={14}
-                            className="text-muted-foreground shrink-0"
-                          />
-                        )}
-                        <span className="text-[12px] font-semibold text-foreground">
-                          索引
-                        </span>
-                        <span className="text-[12px] text-muted-foreground tabular-nums">
-                          ({indexBindingInfo?.count ?? 0})
-                        </span>
-                      </button>
-                    </div>
-                    {!collapsedSections.__index__ && (
-                      <div className="p-1.5 space-y-0.5">
+                    {!isFlatTree && (
+                      <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                        <button
+                          type="button"
+                          onClick={() => toggleSection('__index__')}
+                          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                        >
+                          {collapsedSections.__index__ ? (
+                            <ChevronRight
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          ) : (
+                            <ChevronDown
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          )}
+                          <span className="text-[12px] font-semibold text-foreground">
+                            索引
+                          </span>
+                          <span className="text-[12px] text-muted-foreground tabular-nums">
+                            ({indexBindingInfo?.count ?? 0})
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                    {(isFlatTree || !collapsedSections.__index__) && (
+                      <div className={isFlatTree ? '' : 'p-1.5 space-y-0.5'}>
                         <button
                           type="button"
                           data-testid="book-checklist-binding-index"
-                          aria-current={
-                            activeItemKey === 'binding:index'
-                              ? 'true'
-                              : undefined
-                          }
+                          aria-current={isIndexActive ? 'true' : undefined}
                           onClick={() =>
                             selectAndJump(
                               'binding:index',
                               indexBindingInfo?.startPhysicalPage ?? 0,
                             )
                           }
-                          className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                            activeItemKey === 'binding:index'
-                              ? 'border-primary/40 bg-primary/5'
-                              : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-                          }`}
+                          className={
+                            isFlatTree
+                              ? `relative w-full flex items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors cursor-pointer ${
+                                  isIndexActive
+                                    ? 'bg-primary/10 text-primary font-semibold before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-primary'
+                                    : 'text-foreground/90 hover:bg-[var(--surface-hover)]'
+                                }`
+                              : `w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                                  isIndexActive
+                                    ? 'border-primary/40 bg-primary/5'
+                                    : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                                }`
+                          }
                         >
-                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                            <Search size={13} />
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                          {isFlatTree ? (
+                            <Search
+                              size={13}
+                              className={`shrink-0 ${
+                                isIndexActive
+                                  ? 'text-primary'
+                                  : 'text-muted-foreground'
+                              }`}
+                            />
+                          ) : (
+                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                              <Search size={13} />
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1 truncate text-[12px] font-medium">
                             检索表
                           </span>
                           {indexPageLabel ? (
-                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
+                            <span className="shrink-0 text-[12px] font-mono tabular-nums text-muted-foreground/80">
                               {indexPageLabel}
                             </span>
                           ) : !indexBindingInfo ? (
@@ -917,6 +1073,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                       </div>
                     )}
                   </section>
+
                   {lineageAndAfterVolumes.map(renderVolume)}
                 </>
               );
@@ -925,75 +1082,22 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         )}
 
         {/* 固定装帧页：内页（封三）、封底（封四） */}
-        {backBindingItems.length > 0 && (
-          <section
-            data-testid="book-checklist-back-matter"
-            className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
-          >
-            <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
-              <button
-                type="button"
-                onClick={() => toggleSection('__back_matter__')}
-                className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-              >
-                {collapsedSections.__back_matter__ ? (
-                  <ChevronRight
-                    size={14}
-                    className="text-muted-foreground shrink-0"
-                  />
-                ) : (
-                  <ChevronDown
-                    size={14}
-                    className="text-muted-foreground shrink-0"
-                  />
-                )}
-                <span className="text-[12px] font-semibold text-foreground">
-                  封底
-                </span>
-                <span className="text-[12px] text-muted-foreground tabular-nums">
-                  ({backBindingItems.length})
-                </span>
-              </button>
-            </div>
-            {!collapsedSections.__back_matter__ && (
-              <div className="p-1.5 space-y-0.5">
-                {backBindingItems.map((item) => {
-                  const itemKey = `binding:${item.key}`;
-                  const isActive = matchesChecklistItemKey(itemKey, activeItemKey);
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      data-testid={`book-checklist-binding-${item.key}`}
-                      aria-current={isActive ? 'true' : undefined}
-                      onClick={() => selectAndJump(itemKey, item.physicalPage)}
-                      className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                        isActive
-                          ? 'border-primary/40 bg-primary/5'
-                          : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-                      }`}
-                    >
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                        <BookOpen size={13} />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
+        {backBindingItems.length > 0 &&
+          renderBindingFolderGroup({
+            id: '__back_matter__',
+            testId: 'book-checklist-back-matter',
+            title: '封底',
+            items: backBindingItems,
+          })}
       </div>
 
       {/* 静默异常/增量提醒条（ADR-0196）：仅存在审计异常或未入册新内容时出现 */}
       {hideGlobalActions &&
-        (auditIssues.length > 0 || (totalItems > 0 && unsyncedFamilyCount > 0)) && (
+        (auditIssues.length > 0 ||
+          (totalItems > 0 && unsyncedFamilyCount > 0)) && (
           <div
             data-testid="book-checklist-notice-bar"
-            className={`shrink-0 border-t px-3 py-2 flex items-center justify-between gap-2 text-[12px] ${
+            className={`shrink-0 mt-1 rounded-md border px-2.5 py-1.5 flex items-center justify-between gap-2 text-[12px] ${
               auditIssues.length > 0
                 ? 'border-amber-500/30 bg-amber-500/8 text-amber-800 dark:text-amber-300'
                 : 'border-border/75 bg-[var(--surface-subtle)]/80 text-muted-foreground'
@@ -1002,9 +1106,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             {auditIssues.length > 0 ? (
               <>
                 <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                  <AlertTriangle size={13} className="shrink-0" aria-hidden />
+                  <AlertTriangle size={12} className="shrink-0" aria-hidden />
                   <span className="truncate tabular-nums">
-                    {auditIssues.length} 处谱文引用异常
+                    {auditIssues.length} 处断链
                   </span>
                 </span>
                 {onOpenBuildModal && (
@@ -1020,9 +1124,13 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             ) : (
               <>
                 <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                  <Sparkles size={13} className="text-primary shrink-0" aria-hidden />
+                  <Sparkles
+                    size={12}
+                    className="text-primary shrink-0"
+                    aria-hidden
+                  />
                   <span className="truncate tabular-nums">
-                    {unsyncedFamilyCount} 项新内容未入册
+                    {unsyncedFamilyCount} 项新内容
                   </span>
                 </span>
                 <button
@@ -1038,7 +1146,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         )}
 
       {/* 固定底栏：独立使用时保留（ADR-0190 兼容） */}
-      {!hideGlobalActions && onOpenBuildModal && (
+      {!isFlatTree && !hideGlobalActions && onOpenBuildModal && (
         <div
           data-testid="book-checklist-footer"
           className="shrink-0 border-t border-border/80 bg-card/90 px-3 py-2.5 space-y-2"

@@ -1,17 +1,34 @@
 import { useImeInputProps } from '@/lib/ime';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
   Copy,
+  FilePlus,
+  FolderPlus,
+  GitFork,
+  MoreHorizontal,
+  Pencil,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Trash2,
+  Unlink,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
@@ -25,9 +42,9 @@ import {
   useBooksQuery,
   useReorderBooksMutation,
 } from '../queries';
+import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import type { BookMetaInput, BookRecord } from '../types';
 import { BookBasicInfoModal } from './BookBasicInfoModal';
-import { BookCoverThumb } from './BookCoverThumb';
 
 interface BookModalState {
   open: boolean;
@@ -37,12 +54,22 @@ interface BookModalState {
 
 const EMPTY_BOOKS: BookRecord[] = [];
 
+/**
+ * NocoDB Classic Apps 风格「谱书 → 文件夹 → 页面」统一左侧树（ADR-0200）：
+ * - 一级节点为谱书（卷一/卷二），默认手风琴展开当前激活谱书；
+ * - 未发布或存在未发布更改时在谱书右侧显示蓝色圆点；
+ * - 当前展开谱书下方提供 Portal 槽位，由 BookWorkspace 直接投射多级「文件夹（段/章节）→ 页面」树。
+ */
 export const BookListPanel: React.FC = () => {
-  const { projectId: activeProjectId, project: activeProject, canWrite } =
-    useActiveProject();
+  const {
+    projectId: activeProjectId,
+    project: activeProject,
+    canWrite,
+  } = useActiveProject();
   const navigate = useNavigate();
   const pathname = useLocation({ select: (loc) => loc.pathname });
-  const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
+  const { data: familyLayoutRecord } =
+    useFamilyLayoutConfigQuery(activeProjectId);
   const { articleTree, articlesByKey } =
     useProjectArticlesSnapshot(activeProjectId);
   const { lineageTree, personsByChart, graphIndexByChart } =
@@ -61,6 +88,12 @@ export const BookListPanel: React.FC = () => {
   );
   const selectBook = useBookStore((s) => s.selectBook);
 
+  const setPortalHost = useBookSidebarSlotStore((s) => s.setPortalHost);
+  const statusByBookId = useBookSidebarSlotStore((s) => s.statusByBookId);
+  const dispatchBookAction = useBookSidebarSlotStore(
+    (s) => s.dispatchBookAction,
+  );
+
   const { createBook, updateBookMeta, duplicateBook, deleteBook } =
     useBookActions(activeProjectId);
   const reorderBooks = useReorderBooksMutation(activeProjectId);
@@ -70,6 +103,7 @@ export const BookListPanel: React.FC = () => {
     value: searchText,
     onChange: (e) => setSearchText(e.target.value),
   });
+  const [activeBookCollapsed, setActiveBookCollapsed] = useState(false);
   const [modalState, setModalState] = useState<BookModalState>({
     open: false,
     mode: 'create',
@@ -90,10 +124,6 @@ export const BookListPanel: React.FC = () => {
     selectedId && booksById.has(selectedId)
       ? selectedId
       : (books[0]?.id ?? '');
-  const activeBook = activeBookId ? booksById.get(activeBookId) ?? null : null;
-  const activeIndex = activeBook
-    ? books.findIndex((b) => b.id === activeBook.id)
-    : -1;
 
   // 自动选中当前家族第一本谱书，确保主编排区有默认焦点。
   useEffect(() => {
@@ -103,11 +133,31 @@ export const BookListPanel: React.FC = () => {
     }
   }, [activeProjectId, books, booksById, selectedId, selectBook]);
 
+  // 切换激活谱书时默认展开该谱书的页面树
+  useEffect(() => {
+    setActiveBookCollapsed(false);
+  }, [activeBookId]);
+
+  // 卸载时清理 Portal 槽位
+  useEffect(() => {
+    return () => {
+      setPortalHost(null, null);
+    };
+  }, [setPortalHost]);
+
+  const handlePortalHostRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      setPortalHost(el ? activeBookId : null, el);
+    },
+    [activeBookId, setPortalHost],
+  );
+
   const trimmedQuery = searchText.trim().toLowerCase();
   const filteredBooks = useMemo(() => {
     if (!trimmedQuery) return books;
     return books.filter((b) => {
-      const hay = `${b.bookName} ${b.volumeNo || ''} ${b.hallName || ''}`.toLowerCase();
+      const hay =
+        `${b.bookName} ${b.volumeNo || ''} ${b.hallName || ''}`.toLowerCase();
       return hay.includes(trimmedQuery);
     });
   }, [books, trimmedQuery]);
@@ -124,6 +174,15 @@ export const BookListPanel: React.FC = () => {
     });
   };
 
+  const openEditMetaModal = (book: BookRecord) => {
+    setModalError(null);
+    setModalState({
+      open: true,
+      mode: 'edit',
+      book,
+    });
+  };
+
   const openBookSettings = (book: BookRecord) => {
     if (!activeProjectId) return;
     selectBook(activeProjectId, book.id);
@@ -134,9 +193,14 @@ export const BookListPanel: React.FC = () => {
     });
   };
 
-  const handleSelectBookCard = (bookId: string) => {
+  const handleSelectBookRow = (bookId: string) => {
     if (!activeProjectId) return;
+    if (bookId === activeBookId) {
+      setActiveBookCollapsed((prev) => !prev);
+      return;
+    }
     selectBook(activeProjectId, bookId);
+    setActiveBookCollapsed(false);
     if (isOnBookSettingsRoute) {
       void navigate({
         to: '/projects/$projectId/books/$bookId/settings',
@@ -196,12 +260,16 @@ export const BookListPanel: React.FC = () => {
     }
   };
 
-  const handleMove = async (direction: 'up' | 'down') => {
-    if (!activeBook || activeIndex < 0 || trimmedQuery) return;
-    const targetIdx = direction === 'up' ? activeIndex - 1 : activeIndex + 1;
+  const handleMoveBook = async (
+    book: BookRecord,
+    direction: 'up' | 'down',
+  ) => {
+    const idx = books.findIndex((b) => b.id === book.id);
+    if (idx < 0 || trimmedQuery) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (targetIdx < 0 || targetIdx >= books.length) return;
     const nextOrder = books.map((b) => b.id);
-    const [moved] = nextOrder.splice(activeIndex, 1);
+    const [moved] = nextOrder.splice(idx, 1);
     nextOrder.splice(targetIdx, 0, moved);
     try {
       await reorderBooks.mutateAsync(nextOrder);
@@ -210,11 +278,10 @@ export const BookListPanel: React.FC = () => {
     }
   };
 
-  const handleDuplicate = async () => {
-    if (!activeBook) return;
+  const handleDuplicateBook = async (book: BookRecord) => {
     try {
-      await duplicateBook(activeBook.id);
-      toast.success(`已复制谱书「${activeBook.bookName}」`);
+      await duplicateBook(book.id);
+      toast.success(`已复制谱书「${book.bookName}」`);
     } catch (err) {
       toast.error(`复制谱书失败：${errorMessage(err)}`);
     }
@@ -228,7 +295,10 @@ export const BookListPanel: React.FC = () => {
       await deleteBook(deletedId);
       toast.success(`已删除谱书「${deleteTarget.bookName}」`);
       setDeleteTarget(null);
-      if (isOnBookSettingsRoute && pathname.includes(`/books/${deletedId}/settings`)) {
+      if (
+        isOnBookSettingsRoute &&
+        pathname.includes(`/books/${deletedId}/settings`)
+      ) {
         void navigate({
           to: '/projects/$projectId/books',
           params: { projectId: activeProjectId },
@@ -241,102 +311,57 @@ export const BookListPanel: React.FC = () => {
     }
   };
 
-  const canMoveUp = !trimmedQuery && activeIndex > 0 && !reorderBooks.isPending;
-  const canMoveDown =
-    !trimmedQuery &&
-    activeIndex >= 0 &&
-    activeIndex < books.length - 1 &&
-    !reorderBooks.isPending;
-
   return (
-    <div className="flex flex-col h-full min-h-0 bg-card select-none">
-      {/* 顶部图标工具条：新建 / 上移 / 下移 / 复制 / 删除 */}
+    <div
+      data-testid="book-app-tree-sidebar"
+      className="flex h-full min-h-0 flex-col bg-sidebar select-none"
+    >
+      {/* 顶部新建谱书主入口（对齐 NocoDB "+ New classic app"） */}
       {canWrite && (
-        <div className="px-2.5 h-10 border-b border-border flex items-center justify-between gap-1 shrink-0">
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={openCreateModal}
-              title="新建谱书"
-              aria-label="新建谱书"
-              data-testid="book-list-create-btn"
-              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Plus size={15} />
-            </button>
-            <button
-              type="button"
-              disabled={!canMoveUp}
-              onClick={() => void handleMove('up')}
-              title="上移"
-              aria-label="上移谱书"
-              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowUp size={14} />
-            </button>
-            <button
-              type="button"
-              disabled={!canMoveDown}
-              onClick={() => void handleMove('down')}
-              title="下移"
-              aria-label="下移谱书"
-              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowDown size={14} />
-            </button>
-            <button
-              type="button"
-              disabled={!activeBook}
-              onClick={() => void handleDuplicate()}
-              title="复制谱书"
-              aria-label="复制谱书"
-              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Copy size={14} />
-            </button>
-            <button
-              type="button"
-              disabled={!activeBook}
-              onClick={() => activeBook && setDeleteTarget(activeBook)}
-              title="删除谱书"
-              aria-label="删除谱书"
-              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Trash2 size={14} />
-            </button>
+        <div className="shrink-0 px-2.5 pt-2.5 pb-1.5">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            data-testid="book-list-create-btn"
+            className="yp-touch-target flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-primary/25 bg-primary/8 px-2.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/14 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>新建谱书</span>
+          </button>
+        </div>
+      )}
+
+      {/* 多卷时提供轻量搜索框 */}
+      {books.length > 2 && (
+        <div className="shrink-0 px-2.5 pb-2">
+          <div className="relative">
+            <Search
+              size={13}
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              type="text"
+              {...searchImeProps}
+              placeholder="筛选谱书…"
+              aria-label="筛选谱书"
+              className="h-7 w-full rounded-md border border-border/80 bg-background pl-7 pr-7 text-[12px] text-foreground placeholder:text-muted-foreground/75 transition-colors focus:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/15"
+            />
+            {searchText && (
+              <button
+                type="button"
+                onClick={() => setSearchText('')}
+                aria-label="清空搜索"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+              >
+                <X size={12} />
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {/* 搜索框 */}
-      <div className="px-2.5 py-2 border-b border-border/70 shrink-0">
-        <div className="relative">
-          <Search
-            size={13}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            type="text"
-            {...searchImeProps}
-            placeholder="搜索谱书"
-            aria-label="搜索谱书"
-            className="w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
-          />
-          {searchText && (
-            <button
-              type="button"
-              onClick={() => setSearchText('')}
-              aria-label="清空搜索"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X size={12} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 封面卡片列表 */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2.5 space-y-2">
+      {/* NocoDB 风格多级树：谱书 → 文件夹（段/章节）→ 页面 */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1 space-y-1">
         {booksQuery.isPending && books.length === 0 ? (
           <div className="py-10 text-center text-[12px] text-muted-foreground">
             加载中…
@@ -348,90 +373,233 @@ export const BookListPanel: React.FC = () => {
         ) : (
           filteredBooks.map((book) => {
             const isSelected = book.id === activeBookId;
+            const isExpanded = isSelected && !activeBookCollapsed;
+            const bookIndex = books.findIndex((b) => b.id === book.id);
+            const canMoveUp =
+              !trimmedQuery && bookIndex > 0 && !reorderBooks.isPending;
+            const canMoveDown =
+              !trimmedQuery &&
+              bookIndex >= 0 &&
+              bookIndex < books.length - 1 &&
+              !reorderBooks.isPending;
+            const status = statusByBookId[book.id];
+            const showBlueDot = status ? status.isDraftOrOutdated : false;
+            const label = book.volumeNo
+              ? `${book.bookName} · ${book.volumeNo}`
+              : book.bookName;
+
             return (
-              <div
-                key={book.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleSelectBookCard(book.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleSelectBookCard(book.id);
-                  }
-                }}
-                className={`group relative flex items-start gap-2.5 p-2 rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  isSelected
-                    ? 'bg-[var(--surface-active)] border-primary/45 shadow-2xs'
-                    : 'bg-background/60 border-border/75 hover:bg-[var(--surface-hover)] hover:border-border'
-                }`}
-              >
-                <BookCoverThumb
-                  book={book}
-                  resolvedHall={activeProject?.hallName || ''}
-                  size="sm"
-                />
-                <div className="flex-1 min-w-0 pr-12 pt-0.5">
-                  <div
-                    className={`text-[13px] font-medium leading-snug line-clamp-2 ${
-                      isSelected ? 'text-primary' : 'text-foreground'
+              <div key={book.id} className="space-y-0.5">
+                {/* 一级节点：谱书（对应 NocoDB App） */}
+                <div
+                  data-testid={`book-card-${book.id}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleSelectBookRow(book.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectBookRow(book.id);
+                    }
+                  }}
+                  className={`group relative flex h-8 cursor-pointer items-center gap-1 rounded-md px-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    isSelected
+                      ? 'bg-[var(--surface-active)] text-foreground font-semibold'
+                      : 'text-foreground/85 hover:bg-[var(--surface-hover)] hover:text-foreground'
+                  }`}
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground">
+                    {isExpanded ? (
+                      <ChevronDown size={13} aria-hidden="true" />
+                    ) : (
+                      <ChevronRight size={13} aria-hidden="true" />
+                    )}
+                  </span>
+                  <BookOpen
+                    size={14}
+                    className={`shrink-0 ${
+                      isSelected ? 'text-primary' : 'text-muted-foreground'
                     }`}
-                    title={book.bookName}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="min-w-0 flex-1 truncate text-[13px]"
+                    title={label}
                   >
-                    {book.bookName}
-                  </div>
-                  {(book.volumeNo || book.hallName) && (
-                    <div className="mt-1.5 space-y-0.5 text-[12px] text-muted-foreground">
-                      {book.volumeNo && (
-                        <div className="truncate">{book.volumeNo}</div>
-                      )}
-                      {book.hallName && (
-                        <div className="truncate">{book.hallName}</div>
+                    {label}
+                  </span>
+
+                  {/* 未发布 / 有未发布更改蓝色圆点 */}
+                  {showBlueDot && (
+                    <span
+                      data-testid={`book-draft-dot-${book.id}`}
+                      title={
+                        status?.publishedSeq
+                          ? '有未发布更改'
+                          : '草稿（尚未发布到小程序）'
+                      }
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+                    />
+                  )}
+
+                  {/* 悬停快捷操作：... 更多菜单 + 新增内容 */}
+                  {canWrite && (
+                    <div
+                      className="flex shrink-0 items-center gap-0.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 transition-opacity"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`更多操作：${book.bookName}`}
+                            title="谱书操作"
+                            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                          >
+                            <MoreHorizontal size={13} aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="w-44">
+                          <DropdownMenuItem
+                            onSelect={() => openEditMetaModal(book)}
+                            className="gap-2 text-[12px]"
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                            <span>重命名 / 卷信息</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            data-testid="book-card-settings-btn"
+                            onSelect={() => openBookSettings(book)}
+                            className="gap-2 text-[12px]"
+                          >
+                            <Settings size={13} aria-hidden="true" />
+                            <span>全书设置</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => void handleDuplicateBook(book)}
+                            className="gap-2 text-[12px]"
+                          >
+                            <Copy size={13} aria-hidden="true" />
+                            <span>复制谱书</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            disabled={!canMoveUp}
+                            onSelect={() => void handleMoveBook(book, 'up')}
+                            className="gap-2 text-[12px]"
+                          >
+                            <ArrowUp size={13} aria-hidden="true" />
+                            <span>上移</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={!canMoveDown}
+                            onSelect={() => void handleMoveBook(book, 'down')}
+                            className="gap-2 text-[12px]"
+                          >
+                            <ArrowDown size={13} aria-hidden="true" />
+                            <span>下移</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            disabled={!status?.publishedSeq}
+                            onSelect={() => {
+                              selectBook(activeProjectId, book.id);
+                              dispatchBookAction(book.id, 'unpublish');
+                            }}
+                            className="gap-2 text-[12px]"
+                          >
+                            <Unlink size={13} aria-hidden="true" />
+                            <span>取消发布（小程序下线）</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setDeleteTarget(book)}
+                            className="gap-2 text-[12px]"
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                            <span>删除谱书</span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+
+                      {isSelected && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label={`向「${book.bookName}」添加内容`}
+                              title="添加页面或文件夹"
+                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-primary"
+                            >
+                              <Plus size={13} aria-hidden="true" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start" className="w-44">
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setActiveBookCollapsed(false);
+                                dispatchBookAction(book.id, 'add_article');
+                              }}
+                              className="gap-2 text-[12px]"
+                            >
+                              <FilePlus size={13} aria-hidden="true" />
+                              <span>添加谱文页面</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setActiveBookCollapsed(false);
+                                dispatchBookAction(book.id, 'add_lineage');
+                              }}
+                              className="gap-2 text-[12px]"
+                            >
+                              <GitFork size={13} aria-hidden="true" />
+                              <span>添加世系页面</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setActiveBookCollapsed(false);
+                                dispatchBookAction(book.id, 'add_folder');
+                              }}
+                              className="gap-2 text-[12px]"
+                            >
+                              <FolderPlus size={13} aria-hidden="true" />
+                              <span>新建文件夹（章节）</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setActiveBookCollapsed(false);
+                                dispatchBookAction(book.id, 'sync_all');
+                              }}
+                              className="gap-2 text-[12px]"
+                            >
+                              <RefreshCw size={13} aria-hidden="true" />
+                              <span>同步全族内容</span>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
                     </div>
                   )}
                 </div>
 
-                {/* 右上角单一齿轮入口：进入谱书全局参数设置（ADR-0188） */}
-                {canWrite && (
-                  <div className="absolute top-1.5 right-1.5 z-10 flex items-center transition-opacity duration-150 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 motion-reduce:transition-none">
-                    <button
-                      type="button"
-                      data-testid="book-card-settings-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openBookSettings(book);
-                      }}
-                      title="谱书设置"
-                      aria-label={`进入「${book.bookName}」谱书设置`}
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-background/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Settings size={13} aria-hidden="true" />
-                    </button>
-                  </div>
+                {/* 二/三级节点槽位：由 BookWorkspace 投射扁平「文件夹 → 页面」多级树 */}
+                {isExpanded && (
+                  <div
+                    ref={handlePortalHostRef}
+                    data-testid="book-tree-pages-slot"
+                    className="ml-2.5 border-l border-border/65 pl-1.5 pb-1"
+                  />
                 )}
               </div>
             );
           })
         )}
-
-        {/* 底部快捷新建卡片 */}
-        {canWrite && (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            data-testid="book-list-bottom-create-btn"
-            className="w-full py-2.5 rounded-lg border border-dashed border-border hover:border-primary/50 hover:bg-[var(--surface-hover)] text-[12px] font-medium text-muted-foreground hover:text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus size={13} />
-            <span>新建谱书</span>
-          </button>
-        )}
       </div>
 
-      {/* 底部数量统计 */}
-      <div className="px-3 py-2 border-t border-border/70 text-[12px] text-muted-foreground flex items-center justify-between shrink-0 tabular-nums">
-        <span>谱书数量</span>
+      {/* 底部极简数量统计 */}
+      <div className="flex shrink-0 items-center justify-between border-t border-border/70 px-3 py-2 text-[12px] text-muted-foreground tabular-nums">
+        <span>谱书</span>
         <span className="font-medium text-foreground">{books.length} 册</span>
       </div>
 

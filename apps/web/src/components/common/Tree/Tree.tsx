@@ -45,7 +45,7 @@ import { StaticTree } from './StaticTree';
 import { SortableTreeItem } from './components/SortableTreeItem';
 import { TreeItem, type TreeExtraMenuItem } from './components/TreeItem';
 
-const indentationWidth = 20;
+const indentationWidth = 22;
 
 const dropAnimationConfig: DropAnimation = {
   duration: 200,

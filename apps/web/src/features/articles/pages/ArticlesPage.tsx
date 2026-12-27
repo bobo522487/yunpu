@@ -314,7 +314,7 @@ const ArticlesPage: React.FC = () => {
         },
         { label: '谱文' },
         ...(selectedArticleNode?.type === 'folder'
-          ? [{ label: selectedArticleNode.data?.name || '谱文卷目' }]
+          ? [{ label: selectedArticleNode.data?.name || '文件夹' }]
           : []),
       ]}
       headerActions={
@@ -335,20 +335,20 @@ const ArticlesPage: React.FC = () => {
             onClick={() => {
               void addArticleFolder().catch((err) =>
                 toast.error(
-                  `新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`,
+                  `新建文件夹失败：${err instanceof Error ? err.message : '未知错误'}`,
                 ),
               );
             }}
           >
             <FolderPlus size={13} aria-hidden="true" />
-            <span>新建卷目</span>
+            <span>新建文件夹</span>
           </WorkspaceToolbarButton>
         ) : null
       }
       footerLeading={
         <span className="tabular-nums">
           {selectedArticleNode?.type === 'folder'
-            ? `当前卷目共 ${selectedArticleNode.children?.length || 0} 篇谱文`
+            ? `当前文件夹共 ${selectedArticleNode.children?.length || 0} 篇谱文`
             : `共 ${articlesById.size} 篇谱文`}
         </span>
       }
@@ -399,7 +399,7 @@ const ArticlesPage: React.FC = () => {
               <div className="flex items-center gap-2 text-[14px] font-semibold text-foreground min-w-0">
                 <FolderOpen size={16} className="text-primary shrink-0" />
                 <span className="truncate">
-                  {selectedArticleNode.data?.name || '谱文卷目'}
+                  {selectedArticleNode.data?.name || '文件夹'}
                 </span>
                 <span className="text-[12px] font-medium text-muted-foreground tabular-nums shrink-0">
                   ({selectedArticleNode.children?.length || 0} 篇)
@@ -467,8 +467,8 @@ const ArticlesPage: React.FC = () => {
               <div className="rounded-xl border border-dashed border-border bg-card/50 py-12 px-6 text-center space-y-3">
                 <p className="text-[13px] text-muted-foreground">
                   {canWrite
-                    ? '该卷目下暂无谱文，点击右上角「新建谱文」或从左侧目录拖拽篇章移入。'
-                    : '该卷目下暂无谱文。'}
+                    ? '该文件夹下暂无谱文，点击右上角「新建谱文」或从左侧目录拖拽篇章移入。'
+                    : '该文件夹下暂无谱文。'}
                 </p>
                 {canWrite && (
                   <div className="space-y-3 pt-1">
@@ -512,7 +512,7 @@ const ArticlesPage: React.FC = () => {
               </h2>
               <p className="text-[13px] text-muted-foreground max-w-md mx-auto leading-relaxed">
                 {canWrite
-                  ? '可在左侧谱文目录中新建卷目与谱文篇章，使用右侧简易 Word 编辑器撰写谱序、凡例、家训与传记。'
+                  ? '可在左侧谱文目录中新建文件夹与谱文篇章，使用右侧简易 Word 编辑器撰写谱序、凡例、家训与传记。'
                   : '当前家族尚未编修谱文，可联系家族编辑者或所有者添加。'}
               </p>
             </div>
@@ -540,12 +540,12 @@ const ArticlesPage: React.FC = () => {
                     variant="outline"
                     onClick={() => {
                       void addArticleFolder().catch((err) =>
-                        toast.error(`新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`),
+                        toast.error(`新建文件夹失败：${err instanceof Error ? err.message : '未知错误'}`),
                       );
                     }}
                     className="h-8 gap-1.5 text-[13px]"
                   >
-                    <FolderPlus size={14} /> 新建卷目
+                    <FolderPlus size={14} /> 新建文件夹
                   </Button>
                   <Button
                     size="sm"

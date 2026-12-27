@@ -3,7 +3,18 @@ import React, { forwardRef, useState, useEffect, useLayoutEffect, useRef } from 
 import { createPortal } from 'react-dom';
 import { isImeComposingEvent } from '../../../../lib/ime';
 import { cn } from '../../../../lib/utils';
-import { Pencil, SquarePen, Trash2, File, Folder, FolderOpen, Plus, MoreVertical, Copy } from 'lucide-react';
+import {
+  ChevronRight,
+  Copy,
+  File,
+  Folder,
+  FolderOpen,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  SquarePen,
+  Trash2,
+} from 'lucide-react';
 import { computeTreeMenuPosition, type TreeMenuPosition } from '../treeMenuPosition';
 import { type FlattenedItem } from '../types';
 
@@ -99,8 +110,8 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
         setIsEditing(false);
     };
     const inputRef = useRef<HTMLInputElement>(null);
-    
-const DEFAULT_TREE_MENU_WIDTH = 144;
+
+const DEFAULT_TREE_MENU_WIDTH = 148;
 
     // Menu State
     const [showMenu, setShowMenu] = useState(false);
@@ -131,9 +142,9 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (
-                menuRef.current && 
+                menuRef.current &&
                 !menuRef.current.contains(event.target as Node) &&
-                menuTriggerRef.current && 
+                menuTriggerRef.current &&
                 !menuTriggerRef.current.contains(event.target as Node)
             ) {
                 setShowMenu(false);
@@ -260,7 +271,7 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
             }}
             {...props}
           >
-            <div className="h-8 rounded-md border border-dashed border-border bg-muted/40" />
+            <div className="h-7 rounded-md border border-dashed border-border bg-muted/40" />
           </li>
         );
       }
@@ -299,26 +310,29 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
         }}
         {...props}
       >
-        <div 
+        <div
+            data-slot="tree-row"
+            data-active={isSelected && !isClone ? 'true' : undefined}
             data-drop-target={isDropTarget ? 'true' : undefined}
             className={cn(
-                "group relative flex items-center h-8 px-2 rounded-md transition-all border border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+                "group relative flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background",
                 isDropTarget
-                  ? "bg-primary/12 border-primary/50 shadow-sm ring-1 ring-primary/25 text-primary font-semibold"
+                  ? "bg-primary/12 ring-1 ring-primary/45 text-primary font-semibold"
                   : isSelected && !isClone
-                    ? "bg-[var(--surface-active)] text-accent-foreground border-primary/20 font-semibold"
+                    ? "bg-[var(--surface-active)] text-primary font-semibold"
                     : "hover:bg-[var(--surface-hover)] text-foreground/85 font-medium hover:text-foreground",
-                isClone && "bg-card border-border shadow-xl opacity-90"
+                isClone && "bg-card border border-border shadow-xl opacity-90"
             )}
             onClick={() => {
                 onClick?.(item);
             }}
             {...(!disableInteraction && !isEditing ? handleProps : {})}
         >
-            {/* Folder/Node Icon (folder icon acts directly as expand/collapse toggle, ADR-0069) */}
+            {/* Folder/Node Icon Slot (NocoDB style: 24x24 slot; folder icon cross-fades to chevron on row hover) */}
             {!hideCollapseButton && canCollapse && onCollapse ? (
               <button
                 type="button"
+                data-slot="tree-collapse-trigger"
                 aria-label={collapsed ? '展开目录' : '收起目录'}
                 title={collapsed ? '展开目录' : '收起目录'}
                 onClick={(e) => {
@@ -326,22 +340,43 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
                   onCollapse(item.id as string);
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="flex items-center justify-center w-6 h-6 mr-1.5 -ml-0.5 rounded hover:bg-primary/10 text-muted-foreground hover:text-primary transition-colors cursor-pointer shrink-0"
+                className="relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground/75 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
               >
-                {renderIcon
-                  ? renderIcon(item)
-                  : collapsed
-                    ? <Folder size={15} />
-                    : <FolderOpen size={15} />}
+                <span
+                  data-slot="tree-folder-icon"
+                  className="absolute inset-0 flex items-center justify-center opacity-100 transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0"
+                >
+                  {renderIcon
+                    ? renderIcon(item)
+                    : collapsed
+                      ? <Folder size={15} />
+                      : <FolderOpen size={15} />}
+                </span>
+                <span
+                  data-slot="tree-folder-chevron"
+                  aria-hidden="true"
+                  className="absolute inset-0 flex items-center justify-center text-muted-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                >
+                  <ChevronRight
+                    size={15}
+                    className={cn(
+                      "transition-transform duration-200",
+                      !collapsed && "rotate-90"
+                    )}
+                  />
+                </span>
               </button>
             ) : (
-              <div className="flex items-center justify-center w-5 h-5 mr-2 text-muted-foreground shrink-0">
-                {renderIcon ? renderIcon(item) : (childCount ? <Folder size={15} /> : <File size={14} />)}
+              <div
+                data-slot="tree-leaf-icon"
+                className="flex h-6 w-6 shrink-0 items-center justify-center text-muted-foreground group-data-[active=true]:text-primary"
+              >
+                {renderIcon ? renderIcon(item) : (childCount ? <Folder size={15} /> : <File size={15} />)}
               </div>
             )}
 
             {/* Label / Edit Mode */}
-            <div className="flex-1 truncate text-[13px] select-none" onDoubleClick={() => !disableInteraction && onRename && startEditing()}>
+            <div className="min-w-0 flex-1 truncate text-[13px] leading-[18px] select-none" onDoubleClick={() => !disableInteraction && onRename && startEditing()}>
                 {isEditing ? (
                     <input
                         ref={inputRef}
@@ -368,47 +403,49 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
 
             {/* Drop-into-folder indicator badge */}
             {isDropTarget && (
-              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-primary text-primary-foreground text-[10px] font-medium leading-none shrink-0">
+              <span className="ml-1 px-1.5 py-0.5 rounded bg-primary text-primary-foreground text-[10px] font-medium leading-none shrink-0">
                 移入
               </span>
             )}
 
-            {/* Actions (Hover) */}
+            {/* Actions (Hover-revealed 24x24 buttons matching NocoDB Data sidebar) */}
             {!isClone && !disableInteraction && !isDropTarget && (
                 <div className={cn(
-                    "flex items-center gap-1 transition-opacity",
-                    alwaysShowActions || showMenu ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                    "ml-auto flex shrink-0 items-center gap-0.5 transition-opacity duration-150",
+                    alwaysShowActions || showMenu ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                 )}>
                     {renderActions ? renderActions(item) : (
                         <>
                             {onAdd && (
-                                <button 
+                                <button
+                                    type="button"
                                     onClick={(e) => { e.stopPropagation(); onAdd(item.id as string); }}
                                     onPointerDown={(e) => e.stopPropagation()} // Prevent drag
-                                    className="p-1 rounded-sm hover:bg-[var(--surface-hover)] text-muted-foreground hover:text-foreground transition-colors"
+                                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors"
                                     title="新建"
                                 >
-                                    <Plus size={14} />
+                                    <Plus size={15} />
                                 </button>
                             )}
-                            
+
                             {(onEdit || onRename || onRemove || onDuplicate || (extraMenuItems && extraMenuItems.length > 0)) && (
                                 <>
-                                    <button 
+                                    <button
+                                        type="button"
                                         ref={menuTriggerRef}
                                         onClick={handleMenuOpen}
                                         onPointerDown={(e) => e.stopPropagation()} // Prevent drag
                                         className={cn(
-                                            "p-1 rounded-sm hover:bg-[var(--surface-hover)] text-muted-foreground hover:text-foreground transition-colors",
-                                            showMenu && "bg-[var(--surface-hover)] text-foreground"
+                                            "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors",
+                                            showMenu && "bg-black/5 text-foreground dark:bg-white/10"
                                         )}
                                         title="更多操作"
                                     >
-                                        <MoreVertical size={14} />
+                                        <MoreHorizontal size={15} />
                                     </button>
 
                                     {showMenu && createPortal(
-                                        <div 
+                                        <div
                                             ref={menuRef}
                                             data-side={menuPos.side}
                                             className={cn(
@@ -424,7 +461,8 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
                                             onMouseDown={(e) => e.stopPropagation()} // Prevent drag/click outside during interaction
                                         >
                                             {onEdit && (
-                                                <button 
+                                                <button
+                                                    type="button"
                                                     className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-[var(--surface-hover)] text-left w-full transition-colors cursor-pointer"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
@@ -432,20 +470,21 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
                                                         onEdit(item.id as string);
                                                     }}
                                                 >
-                                                    <SquarePen size={12} className="text-muted-foreground" />
+                                                    <SquarePen size={13} className="text-muted-foreground" />
                                                     {editLabel || '编辑世系'}
                                                 </button>
                                             )}
                                             {onRename && (
-                                                <button 
-                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-[var(--surface-hover)] text-left w-full transition-colors"
+                                                <button
+                                                    type="button"
+                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-[var(--surface-hover)] text-left w-full transition-colors cursor-pointer"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         setShowMenu(false);
                                                         startEditing();
                                                     }}
                                                 >
-                                                    <Pencil size={12} className="text-muted-foreground" />
+                                                    <Pencil size={13} className="text-muted-foreground" />
                                                     重命名
                                                 </button>
                                             )}
@@ -465,28 +504,30 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
                                                 </button>
                                             ))}
                                             {onDuplicate && (
-                                                <button 
-                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-[var(--surface-hover)] text-left w-full transition-colors"
+                                                <button
+                                                    type="button"
+                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-[var(--surface-hover)] text-left w-full transition-colors cursor-pointer"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         setShowMenu(false);
                                                         onDuplicate(item.id as string);
                                                     }}
                                                 >
-                                                    <Copy size={12} className="text-muted-foreground" />
+                                                    <Copy size={13} className="text-muted-foreground" />
                                                     复制
                                                 </button>
                                             )}
                                             {onRemove && (
-                                                <button 
-                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-destructive/10 text-destructive text-left w-full transition-colors"
+                                                <button
+                                                    type="button"
+                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[13px] font-medium hover:bg-destructive/10 text-destructive text-left w-full transition-colors cursor-pointer"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         setShowMenu(false);
                                                         onRemove(item.id as string);
                                                     }}
                                                 >
-                                                    <Trash2 size={12} />
+                                                    <Trash2 size={13} />
                                                     删除
                                                 </button>
                                             )}
@@ -499,7 +540,7 @@ const DEFAULT_TREE_MENU_WIDTH = 144;
                     )}
                 </div>
             )}
-            
+
             {clone && childCount && childCount > 0 ? (
                 <span className="ml-auto bg-primary text-primary-foreground text-[12px] font-mono tabular-nums rounded-md px-1.5 min-w-[20px] text-center">
                     {childCount}

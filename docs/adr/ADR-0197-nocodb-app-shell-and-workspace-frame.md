@@ -84,3 +84,17 @@
    - `CanvasToolbar` 升级为底部居中白色悬浮胶囊（`rounded-xl` + 柔和阴影）；移除 `LineagePage` 顶部 `40px` `workspace-frame-toolbar`，为画布释放最大纵向视野。
 3. **预发巡检收口**：
    - `ArticlesPage` 移除二级工具栏重复「新建谱文」按钮；`FrontMatterSettingsForm` 与 `WorkbenchFormRows` 适配 `240px` 窄右栏排版，消除 `1280px` 视口下「题签框」「颜色」「谱名」「年份」裁切。
+
+## 2026-12-27 修订（NocoDB 数据目录树重构 & 世系图标统一）
+
+基于 NocoDB 数据侧边栏（文件夹 + 文档树）实测样式，进一步统一谱文目录、世系目录与世系图标：
+
+1. **共享目录树组件升级（`Tree` / `StaticTree` / `TreeItem`）**：
+   - 行高由 `32px` 收紧至 **`28px`**（`h-7`）、`6px` 圆角、行间距 `2px`，每层缩进统一为 **`22px`**，无左侧竖向引导线。
+   - 统一 `24×24px` 节点图标槽位，消除文件夹与同级叶节点错位；文件夹默认显示中性色图标，行悬浮/聚焦时淡出图标并淡入旋转 `ChevronRight` 箭头切换展开/收起。
+   - 选中态移除外框线，改用纯净 `--surface-active` 底色 + 主色文字与图标；行尾 `⋯`（`MoreHorizontal`）与 `+` 按钮统一为 `24×24px` 悬浮显隐。
+2. **谱文目录 & 世系目录顶部操作区与文案统一**：
+   - 移除原有计数条与小方框图标组，改为 NocoDB 同款通栏 `32px`「**+ 新建**」下拉菜单按钮（谱文：`新建谱文` / `新建文件夹`；世系：`新建世系图` / `新建文件夹` / `导入 GEDCOM`）；文件夹 `⋯` 菜单内置「展开全部 / 收起全部」。
+   - 原「卷目」「分组」文案在目录树、默认文件夹命名及谱文页空态/工具栏中统一收口为「**文件夹**」。
+3. **世系图标统一（`LineageTreeIcon`）**：
+   - 将 `YunpuBrandLogo` 中的三分支谱系树 SVG 抽离为 `LineageTreeIcon`（`apps/web/src/components/icons/lineage-tree-icon.tsx`），同步替换 `ProjectMiniRail` 世系导航项（原 `GitBranch`）与 `LineageTreePanel` 世系节点（原 `GitFork`），`YunpuBrandLogo` 继续保留主色圆角底块复用该图标。

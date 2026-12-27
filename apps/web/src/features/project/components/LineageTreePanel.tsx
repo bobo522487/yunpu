@@ -1,6 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, Folder, FolderOpen, FolderPlus, GitFork, Plus, Upload } from 'lucide-react';
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Download,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Plus,
+  Upload,
+} from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { LineageTreeIcon } from '@/components/icons/lineage-tree-icon';
 import { Tree } from '../../../components/common/Tree/Tree';
 import {
   diffTreeCollapseState,
@@ -58,7 +75,7 @@ const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
 function nextDefaultFolderName(existing: FolderDto[]): string {
   const taken = new Set(existing.map((f) => f.name));
-  const base = '新建世系分组';
+  const base = '新建文件夹';
   if (!taken.has(base)) return base;
   let seq = 2;
   while (taken.has(`${base} ${seq}`)) {
@@ -142,6 +159,20 @@ export const LineageTreePanel: React.FC = () => {
     selectNode(activeProjectId, String(item.id));
   };
 
+  const handleExpandAllFolders = () => {
+    if (!activeProjectId) return;
+    setCollapsedFolders(activeProjectId, {});
+  };
+
+  const handleCollapseAllFolders = () => {
+    if (!activeProjectId) return;
+    const next: Record<string, boolean> = {};
+    for (const folderId of folderById.keys()) {
+      next[folderId] = true;
+    }
+    setCollapsedFolders(activeProjectId, next);
+  };
+
   const openCreateModal = (parentId?: string) => {
     setModalError(null);
     setModalState({
@@ -180,7 +211,7 @@ export const LineageTreePanel: React.FC = () => {
     });
   };
 
-  const handleAddGroup = async () => {
+  const handleAddFolder = async () => {
     if (!activeProjectId) return;
     setActionError(null);
     try {
@@ -397,56 +428,67 @@ export const LineageTreePanel: React.FC = () => {
   const renderIcon = (item: FlattenedItem) => {
     if (item.type === 'folder') {
       return item.collapsed ? (
-        <Folder size={15} className="text-primary/85" />
+        <Folder size={15} className="text-foreground/75" />
       ) : (
-        <FolderOpen size={15} className="text-primary/85" />
+        <FolderOpen size={15} className="text-foreground/75" />
       );
     }
-    return <GitFork size={14} className="text-primary/80" />;
+    return (
+      <LineageTreeIcon
+        size={15}
+        strokeWidth={1.9}
+        className="text-muted-foreground group-data-[active=true]:text-primary"
+      />
+    );
   };
 
   return (
     <>
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden select-none">
-        {/* Tree Section Header */}
-        <div className="px-3 pt-2.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[12px] font-semibold text-muted-foreground">
-            世系目录
-          </span>
-{canWrite && (
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => void handleAddGroup()}
-              title="新建分组"
-              aria-label="新建分组"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-            >
-              <FolderPlus size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setGedcomModalOpen(true);
-              }}
-              title="导入 GEDCOM"
-              aria-label="导入 GEDCOM"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-            >
-              <Upload size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => openCreateModal()}
-              title="新建世系"
-              aria-label="新建世系"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-            >
-              <Plus size={14} />
-            </button>
+      <div
+        className="flex-1 min-h-0 flex flex-col overflow-hidden select-none"
+        data-testid="lineage-tree-panel"
+      >
+        {/* NocoDB-aligned full-width "+ 新建" action dropdown */}
+        {canWrite && (
+          <div className="px-2.5 pt-2.5 pb-1.5 shrink-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-testid="lineage-tree-create-btn"
+                  className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg border border-border/70 bg-background/80 px-2.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <Plus size={16} className="shrink-0 text-primary" />
+                  <span>新建</span>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                <DropdownMenuItem
+                  onClick={() => openCreateModal()}
+                  className="cursor-pointer gap-2 text-[13px]"
+                >
+                  <LineageTreeIcon size={14} className="text-muted-foreground" />
+                  <span>新建世系图</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => void handleAddFolder()}
+                  className="cursor-pointer gap-2 text-[13px]"
+                >
+                  <FolderPlus size={14} className="text-muted-foreground" />
+                  <span>新建文件夹</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => setGedcomModalOpen(true)}
+                  className="cursor-pointer gap-2 text-[13px]"
+                >
+                  <Upload size={14} className="text-muted-foreground" />
+                  <span>导入 GEDCOM</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-          )}
-        </div>
+        )}
 
         {actionError && (
           <div
@@ -467,7 +509,7 @@ export const LineageTreePanel: React.FC = () => {
         )}
 
         {/* Flat 1-level Draggable Tree */}
-        <div className="flex-1 overflow-y-auto px-1.5 pb-3">
+        <div className={`flex-1 overflow-y-auto px-2 pb-3 ${canWrite ? '' : 'pt-2'}`}>
           {directoryQuery.isPending ? (
             <div className="px-3 py-6 text-center text-[12px] text-muted-foreground">
               正在加载世系目录...
@@ -475,24 +517,26 @@ export const LineageTreePanel: React.FC = () => {
           ) : treeItems.length === 0 ? (
             <div className="px-2.5 py-6 text-center space-y-2.5">
               <p className="text-[12px] text-muted-foreground">暂无世系图</p>
-{canWrite && (<>
-              <button
-                type="button"
-                onClick={() => openCreateModal()}
-                className="w-full h-7 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors cursor-pointer"
-              >
-                新建世系图
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                    setGedcomModalOpen(true);
-                }}
-                className="w-full h-7 rounded-md border border-border bg-card text-foreground text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-              >
-                导入 GEDCOM
-              </button>
-              </>)}
+              {canWrite && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openCreateModal()}
+                    className="w-full h-7 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors cursor-pointer"
+                  >
+                    新建世系图
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGedcomModalOpen(true);
+                    }}
+                    className="w-full h-7 rounded-md border border-border bg-card text-foreground text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                  >
+                    导入 GEDCOM
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <Tree
@@ -516,18 +560,34 @@ export const LineageTreePanel: React.FC = () => {
               onRemove={canWrite ? (id) => void handleRemoveNode(id) : undefined}
               onAdd={canWrite ? (id) => openCreateModal(id) : undefined}
               renderIcon={renderIcon}
-              getExtraMenuItems={canWrite ? (item) => {
-                if (item.type !== 'chart') return [];
+              getExtraMenuItems={(item) => {
+                if (item.type === 'folder') {
+                  return [
+                    {
+                      key: 'expand-all',
+                      label: '展开全部',
+                      icon: <ChevronsUpDown size={13} className="text-muted-foreground" />,
+                      onClick: handleExpandAllFolders,
+                    },
+                    {
+                      key: 'collapse-all',
+                      label: '收起全部',
+                      icon: <ChevronsDownUp size={13} className="text-muted-foreground" />,
+                      onClick: handleCollapseAllFolders,
+                    },
+                  ];
+                }
+                if (item.type !== 'chart' || !canWrite) return [];
                 const lineageId = String(item.id);
                 return [
                   {
                     key: 'export-gedcom',
                     label: '导出 GEDCOM',
-                    icon: <Download size={12} className="text-muted-foreground" />,
+                    icon: <Download size={13} className="text-muted-foreground" />,
                     onClick: () => void handleExportGedcom(lineageId),
                   },
                 ];
-              } : undefined}
+              }}
               collapsible
               removable={canWrite}
               indicator

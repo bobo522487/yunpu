@@ -2,6 +2,7 @@ import { Fragment, useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { resolveProjectCapabilities } from '@yunpu/shared'
 import { cn } from '@/lib/utils'
+import { LineageTreeIcon } from '@/components/icons/lineage-tree-icon'
 import { railItems } from './project-mini-rail-items'
 import { useProjectQuery } from '@/features/dashboard/queries'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -28,29 +29,7 @@ function YunpuBrandLogo() {
       data-testid='nc-mini-sidebar-brand-logo'
       className='flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs'
     >
-      <svg
-        width='20'
-        height='20'
-        viewBox='0 0 24 24'
-        fill='none'
-        xmlns='http://www.w3.org/2000/svg'
-        aria-hidden='true'
-      >
-        {/* 顶部祖源节点 */}
-        <circle cx='12' cy='5.5' r='2.25' fill='currentColor' />
-        {/* 主干与双支世系连线 */}
-        <path
-          d='M12 7.75V12M12 12H6.5V15.5M12 12H17.5V15.5M12 12V16'
-          stroke='currentColor'
-          strokeWidth='2'
-          strokeLinecap='round'
-          strokeLinejoin='round'
-        />
-        {/* 下级三房节点 */}
-        <circle cx='6.5' cy='17.75' r='2' fill='currentColor' />
-        <circle cx='12' cy='18.25' r='2' fill='currentColor' />
-        <circle cx='17.5' cy='17.75' r='2' fill='currentColor' />
-      </svg>
+      <LineageTreeIcon size={20} strokeWidth={2} />
     </span>
   )
 }

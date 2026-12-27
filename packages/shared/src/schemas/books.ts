@@ -134,6 +134,15 @@ export const LineageSubTableConfigSchema = z.object({
 });
 export type LineageSubTableConfig = z.infer<typeof LineageSubTableConfigSchema>;
 
+/** 单篇谱文轻量篇级版式覆盖（ADR-0205）：零迁移持久化在 book.sections JSONB，缺省继承全书设置。 */
+export const ArticleLayoutOverrideSchema = z.object({
+  startOnOddPage: z.boolean().optional(),
+  endWithEvenPage: z.boolean().optional(),
+  fontSizeDeltaPt: z.number().min(-2).max(2).optional(),
+  lineHeightDelta: z.number().min(-0.2).max(0.2).optional(),
+});
+export type ArticleLayoutOverride = z.infer<typeof ArticleLayoutOverrideSchema>;
+
 export const CatalogArticleNodeSchema = z.object({
   id: z.string().min(1).max(120),
   nodeType: z.literal("article"),
@@ -143,6 +152,7 @@ export const CatalogArticleNodeSchema = z.object({
   templateId: z.string().max(120).optional(),
   inToc: z.boolean().optional(),
   pageBreakBefore: z.boolean().optional(),
+  layoutOverride: ArticleLayoutOverrideSchema.optional(),
 });
 export type CatalogArticleNode = z.infer<typeof CatalogArticleNodeSchema>;
 

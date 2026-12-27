@@ -34,6 +34,7 @@ import {
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
 import type {
+  ArticleLayoutOverride,
   BookLayoutConfig,
   BookRecord,
   CatalogArticleNode,
@@ -44,6 +45,16 @@ import type {
   FrontMatterFieldTypography,
   LineageSubTableConfig,
 } from '../types';
+import {
+  ARTICLE_FONT_SIZE_DELTA_MAX,
+  ARTICLE_FONT_SIZE_DELTA_MIN,
+  ARTICLE_FONT_SIZE_DELTA_STEP,
+  ARTICLE_LINE_HEIGHT_DELTA_MAX,
+  ARTICLE_LINE_HEIGHT_DELTA_MIN,
+  ARTICLE_LINE_HEIGHT_DELTA_STEP,
+  hasActiveArticleLayoutOverride,
+  normalizeArticleLayoutOverride,
+} from '../domain/bookArticleLayoutOverride';
 import { resolveFixedPageKeyFromTarget } from '../domain/bookFocusedCanvas';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import { BookCanvasPageInspector } from './BookCanvasPageInspector';
@@ -180,6 +191,7 @@ const InlineArticleInspectorPanel: React.FC<{
     displayTitle?: string;
     inToc?: boolean;
     pageBreakBefore?: boolean;
+    layoutOverride?: ArticleLayoutOverride | null;
   }) => void;
   onRemoveNode: () => void;
 }> = ({
@@ -290,6 +302,175 @@ const InlineArticleInspectorPanel: React.FC<{
               onUpdateNode({ pageBreakBefore: checked })
             }
           />
+        </InspectorSection>
+
+        {/* 单篇轻量版式微调（ADR-0205） */}
+        <InspectorSection
+          title="篇级版式微调"
+          action={
+            hasActiveArticleLayoutOverride(node.layoutOverride) && !disabled ? (
+              <button
+                type="button"
+                data-testid="book-article-override-reset-btn"
+                onClick={() => onUpdateNode({ layoutOverride: null })}
+                className="text-xs text-primary hover:underline cursor-pointer"
+              >
+                恢复跟随全书
+              </button>
+            ) : undefined
+          }
+        >
+          <InspectorSwitchRow
+            id="book-article-start-odd"
+            testId="book-article-start-odd-switch"
+            label="篇首奇数页起排"
+            disabled={disabled}
+            checked={Boolean(node.layoutOverride?.startOnOddPage)}
+            onCheckedChange={(checked) =>
+              onUpdateNode({
+                layoutOverride:
+                  normalizeArticleLayoutOverride({
+                    ...node.layoutOverride,
+                    startOnOddPage: checked,
+                  }) ?? null,
+              })
+            }
+          />
+
+          <InspectorSwitchRow
+            id="book-article-end-even"
+            testId="book-article-end-even-switch"
+            label="篇末凑偶数面"
+            disabled={disabled}
+            checked={Boolean(node.layoutOverride?.endWithEvenPage)}
+            onCheckedChange={(checked) =>
+              onUpdateNode({
+                layoutOverride:
+                  normalizeArticleLayoutOverride({
+                    ...node.layoutOverride,
+                    endWithEvenPage: checked,
+                  }) ?? null,
+              })
+            }
+          />
+
+          <InspectorPropertyRow label="字号微调" labelClassName="w-[72px]">
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                data-testid="book-article-font-delta-dec"
+                disabled={
+                  disabled ||
+                  (node.layoutOverride?.fontSizeDeltaPt ?? 0) <=
+                    ARTICLE_FONT_SIZE_DELTA_MIN
+                }
+                onClick={() =>
+                  onUpdateNode({
+                    layoutOverride:
+                      normalizeArticleLayoutOverride({
+                        ...node.layoutOverride,
+                        fontSizeDeltaPt:
+                          (node.layoutOverride?.fontSizeDeltaPt ?? 0) -
+                          ARTICLE_FONT_SIZE_DELTA_STEP,
+                      }) ?? null,
+                  })
+                }
+                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+              >
+                -
+              </button>
+              <span
+                data-testid="book-article-font-delta-value"
+                className="flex-1 text-center text-xs font-mono tabular-nums text-foreground"
+              >
+                {node.layoutOverride?.fontSizeDeltaPt
+                  ? `${node.layoutOverride.fontSizeDeltaPt > 0 ? '+' : ''}${node.layoutOverride.fontSizeDeltaPt}pt`
+                  : '跟随全书'}
+              </span>
+              <button
+                type="button"
+                data-testid="book-article-font-delta-inc"
+                disabled={
+                  disabled ||
+                  (node.layoutOverride?.fontSizeDeltaPt ?? 0) >=
+                    ARTICLE_FONT_SIZE_DELTA_MAX
+                }
+                onClick={() =>
+                  onUpdateNode({
+                    layoutOverride:
+                      normalizeArticleLayoutOverride({
+                        ...node.layoutOverride,
+                        fontSizeDeltaPt:
+                          (node.layoutOverride?.fontSizeDeltaPt ?? 0) +
+                          ARTICLE_FONT_SIZE_DELTA_STEP,
+                      }) ?? null,
+                  })
+                }
+                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+          </InspectorPropertyRow>
+
+          <InspectorPropertyRow label="行距微调" labelClassName="w-[72px]">
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                data-testid="book-article-lh-delta-dec"
+                disabled={
+                  disabled ||
+                  (node.layoutOverride?.lineHeightDelta ?? 0) <=
+                    ARTICLE_LINE_HEIGHT_DELTA_MIN
+                }
+                onClick={() =>
+                  onUpdateNode({
+                    layoutOverride:
+                      normalizeArticleLayoutOverride({
+                        ...node.layoutOverride,
+                        lineHeightDelta:
+                          (node.layoutOverride?.lineHeightDelta ?? 0) -
+                          ARTICLE_LINE_HEIGHT_DELTA_STEP,
+                      }) ?? null,
+                  })
+                }
+                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+              >
+                -
+              </button>
+              <span
+                data-testid="book-article-lh-delta-value"
+                className="flex-1 text-center text-xs font-mono tabular-nums text-foreground"
+              >
+                {node.layoutOverride?.lineHeightDelta
+                  ? `${node.layoutOverride.lineHeightDelta > 0 ? '+' : ''}${node.layoutOverride.lineHeightDelta.toFixed(2)}`
+                  : '跟随全书'}
+              </span>
+              <button
+                type="button"
+                data-testid="book-article-lh-delta-inc"
+                disabled={
+                  disabled ||
+                  (node.layoutOverride?.lineHeightDelta ?? 0) >=
+                    ARTICLE_LINE_HEIGHT_DELTA_MAX
+                }
+                onClick={() =>
+                  onUpdateNode({
+                    layoutOverride:
+                      normalizeArticleLayoutOverride({
+                        ...node.layoutOverride,
+                        lineHeightDelta:
+                          (node.layoutOverride?.lineHeightDelta ?? 0) +
+                          ARTICLE_LINE_HEIGHT_DELTA_STEP,
+                      }) ?? null,
+                  })
+                }
+                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+          </InspectorPropertyRow>
         </InspectorSection>
 
         {/* 写作回环与移出操作 */}

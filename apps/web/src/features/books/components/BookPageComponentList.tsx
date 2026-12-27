@@ -22,6 +22,44 @@ export interface BookPageComponentListProps {
   onToggleVisibility?: (componentId: string, visible: boolean) => void;
 }
 
+const FLOW_ARTICLE_COMPONENTS: ReadonlyArray<{
+  id: string;
+  label: string;
+  roleLabel: '起首页' | '续页' | '全篇';
+  description: string;
+}> = [
+  {
+    id: 'article.title',
+    label: '篇首大标题',
+    roleLabel: '起首页',
+    description: '仅在第 1 页起首页展示，支持在「页面」页签修改入册显示名。',
+  },
+  {
+    id: 'article.author',
+    label: '署名与日期行',
+    roleLabel: '起首页',
+    description: '读取谱文作者元数据，仅在起首页标题下方展示。',
+  },
+  {
+    id: 'article.body',
+    label: '正文流',
+    roleLabel: '全篇',
+    description: '自动跨页流排；可在「页面」页签微调字号与行距收拢末页孤行。',
+  },
+  {
+    id: 'article.header_banxin',
+    label: '书眉 / 版心鱼尾',
+    roleLabel: '续页',
+    description: '第 2 页起自动承接当前篇名（横排走书眉，古籍竖排走中缝版心）。',
+  },
+  {
+    id: 'article.page_number',
+    label: '页码',
+    roleLabel: '全篇',
+    description: '随全书编排自动连续编号并回填总目。',
+  },
+];
+
 function getSpecPrefixesForTarget(target: BookWorkspaceTarget): string[] {
   if (target.kind === 'front_matter') {
     if (target.pageKey === 'cover') return ['cover.'];
@@ -63,6 +101,50 @@ export const BookPageComponentList: React.FC<BookPageComponentListProps> = ({
       prefixes.some((prefix) => spec.id.startsWith(prefix)),
     );
   }, [target]);
+
+  if (target.kind === 'article') {
+    return (
+      <div
+        data-testid="book-article-role-component-list"
+        className="flex-1 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background"
+      >
+        <InspectorSection title={`流式篇目组件 (${FLOW_ARTICLE_COMPONENTS.length})`}>
+          <p className="text-xs text-muted-foreground leading-relaxed mb-2.5">
+            长谱文按「起首页 / 续页」角色统一套用版式，不做单页独立偏移，确保增删正文后排版不错位。
+          </p>
+          <div className="space-y-1.5">
+            {FLOW_ARTICLE_COMPONENTS.map((item) => (
+              <div
+                key={item.id}
+                data-testid={`book-article-component-row-${item.id}`}
+                className="rounded-lg border border-border/75 bg-background px-2.5 py-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-medium text-foreground">
+                    {item.label}
+                  </span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-xs font-medium shrink-0 ${
+                      item.roleLabel === '起首页'
+                        ? 'bg-primary/10 text-primary'
+                        : item.roleLabel === '续页'
+                          ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                          : 'bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    {item.roleLabel}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </InspectorSection>
+      </div>
+    );
+  }
 
   if (specs.length === 0) {
     return (

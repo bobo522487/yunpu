@@ -242,6 +242,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       author,
       wordCount: doc ? doc.wordCount : computeWordCount(html),
       writingDirection,
+      layoutOverride: leaf.layoutOverride,
     });
   };
 

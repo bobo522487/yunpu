@@ -5,6 +5,10 @@ import {
   extractPlainTextFromHtml,
 } from '../../articles/articleData';
 import type { PersonDto } from '../../lineage/api';
+import {
+  normalizeArticleLayoutOverride,
+  resolveArticleEffectiveLayout,
+} from './bookArticleLayoutOverride';
 import type {
   BookChildrenOrderPolicy,
   BookLineageEntryOrder,
@@ -21,6 +25,7 @@ import {
 } from './bookPageNumbering';
 import { sortIndexRowsGlobally } from './chineseIndexGrouper';
 import type {
+  ArticleLayoutOverride,
   BookLayoutConfig,
   BookRecord,
   CatalogLineageNode,
@@ -199,6 +204,7 @@ export function appendHtmlDocumentPages(params: {
   author?: string;
   wordCount?: number;
   writingDirection?: BookWritingDirection;
+  layoutOverride?: ArticleLayoutOverride;
 }): number {
   const {
     pages,
@@ -215,11 +221,26 @@ export function appendHtmlDocumentPages(params: {
     author,
     wordCount,
     writingDirection,
+    layoutOverride,
   } = params;
+  const normalizedOverride = normalizeArticleLayoutOverride(layoutOverride);
+  const effectiveLayout = resolveArticleEffectiveLayout(layout, normalizedOverride);
+  if (normalizedOverride?.startOnOddPage && (pages.length + 1) % 2 === 0) {
+    pages.push({
+      pageNo: pages.length + 1,
+      type: 'blank_spacer',
+      sectionCode,
+      headerTitle: book.headerName || book.bookName,
+      eyebrowTitle: '',
+      hallName: book.hallName || '',
+      banxinTitle: '',
+      title: '',
+    });
+  }
   const addedWords = wordCount ?? computeWordCount(html);
   const hasTitle = !shouldSuppressArticlePageTitle(displayTitle, html);
   const chunks = splitArticleHtmlToPages(html, {
-    layout,
+    layout: effectiveLayout,
     pageTitle: displayTitle,
     pageAuthor: author,
     suppressPageTitle: !hasTitle,
@@ -254,8 +275,21 @@ export function appendHtmlDocumentPages(params: {
       author: idx === 0 ? author : undefined,
       contentHtml: chunkHtml,
       ...(writingDirection ? { writingDirection } : {}),
+      ...(normalizedOverride ? { articleLayoutOverride: normalizedOverride } : {}),
     });
   });
+  if (normalizedOverride?.endWithEvenPage && pages.length % 2 === 1) {
+    pages.push({
+      pageNo: pages.length + 1,
+      type: 'blank_spacer',
+      sectionCode,
+      headerTitle: book.headerName || book.bookName,
+      eyebrowTitle: '',
+      hallName: book.hallName || '',
+      banxinTitle: '',
+      title: '',
+    });
+  }
   return addedWords;
 }
 

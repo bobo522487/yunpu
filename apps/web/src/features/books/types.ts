@@ -5,6 +5,7 @@ import type {
   CoreFrontMatterStyle,
 } from '@yunpu/genealogy-core';
 import type {
+  ArticleLayoutOverride,
   BookBindingStyle,
   BookCanvasGridLayout,
   BookWidgetInstance,
@@ -52,6 +53,7 @@ import type {
 export type BookStep = 'catalog' | 'layout' | 'editions';
 
 export type {
+  ArticleLayoutOverride,
   BookBindingStyle,
   BookCanvasGridLayout,
   BookWidgetInstance,
@@ -273,6 +275,8 @@ export type CompiledPage = SharedCompiledPage & {
   title?: string;
   author?: string;
   contentHtml?: string;
+  /** 单篇谱文轻量版式微调快照（ADR-0205） */
+  articleLayoutOverride?: ArticleLayoutOverride;
   pageTemplate?: BookFrontMatterStyle;
   frontMatter?: CoreFrontMatterPayload;
   tocEntries?: CompiledTocEntry[];

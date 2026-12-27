@@ -9,6 +9,7 @@ import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import {
   isFrontMatterScenePageType,
 } from '../domain/frontMatterScene';
+import { resolveArticleEffectiveLayout } from '../domain/bookArticleLayoutOverride';
 import { buildPageRenderScene } from '../domain/bookPageScene';
 import {
   getBookFontStack,
@@ -49,7 +50,7 @@ export interface CompiledPageRendererProps {
 export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   page,
   book,
-  layout,
+  layout: rawLayout,
   allPages,
   resolvedHall,
   banxinSide,
@@ -58,6 +59,13 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   basePageWidth = 560,
   onJumpToPage,
 }) => {
+  const layout = useMemo(
+    () =>
+      page.type === 'article' && page.articleLayoutOverride
+        ? resolveArticleEffectiveLayout(rawLayout, page.articleLayoutOverride)
+        : rawLayout,
+    [page.type, page.articleLayoutOverride, rawLayout],
+  );
   const convertScript = useBookScriptConverter(layout.scriptConversion);
   const effectiveBook = useMemo(
     () => convertBookRecordScript(book, convertScript),

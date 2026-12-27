@@ -5780,6 +5780,15 @@
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"articleId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","articleId"]
       },
+      "ArticleLayoutOverrideSchema": {
+        "type": "object",
+        "properties": {
+          "startOnOddPage": {"type":"boolean"},
+          "endWithEvenPage": {"type":"boolean"},
+          "fontSizeDeltaPt": {"type":"number","minimum":-2,"maximum":2},
+          "lineHeightDelta": {"type":"number","minimum":-0.2,"maximum":0.2}
+        }
+      },
       "ArticleMediaLibraryPayloadSchema": {
         "type": "object",
         "properties": {
@@ -6439,7 +6448,8 @@
           "displayTitle": {"type":"string","maxLength":300},
           "templateId": {"type":"string","maxLength":120},
           "inToc": {"type":"boolean"},
-          "pageBreakBefore": {"type":"boolean"}
+          "pageBreakBefore": {"type":"boolean"},
+          "layoutOverride": {"$ref":"#/components/schemas/ArticleLayoutOverrideSchema"}
         },
         "required": ["id","nodeType","sourceArticleId","sourceTitle","displayTitle"]
       },

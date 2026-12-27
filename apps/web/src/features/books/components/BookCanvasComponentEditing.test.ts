@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import {
   buildCanvasComponentStylePatch,
   buildCanvasComponentTextPatch,
@@ -42,7 +42,7 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
         archiveCode: 'YP-2026-001',
       },
     },
-    sections: [],
+    sections: createEmptyBookSections(),
     updatedAt: '2026-12-27T00:00:00.000Z',
     ...overrides,
   };

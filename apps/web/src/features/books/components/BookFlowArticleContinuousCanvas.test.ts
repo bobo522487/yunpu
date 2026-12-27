@@ -15,6 +15,7 @@ import {
   resolveArticleEffectiveLayout,
 } from '../domain/bookArticleLayoutOverride';
 import { applyBookCatalogCommand } from '../domain/bookCatalogCommands';
+import { resolveDensityToken } from '../domain/bookTypesettingSpec';
 import {
   getFocusedPageRoleLabel,
   resolveFocusedCanvasPages,
@@ -128,8 +129,9 @@ describe('ADR-0205 多页流式谱文低代码编排与篇内连续画布', () =
     const base = { ...DEFAULT_FAMILY_LAYOUT };
     expect(resolveArticleEffectiveLayout(base, undefined)).toBe(base);
 
-    const basePt = base.proseTypography?.body?.fontSizePt ?? 12;
-    const baseLh = base.proseTypography?.lineHeight ?? 1.5;
+    const density = resolveDensityToken(base.density);
+    const basePt = base.proseTypography?.body?.fontSizePt ?? density.bodyPt;
+    const baseLh = base.proseTypography?.lineHeight ?? density.lineHeightRatio;
     const eff = resolveArticleEffectiveLayout(base, {
       fontSizeDeltaPt: -1,
       lineHeightDelta: -0.1,

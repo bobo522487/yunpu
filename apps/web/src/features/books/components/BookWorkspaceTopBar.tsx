@@ -5,9 +5,11 @@ import {
   History,
   ListTree,
   Play,
+  Redo2,
   RotateCw,
   Settings,
   SlidersHorizontal,
+  Undo2,
 } from 'lucide-react';
 import { useEmbeddedSidebarToggle } from '@/components/layout/project-shell-context';
 import type { BookSaveEntry } from '../queries';
@@ -24,6 +26,10 @@ export interface BookWorkspaceTopBarProps {
   onOpenGlobalSettings: () => void;
   onOpenBuildModal: () => void;
   onOpenLaunchPreview: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   shareSlot?: React.ReactNode;
   publishSlot?: React.ReactNode;
 }
@@ -44,6 +50,10 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   onOpenGlobalSettings,
   onOpenBuildModal,
   onOpenLaunchPreview,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   shareSlot,
   publishSlot,
 }) => {
@@ -61,11 +71,38 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
       <div className="flex min-w-0 items-center gap-2">
         {sidebarToggle}
         <h1
-          className="max-w-[260px] truncate text-[14px] font-semibold text-foreground"
+          className="max-w-[240px] truncate text-[14px] font-semibold text-foreground"
           title={displayTitle}
         >
           {displayTitle}
         </h1>
+
+        {onUndo && onRedo && (
+          <div className="hidden sm:inline-flex items-center gap-0.5 border-l border-border/70 pl-1.5">
+            <button
+              type="button"
+              data-testid="book-undo-btn"
+              disabled={!canUndo}
+              onClick={onUndo}
+              aria-label="撤销"
+              title="撤销 (⌘Z)"
+              className="yp-touch-target inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,opacity] duration-150 hover:bg-accent hover:text-foreground disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              <Undo2 size={14} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              data-testid="book-redo-btn"
+              disabled={!canRedo}
+              onClick={onRedo}
+              aria-label="重做"
+              title="重做 (⌘⇧Z)"
+              className="yp-touch-target inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,opacity] duration-150 hover:bg-accent hover:text-foreground disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              <Redo2 size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {publishedEditionSeq != null ? (
           <button

@@ -407,3 +407,29 @@ export function resolveTargetFromCompiledPage(
       return null;
   }
 }
+
+export function isSameWorkspaceTarget(
+  a: BookWorkspaceTarget,
+  b: BookWorkspaceTarget,
+): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'front_matter' && b.kind === 'front_matter') {
+    return a.pageKey === b.pageKey;
+  }
+  if (a.kind === 'article' && b.kind === 'article') {
+    return a.nodeId === b.nodeId && a.articleId === b.articleId;
+  }
+  if (a.kind === 'chapter' && b.kind === 'chapter') {
+    return a.chapterId === b.chapterId && a.volumeId === b.volumeId;
+  }
+  if (a.kind === 'lineage_node' && b.kind === 'lineage_node') {
+    return a.nodeId === b.nodeId;
+  }
+  if (
+    (a.kind === 'lineage_tree' && b.kind === 'lineage_tree') ||
+    (a.kind === 'lineage_table' && b.kind === 'lineage_table')
+  ) {
+    return a.nodeId === b.nodeId;
+  }
+  return true;
+}

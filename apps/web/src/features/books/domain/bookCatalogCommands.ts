@@ -2,6 +2,7 @@ import { createEntityId } from '../../../lib/id';
 import { cloneCanvasPageNode } from './bookWidgetRegistry';
 import { normalizeArticleLayoutOverride } from './bookArticleLayoutOverride';
 import type {
+  ArticleLayoutOverride,
   CatalogCanvasPageNode,
   CatalogChapterNode,
   CatalogLeafNode,

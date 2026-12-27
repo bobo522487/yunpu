@@ -37,6 +37,7 @@ import {
   splitArticleBlocksToFitCanvas,
   warmArticleFonts,
 } from './pdfArticleRenderer';
+import { drawCanvasPage } from './pdfCanvasPageRenderer';
 import { drawTocPage } from './pdfTocRenderer';
 import {
   compressDisplayListToBase64,
@@ -152,6 +153,9 @@ export async function renderCompiledPageToContext(
   });
 
   switch (scene.body.kind) {
+    case 'canvas_page':
+      drawCanvasPage(ctx, box, scene.body, layout, pxPerMm);
+      break;
     case 'toc':
       drawTocPage(ctx, box, scene.body, layout, pxPerMm);
       break;

@@ -179,10 +179,69 @@ export const CatalogLineageNodeSchema = z.object({
 export type CatalogLineageNode = z.infer<typeof CatalogLineageNodeSchema>;
 export type DescendantScope = CatalogLineageNode["descendantScope"];
 
+export const BOOK_CANVAS_GRID_LAYOUTS = [
+  "single",
+  "two_col",
+  "hero_two_col",
+] as const;
+export type BookCanvasGridLayout = (typeof BOOK_CANVAS_GRID_LAYOUTS)[number];
+
+export const BOOK_WIDGET_TYPES = [
+  "heading_plaque",
+  "rich_text",
+  "family_stats",
+  "timeline",
+  "qr_card",
+  "seal_divider",
+] as const;
+export type BookWidgetType = (typeof BOOK_WIDGET_TYPES)[number];
+
+export const BookWidgetTimelineItemSchema = z.object({
+  id: z.string().min(1).max(60),
+  year: z.string().max(40),
+  title: z.string().max(120),
+  description: z.string().max(300).optional(),
+});
+export type BookWidgetTimelineItem = z.infer<
+  typeof BookWidgetTimelineItemSchema
+>;
+
+export const BookWidgetInstanceSchema = z.object({
+  id: z.string().min(1).max(120),
+  type: z.enum(BOOK_WIDGET_TYPES),
+  hidden: z.boolean().optional(),
+  span: z.union([z.literal(1), z.literal(2)]).optional(),
+  title: z.string().max(120).optional(),
+  subtitle: z.string().max(200).optional(),
+  body: z.string().max(2000).optional(),
+  align: z.enum(["left", "center", "right"]).optional(),
+  variant: z.string().max(40).optional(),
+  metrics: z
+    .array(z.enum(["members", "generations", "charts", "articles"]))
+    .max(4)
+    .optional(),
+  items: z.array(BookWidgetTimelineItemSchema).max(20).optional(),
+  sealText: z.string().max(24).optional(),
+  caption: z.string().max(200).optional(),
+});
+export type BookWidgetInstance = z.infer<typeof BookWidgetInstanceSchema>;
+
+export const CatalogCanvasPageNodeSchema = z.object({
+  id: z.string().min(1).max(120),
+  nodeType: z.literal("canvas_page"),
+  displayTitle: z.string().min(1).max(300),
+  inToc: z.boolean().optional(),
+  pageBreakBefore: z.boolean().optional(),
+  gridLayout: z.enum(BOOK_CANVAS_GRID_LAYOUTS).optional(),
+  widgets: z.array(BookWidgetInstanceSchema).max(24),
+});
+export type CatalogCanvasPageNode = z.infer<typeof CatalogCanvasPageNodeSchema>;
+
 export const CatalogLeafNodeSchema = z.discriminatedUnion("nodeType", [
   CatalogArticleNodeSchema,
   CatalogLineageNodeSchema,
   CatalogSystemNodeSchema,
+  CatalogCanvasPageNodeSchema,
 ]);
 export type CatalogLeafNode = z.infer<typeof CatalogLeafNodeSchema>;
 
@@ -202,6 +261,7 @@ export const CatalogNodeSchema = z.discriminatedUnion("nodeType", [
   CatalogArticleNodeSchema,
   CatalogLineageNodeSchema,
   CatalogSystemNodeSchema,
+  CatalogCanvasPageNodeSchema,
 ]);
 export type CatalogNode = z.infer<typeof CatalogNodeSchema>;
 
@@ -729,6 +789,7 @@ export const CompiledPageSchema = z
       "lineage_index",
       "lineage_tree",
       "lineage_table",
+      "canvas_page",
     ]),
     sectionCode: z.enum([
       "preface",

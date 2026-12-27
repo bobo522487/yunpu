@@ -5,11 +5,21 @@ import {
   buildCanvasComponentVisibilityPatch,
   resolveCanvasComponentSpec,
 } from '../domain/bookCanvasComponentRegistry';
-import type { BookWorkspaceTarget } from '../domain/bookWorkspaceSelection';
+import type { BookCatalogCommand } from '../domain/bookCatalog';
+import {
+  createBookWidgetInstance,
+  createCanvasPageNode,
+  type BookCanvasPageTemplate,
+} from '../domain/bookWidgetRegistry';
+import {
+  findCatalogNode,
+  type BookWorkspaceTarget,
+} from '../domain/bookWorkspaceSelection';
 import type {
   BookLayoutConfig,
   BookMetaInput,
   BookRecord,
+  BookWidgetType,
   FrontMatterFieldTypography,
 } from '../types';
 import {
@@ -18,31 +28,50 @@ import {
   type BookEditSnapshot,
 } from './useBookEditHistory';
 
+export interface WidgetPaletteState {
+  open: boolean;
+  mode: 'template' | 'widget';
+  volumeId?: string;
+  nodeId?: string;
+}
+
 export interface UseBookCanvasComponentActionsOptions {
   book: BookRecord | null;
   layout: BookLayoutConfig | null;
   canWrite: boolean;
+  selectedTarget: BookWorkspaceTarget;
   updateBookMeta: (bookId: string, input: BookMetaInput) => void;
+  rawDispatchCatalogCommand: (
+    bookId: string,
+    command: BookCatalogCommand,
+  ) => { blockedReason?: string };
   onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
 }
 
 /**
- * 编排编辑态画布组件选中、就地改字、显隐切换、样式覆盖与会话级 Undo/Redo（ADR-0201）。
+ * 编排编辑态画布组件选中、就地改字、显隐切换、样式覆盖、组件页拼装与会话级 Undo/Redo（ADR-0201 / ADR-0202）。
  */
 export function useBookCanvasComponentActions({
   book,
   layout,
   canWrite,
+  selectedTarget,
   updateBookMeta,
+  rawDispatchCatalogCommand,
   onSelectTarget,
 }: UseBookCanvasComponentActionsOptions) {
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(
     null,
   );
+  const [widgetPalette, setWidgetPalette] = useState<WidgetPaletteState>({
+    open: false,
+    mode: 'template',
+  });
   const activeBookId = book?.id ?? null;
 
   useEffect(() => {
     setSelectedComponentId(null);
+    setWidgetPalette({ open: false, mode: 'template' });
   }, [activeBookId]);
 
   const applySnapshot = useCallback(
@@ -58,10 +87,37 @@ export function useBookCanvasComponentActions({
     onApplySnapshot: applySnapshot,
   });
 
+  const dispatchCatalogCommand = useCallback(
+    (bookId: string, command: BookCatalogCommand) => {
+      history.recordBeforeChange();
+      return rawDispatchCatalogCommand(bookId, command);
+    },
+    [history, rawDispatchCatalogCommand],
+  );
+
   const handleSelectCanvasComponent = useCallback(
     (componentId: string | null) => {
       setSelectedComponentId(componentId);
-      if (!componentId) return;
+      if (!componentId) {
+        if (selectedTarget.kind === 'canvas_page' && selectedTarget.widgetId) {
+          onSelectTarget({
+            kind: 'canvas_page',
+            nodeId: selectedTarget.nodeId,
+          });
+        }
+        return;
+      }
+      if (componentId.startsWith('widget:')) {
+        const widgetId = componentId.slice('widget:'.length);
+        if (selectedTarget.kind === 'canvas_page') {
+          onSelectTarget({
+            kind: 'canvas_page',
+            nodeId: selectedTarget.nodeId,
+            widgetId,
+          });
+        }
+        return;
+      }
       const spec = resolveCanvasComponentSpec(componentId);
       if (!spec) return;
       if (spec.category === 'interior_block' && spec.targetKind) {
@@ -78,7 +134,7 @@ export function useBookCanvasComponentActions({
         }
       }
     },
-    [onSelectTarget],
+    [onSelectTarget, selectedTarget],
   );
 
   const handleCommitComponentText = useCallback(
@@ -136,13 +192,90 @@ export function useBookCanvasComponentActions({
     [book, canWrite, history, layout, updateBookMeta],
   );
 
+  const openCreateCanvasPageModal = useCallback((volumeId: string) => {
+    setWidgetPalette({ open: true, mode: 'template', volumeId });
+  }, []);
+
+  const openAddCanvasWidgetModal = useCallback((nodeId: string) => {
+    setWidgetPalette({ open: true, mode: 'widget', nodeId });
+  }, []);
+
+  const closeWidgetPalette = useCallback(() => {
+    setWidgetPalette((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  const handleSelectCanvasPageTemplate = useCallback(
+    (templateId: BookCanvasPageTemplate['id'], customTitle?: string) => {
+      if (!book || !canWrite) return;
+      const volumeId = widgetPalette.volumeId ?? 'body';
+      const node = createCanvasPageNode(templateId, customTitle);
+      dispatchCatalogCommand(book.id, {
+        type: 'add_canvas_page',
+        volumeId,
+        node,
+      });
+      setWidgetPalette({ open: false, mode: 'template' });
+      onSelectTarget({ kind: 'canvas_page', nodeId: node.id });
+    },
+    [book, canWrite, dispatchCatalogCommand, onSelectTarget, widgetPalette.volumeId],
+  );
+
+  const handleInsertCanvasWidget = useCallback(
+    (type: BookWidgetType) => {
+      if (!book || !canWrite || !widgetPalette.nodeId) return;
+      const found = findCatalogNode(book, widgetPalette.nodeId);
+      if (found?.leaf?.nodeType !== 'canvas_page') return;
+      const widget = createBookWidgetInstance(type);
+      dispatchCatalogCommand(book.id, {
+        type: 'update_canvas_page',
+        nodeId: found.leaf.id,
+        updates: { widgets: [...(found.leaf.widgets ?? []), widget] },
+      });
+      setWidgetPalette({ open: false, mode: 'widget' });
+      onSelectTarget({
+        kind: 'canvas_page',
+        nodeId: found.leaf.id,
+        widgetId: widget.id,
+      });
+      setSelectedComponentId(`widget:${widget.id}`);
+    },
+    [book, canWrite, dispatchCatalogCommand, onSelectTarget, widgetPalette.nodeId],
+  );
+
+  const handleSelectCanvasWidget = useCallback(
+    (nodeId: string, widgetId: string | null) => {
+      onSelectTarget({
+        kind: 'canvas_page',
+        nodeId,
+        widgetId: widgetId ?? undefined,
+      });
+      setSelectedComponentId(widgetId ? `widget:${widgetId}` : null);
+    },
+    [onSelectTarget],
+  );
+
+  const effectiveSelectedComponentId =
+    selectedTarget.kind === 'canvas_page'
+      ? selectedTarget.widgetId
+        ? `widget:${selectedTarget.widgetId}`
+        : null
+      : selectedComponentId;
+
   return {
-    selectedComponentId,
+    selectedComponentId: effectiveSelectedComponentId,
     setSelectedComponentId,
+    dispatchCatalogCommand,
     handleSelectCanvasComponent,
     handleCommitComponentText,
     handleToggleComponentVisibility,
     handleUpdateComponentStyle,
+    widgetPalette,
+    openCreateCanvasPageModal,
+    openAddCanvasWidgetModal,
+    closeWidgetPalette,
+    handleSelectCanvasPageTemplate,
+    handleInsertCanvasWidget,
+    handleSelectCanvasWidget,
     history,
   };
 }

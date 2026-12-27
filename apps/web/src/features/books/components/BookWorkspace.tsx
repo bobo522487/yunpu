@@ -63,6 +63,7 @@ import {
   type BookUnifiedReaderStageHandle,
 } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
+import { BookWidgetPaletteModal } from './BookWidgetPaletteModal';
 import {
   BookWorkspaceMobileBar,
   BookWorkspaceTopBar,
@@ -471,20 +472,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     book: activeBook ?? null,
     layout: liveEdition?.layoutSnapshot ?? activeBook?.layoutConfig ?? null,
     canWrite,
+    selectedTarget,
     updateBookMeta,
+    rawDispatchCatalogCommand,
     onSelectTarget: handleSelectTarget,
   });
-
-  const dispatchCatalogCommand = useCallback(
-    (
-      bookId: string,
-      command: Parameters<typeof rawDispatchCatalogCommand>[1],
-    ) => {
-      canvasActions.history.recordBeforeChange();
-      return rawDispatchCatalogCommand(bookId, command);
-    },
-    [canvasActions.history, rawDispatchCatalogCommand],
-  );
+  const dispatchCatalogCommand = canvasActions.dispatchCatalogCommand;
 
   if (booksLoading && !activeBook) {
     return (
@@ -597,6 +590,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         void invalidateBooksList(queryClient, activeProjectId);
       }}
       onOpenBuildModal={openBuildModal}
+      selectedCanvasWidgetId={
+        selectedTarget.kind === 'canvas_page' ? selectedTarget.widgetId : null
+      }
+      onSelectCanvasWidget={canvasActions.handleSelectCanvasWidget}
+      onRequestAddCanvasPage={canvasActions.openCreateCanvasPageModal}
+      onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
       hideGlobalActions
     />
   );
@@ -810,6 +809,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onRequestAddArticle={(volumeId, chapter) =>
               setChapterArticleModal({ volumeId, chapter })
             }
+            onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
             selectedComponentId={canvasActions.selectedComponentId}
             onClearComponentSelection={() =>
               canvasActions.handleSelectCanvasComponent(null)
@@ -855,6 +855,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           });
           setChapterArticleModal(null);
         }}
+      />
+
+      <BookWidgetPaletteModal
+        open={canvasActions.widgetPalette.open}
+        mode={canvasActions.widgetPalette.mode}
+        onClose={canvasActions.closeWidgetPalette}
+        onSelectTemplate={canvasActions.handleSelectCanvasPageTemplate}
+        onSelectWidget={canvasActions.handleInsertCanvasWidget}
       />
 
       <BookPublishModal

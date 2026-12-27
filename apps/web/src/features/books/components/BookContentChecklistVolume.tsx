@@ -5,6 +5,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Eye,
+  EyeOff,
   FilePlus,
   FileText,
   Folder,
@@ -12,6 +14,7 @@ import {
   FolderPlus,
   GitFork,
   GripVertical,
+  LayoutGrid,
   Pencil,
   Plus,
   Sparkles,
@@ -27,6 +30,7 @@ import {
   SECTION_META,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
+import { getBookWidgetDefinition } from '../domain/bookWidgetRegistry';
 import type { LineageSubSegmentRanges } from '../domain/bookStructureBlueprint';
 import type {
   CatalogChapterNode,
@@ -48,6 +52,9 @@ function getLeafTitle(node: CatalogLeafNode): string {
   }
   if (node.nodeType === 'lineage') {
     return node.totalTitle || node.eyebrowTitle || node.chartName || '未命名世系';
+  }
+  if (node.nodeType === 'canvas_page') {
+    return node.displayTitle || '自定义组件页';
   }
   return node.displayTitle || '系统页';
 }
@@ -72,6 +79,9 @@ export interface BookContentChecklistVolumeProps {
   variant?: 'standalone' | 'sidebar-tree';
   /** 外部触发新建文件夹（章节）的递增信号 */
   triggerAddFolderSeq?: number;
+  selectedCanvasWidgetId?: string | null;
+  onSelectCanvasWidget?: (nodeId: string, widgetId: string | null) => void;
+  onRequestAddCanvasWidget?: (nodeId: string) => void;
 }
 
 export const BookContentChecklistVolume: React.FC<
@@ -94,6 +104,9 @@ export const BookContentChecklistVolume: React.FC<
   onRequestDelete,
   variant = 'standalone',
   triggerAddFolderSeq = 0,
+  selectedCanvasWidgetId = null,
+  onSelectCanvasWidget,
+  onRequestAddCanvasWidget,
 }) => {
   const isFlatTree = variant === 'sidebar-tree';
   const isLineageSection = volume.id === 'lineage';
@@ -273,6 +286,8 @@ export const BookContentChecklistVolume: React.FC<
                   >
                     {node.nodeType === 'lineage' ? (
                       <GitFork size={13} />
+                    ) : node.nodeType === 'canvas_page' ? (
+                      <LayoutGrid size={13} />
                     ) : node.nodeType === 'system' ? (
                       <Sparkles size={13} />
                     ) : (
@@ -283,6 +298,8 @@ export const BookContentChecklistVolume: React.FC<
                   <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
                     {node.nodeType === 'lineage' ? (
                       <GitFork size={13} />
+                    ) : node.nodeType === 'canvas_page' ? (
+                      <LayoutGrid size={13} />
                     ) : node.nodeType === 'system' ? (
                       <Sparkles size={13} />
                     ) : (
@@ -399,6 +416,125 @@ export const BookContentChecklistVolume: React.FC<
                     </button>
                   );
                 })}
+              </div>
+            )}
+            {node.nodeType === 'canvas_page' && isActivePage && (
+              <div
+                data-testid={`book-canvas-page-layers-${node.id}`}
+                className={`mt-1 space-y-0.5 border-l border-border/60 pl-2 ${
+                  isFlatTree ? 'ml-4' : 'ml-6'
+                }`}
+              >
+                {(node.widgets ?? []).map((widget, wIdx, arr) => {
+                  const def = getBookWidgetDefinition(widget.type);
+                  const isWidgetSelected = selectedCanvasWidgetId === widget.id;
+                  const moveWidget = (dir: -1 | 1) => {
+                    const targetIdx = wIdx + dir;
+                    if (targetIdx < 0 || targetIdx >= arr.length) return;
+                    const next = [...arr];
+                    const [moved] = next.splice(wIdx, 1);
+                    next.splice(targetIdx, 0, moved!);
+                    onRunCommand({
+                      type: 'update_canvas_page',
+                      nodeId: node.id,
+                      updates: { widgets: next },
+                    });
+                  };
+                  return (
+                    <div
+                      key={widget.id}
+                      data-testid={`book-canvas-layer-item-${widget.id}`}
+                      className={`group/layer flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] transition-colors ${
+                        isWidgetSelected
+                          ? 'bg-primary/12 text-primary font-medium'
+                          : 'text-foreground/80 hover:bg-[var(--surface-hover)]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSelectCanvasWidget?.(node.id, widget.id)
+                        }
+                        className={`min-w-0 flex-1 truncate text-left cursor-pointer ${
+                          widget.hidden ? 'opacity-50 line-through' : ''
+                        }`}
+                      >
+                        {widget.title || def.label}
+                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-80 sm:opacity-0 sm:group-hover/layer:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onRunCommand({
+                              type: 'update_canvas_page',
+                              nodeId: node.id,
+                              updates: {
+                                widgets: arr.map((w) =>
+                                  w.id === widget.id
+                                    ? { ...w, hidden: !w.hidden }
+                                    : w,
+                                ),
+                              },
+                            })
+                          }
+                          aria-label={widget.hidden ? '显示组件' : '隐藏组件'}
+                          className="yp-touch-target inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+                        >
+                          {widget.hidden ? (
+                            <EyeOff size={11} />
+                          ) : (
+                            <Eye size={11} />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={wIdx === 0}
+                          onClick={() => moveWidget(-1)}
+                          aria-label="组件上移"
+                          className="yp-touch-target inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30"
+                        >
+                          <ArrowUp size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={wIdx === arr.length - 1}
+                          onClick={() => moveWidget(1)}
+                          aria-label="组件下移"
+                          className="yp-touch-target inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30"
+                        >
+                          <ArrowDown size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onRunCommand({
+                              type: 'update_canvas_page',
+                              nodeId: node.id,
+                              updates: {
+                                widgets: arr.filter((w) => w.id !== widget.id),
+                              },
+                            })
+                          }
+                          aria-label="删除组件"
+                          className="yp-touch-target inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {onRequestAddCanvasWidget && (
+                  <button
+                    type="button"
+                    data-testid={`book-canvas-layer-add-btn-${node.id}`}
+                    onClick={() => onRequestAddCanvasWidget(node.id)}
+                    className="yp-touch-target flex w-full cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-[12px] text-primary hover:bg-primary/8 transition-colors"
+                  >
+                    <Plus size={12} aria-hidden="true" />
+                    <span>添加组件</span>
+                  </button>
+                )}
               </div>
             )}
           </div>

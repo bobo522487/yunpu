@@ -17,6 +17,7 @@ import {
   EULER_CHAR_STEP_RATIO,
 } from '../domain/eulerRegisterLayout';
 import type { BookLayoutConfig } from '../types';
+import { CompiledCanvasPageBody } from './CompiledCanvasPageBody';
 import { CompiledLineageTreeBody } from './CompiledLineageTreeBody';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
@@ -51,6 +52,10 @@ export const CompiledPageBody: React.FC<{
   registerRenderContext,
   onJumpToPage,
 }) => {
+  if (body.kind === 'canvas_page') {
+    return <CompiledCanvasPageBody body={body} />;
+  }
+
   if (body.kind === 'toc') {
     const entries = body.entries;
     const isVertical = body.direction === 'vertical';

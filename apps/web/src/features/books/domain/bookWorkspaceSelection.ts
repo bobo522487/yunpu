@@ -27,7 +27,8 @@ export type BookWorkspaceTarget =
   | { kind: 'chapter'; volumeId: string; chapterId: string }
   | { kind: 'lineage_node'; nodeId: string }
   | { kind: 'lineage_tree'; nodeId?: string }
-  | { kind: 'lineage_table'; nodeId?: string };
+  | { kind: 'lineage_table'; nodeId?: string }
+  | { kind: 'canvas_page'; nodeId: string; widgetId?: string };
 
 const FRONT_MATTER_KEYS: ReadonlySet<string> = new Set<FrontMatterBgPageKey>([
   'cover',
@@ -136,7 +137,9 @@ export function serializeWorkspaceTargetParam(
 export function serializeWorkspaceNodeParam(
   target: BookWorkspaceTarget,
 ): string | undefined {
-  return target.kind === 'article' ? target.nodeId : undefined;
+  return target.kind === 'article' || target.kind === 'canvas_page'
+    ? target.nodeId
+    : undefined;
 }
 
 /** 根据 URL `node` 参数在当前谱书中解析出精确目标节点（找不到返回 null，由调用方静默回退）。 */
@@ -156,6 +159,9 @@ export function resolveWorkspaceTargetFromNodeId(
   }
   if (found.leaf?.nodeType === 'lineage') {
     return { kind: 'lineage_node', nodeId: found.leaf.id };
+  }
+  if (found.leaf?.nodeType === 'canvas_page') {
+    return { kind: 'canvas_page', nodeId: found.leaf.id };
   }
   if (found.chapter) {
     return {
@@ -215,6 +221,9 @@ export function resolveTargetFromChecklistKey(
     if (found?.leaf?.nodeType === 'lineage') {
       return { kind: 'lineage_node', nodeId: found.leaf.id };
     }
+    if (found?.leaf?.nodeType === 'canvas_page') {
+      return { kind: 'canvas_page', nodeId: found.leaf.id };
+    }
   }
 
   return { kind: 'global' };
@@ -250,6 +259,7 @@ export function resolveChecklistKeyFromTarget(
       return 'binding:index';
     case 'article':
     case 'lineage_node':
+    case 'canvas_page':
       return `node:${target.nodeId}`;
     case 'lineage_tree':
       return target.nodeId ? `node:${target.nodeId}:tree` : null;
@@ -331,6 +341,14 @@ export function resolveTargetBreadcrumb(
         title: found?.chapter?.title || '章节',
       };
     }
+    case 'canvas_page': {
+      const found = findCatalogNode(book, target.nodeId);
+      const title =
+        found?.leaf?.nodeType === 'canvas_page'
+          ? found.leaf.displayTitle || '自定义组件页'
+          : '自定义组件页';
+      return { section: found?.volume.title || '正文', title };
+    }
   }
 }
 
@@ -403,6 +421,15 @@ export function resolveTargetFromCompiledPage(
       }
       return null;
     }
+    case 'canvas_page': {
+      if (page.sourceNodeId) {
+        const found = findCatalogNode(book, page.sourceNodeId);
+        if (found?.leaf?.nodeType === 'canvas_page') {
+          return { kind: 'canvas_page', nodeId: found.leaf.id };
+        }
+      }
+      return null;
+    }
     default:
       return null;
   }
@@ -424,6 +451,11 @@ export function isSameWorkspaceTarget(
   }
   if (a.kind === 'lineage_node' && b.kind === 'lineage_node') {
     return a.nodeId === b.nodeId;
+  }
+  if (a.kind === 'canvas_page' && b.kind === 'canvas_page') {
+    return (
+      a.nodeId === b.nodeId && (a.widgetId ?? null) === (b.widgetId ?? null)
+    );
   }
   if (
     (a.kind === 'lineage_tree' && b.kind === 'lineage_tree') ||

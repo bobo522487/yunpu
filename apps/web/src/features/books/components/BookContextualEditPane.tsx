@@ -40,11 +40,11 @@ import type {
   CatalogChapterNode,
   CatalogLineageNode,
   CompiledPage,
+  FixedBookPageKey,
   FrontMatterFieldTypography,
   LineageSubTableConfig,
 } from '../types';
 import { resolveFixedPageKeyFromTarget } from '../domain/bookFocusedCanvas';
-import type { FixedBookPageKey } from '../types';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import { BookCanvasPageInspector } from './BookCanvasPageInspector';
 import { BookPageComponentList } from './BookPageComponentList';

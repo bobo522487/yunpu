@@ -97,7 +97,7 @@ const ToolbarButton = React.forwardRef<HTMLButtonElement, ToolbarButtonProps>(
 ToolbarButton.displayName = 'ToolbarButton';
 
 const MiniDivider: React.FC = () => (
-  <div className="h-3.5 w-px bg-border/80 mx-0.5 shrink-0" aria-hidden="true" />
+  <div className="h-3.5 w-px bg-border/80 shrink-0" aria-hidden="true" />
 );
 
 const ZoneDivider: React.FC = () => (
@@ -175,12 +175,21 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   const fontFamilyOptions = FONT_FAMILIES.some(
     (f) => f.value === currentFontFamily,
   )
-    ? FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label }))
+    ? FONT_FAMILIES.map((f) => ({
+        value: f.value,
+        label: f.label,
+        shortLabel: f.shortLabel,
+      }))
     : [
-        ...FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label })),
+        ...FONT_FAMILIES.map((f) => ({
+          value: f.value,
+          label: f.label,
+          shortLabel: f.shortLabel,
+        })),
         {
           value: currentFontFamily,
           label: getFontFamilyShortLabel(currentFontFamily),
+          shortLabel: getFontFamilyShortLabel(currentFontFamily),
         },
       ];
 
@@ -255,11 +264,11 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
       className="border-b border-border bg-[var(--article-chrome-bg)] shrink-0 z-20 select-none"
     >
       {/* Main 4-Zone Hybrid Ribbon: Centered Editing Cluster (Left 2-Row | Center 1-Tall-Row Styles | Right 2-Row) + Far-Right Preview/PDF & Collapse */}
-      <div className="px-2.5 py-1.5 flex items-center gap-1.5">
+      <div className="px-2 py-1.5 flex items-center gap-1">
         <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">
         <div
           data-testid="word-toolbar-center-cluster"
-          className="mx-auto flex w-max items-center gap-1.5 pr-1 shrink-0"
+          className="mx-auto flex w-max items-center gap-1 shrink-0"
         >
           {/* Zone 1 (Left, 2 stacked rows): Font Family + Size / Character Formatting */}
           <div className="flex flex-col gap-1 shrink-0">
@@ -270,7 +279,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 size="xs"
                 value={currentFontFamily}
                 onValueChange={handleFontFamilyChange}
-                className="w-[104px] h-[26px] bg-background font-medium"
+                className="w-[90px] h-[26px] px-1 gap-0.5 bg-background font-medium"
                 options={fontFamilyOptions}
               />
               <FormSelect
@@ -279,7 +288,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 size="xs"
                 value={currentFontSize}
                 onValueChange={handleFontSizeChange}
-                className="w-[88px] h-[26px] bg-background font-medium tabular-nums"
+                className="w-[62px] h-[26px] px-1 gap-0.5 bg-background font-medium tabular-nums"
                 options={fontSizeOptions}
               />
             </div>
@@ -395,7 +404,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             role="radiogroup"
             aria-label="段落样式"
             data-testid="word-style-gallery"
-            className="h-[56px] rounded-lg bg-transparent py-1 flex items-stretch gap-1 shrink-0"
+            className="h-[56px] rounded-lg bg-transparent py-1 flex items-stretch gap-0.5 shrink-0"
           >
             {BLOCK_STYLE_CARDS.map((card) => {
               const isActive = currentHeadingValue === card.value;
@@ -409,7 +418,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                   data-testid={`word-style-card-${card.value}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleHeadingChange(card.value)}
-                  className={`min-w-[52px] px-2 rounded-md border flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-w-[42px] px-1.5 rounded-md border flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'bg-card border-primary text-primary shadow-[var(--shadow-control)] ring-1 ring-primary/15'
                       : 'bg-transparent border-transparent text-foreground/80 hover:bg-[var(--surface-hover)] hover:text-foreground'
@@ -488,7 +497,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                     .setTextIndent((val || '0') as '0' | '2em')
                     .run();
                 }}
-                className="w-[78px] h-[26px] bg-background font-medium"
+                className="w-[74px] h-[26px] px-1 gap-0.5 bg-background font-medium"
                 options={[
                   { value: '0', label: '无缩进' },
                   { value: '2em', label: '首行 2 字' },
@@ -512,7 +521,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                     .setLineHeight(val === 'default' ? null : val)
                     .run();
                 }}
-                className="ml-0.5 w-[86px] h-[26px] bg-background font-medium tabular-nums"
+                className="w-[108px] h-[26px] px-1 gap-0.5 bg-background font-medium tabular-nums"
                 options={lineHeightOptions}
               />
             </div>
@@ -646,21 +655,21 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                     active={writingModeOverride === null}
                     onClick={() => onChangeWritingModeOverride(null)}
                   >
-                    <span className="text-[12px] font-medium px-0.5">随版式</span>
+                    <span className="text-[12px] font-medium">随版式</span>
                   </ToolbarButton>
                   <ToolbarButton
                     title="横排"
                     active={writingModeOverride === 'horizontal'}
                     onClick={() => onChangeWritingModeOverride('horizontal')}
                   >
-                    <span className="text-[12px] font-medium px-0.5">横排</span>
+                    <span className="text-[12px] font-medium">横排</span>
                   </ToolbarButton>
                   <ToolbarButton
                     title="竖排"
                     active={writingModeOverride === 'vertical'}
                     onClick={() => onChangeWritingModeOverride('vertical')}
                   >
-                    <span className="text-[12px] font-medium px-0.5">竖排</span>
+                    <span className="text-[12px] font-medium">竖排</span>
                   </ToolbarButton>
                 </>
               )}
@@ -671,7 +680,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
 
         {/* Zone 4 (Far Right): Preview & PDF + Trailing Slot + Collapse Toolbar */}
         {(onPreviewTypeset || onPrint || toolbarTrailingSlot || onCollapseToolbar) && (
-          <div className="pl-2 border-l border-border/80 flex items-center gap-1.5 shrink-0">
+          <div className="pl-1.5 border-l border-border/80 flex items-center gap-1 shrink-0">
             {onPreviewTypeset && (
               <button
                 type="button"
@@ -680,7 +689,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 data-testid="article-slice-preview-btn"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onPreviewTypeset}
-                className="h-8 px-2.5 rounded-lg border border-primary/30 bg-[var(--accent)]/60 text-accent-foreground hover:bg-[var(--accent)] text-[12.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 px-2 rounded-lg border border-primary/30 bg-[var(--accent)]/60 text-accent-foreground hover:bg-[var(--accent)] text-[12.5px] font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <BookOpen size={14} />
                 <span>预览</span>
@@ -695,7 +704,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 disabled={pdfExporting}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onPrint}
-                className="h-8 px-3 rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50 text-[12.5px] font-medium flex items-center gap-1.5 shadow-[var(--shadow-control)] transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                className="h-8 px-2.5 rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50 text-[12.5px] font-medium flex items-center gap-1 shadow-[var(--shadow-control)] transition-opacity cursor-pointer whitespace-nowrap shrink-0"
               >
                 {pdfExporting ? (
                   <Loader2 size={14} className="animate-spin" />

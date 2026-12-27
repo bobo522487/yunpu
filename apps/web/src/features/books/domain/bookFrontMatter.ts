@@ -11,6 +11,7 @@ import type {
   CoreFrontMatterPayload,
 } from '@yunpu/genealogy-core';
 import type { BookRecord, CompiledPage } from '../types';
+import { hasEnabledFixedPage } from './bookCatalogNormalize';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildEyebrow,
@@ -110,8 +111,14 @@ export function buildFrontMatterPages(
   const pub = layout.publishingMeta;
   const coverStyle = resolveFrontMatterStyle(book, 'cover');
   const titleStyle = resolveFrontMatterStyle(book, 'title');
-  const showCoverPage = pub?.showCoverPage !== false;
-  const showTitlePage = pub?.showTitlePage !== false;
+  const showCoverPage =
+    pub?.showCoverPage !== false && hasEnabledFixedPage(book.sections, 'cover');
+  const showTitlePage =
+    pub?.showTitlePage !== false &&
+    hasEnabledFixedPage(book.sections, 'title_page');
+  const showBackCoverPage =
+    pub?.showCoverPage !== false &&
+    hasEnabledFixedPage(book.sections, 'back_cover');
 
   const bookName = (book.bookName ?? '').trim();
   const headerTitle = (book.headerName || bookName).trim();
@@ -510,7 +517,7 @@ export function buildFrontMatterPages(
   const frontPages: CompiledPage[] = [];
   if (showCoverPage) frontPages.push(coverPage, coverInsidePage);
   if (showTitlePage) frontPages.push(titlePage, copyrightPage);
-  const backPages: CompiledPage[] = showCoverPage
+  const backPages: CompiledPage[] = showBackCoverPage
     ? [backCoverInsidePage, backCoverPage]
     : [];
   const fullFrontBackPages: CompiledPage[] = [

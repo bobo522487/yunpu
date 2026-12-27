@@ -9,12 +9,15 @@ import type {
   CatalogSectionCode,
   CatalogSystemNode,
   CatalogVolume,
+  FixedBookPageKey,
 } from '../types';
 import {
   type BookCatalogSections,
   getCatalogVolumes,
   getVolumeItems,
+  ALL_FIXED_BOOK_PAGE_KEYS,
   normalizeBookCatalogSections,
+  resolveEnabledFixedPages,
   resolveTargetVolumeId,
   syncLegacyMirror,
 } from './bookCatalogNormalize';
@@ -215,6 +218,8 @@ export type BookCatalogCommand =
       activeWidgetId: string;
       overWidgetId: string;
     }
+  | { type: 'add_fixed_page'; pageKey: FixedBookPageKey }
+  | { type: 'remove_fixed_page'; pageKey: FixedBookPageKey }
   | { type: 'remove_node'; nodeId: string };
 
 export interface BookCatalogCommandResult {
@@ -232,6 +237,37 @@ export function applyBookCatalogCommand(
   const volumes = sections.volumes ?? [];
 
   switch (command.type) {
+    case 'add_fixed_page': {
+      const current = resolveEnabledFixedPages(sections);
+      if (current.includes(command.pageKey)) {
+        return { sections, changed: false };
+      }
+      const nextSet = new Set<FixedBookPageKey>([...current, command.pageKey]);
+      const next = ALL_FIXED_BOOK_PAGE_KEYS.filter((k) => nextSet.has(k));
+      return {
+        sections: {
+          ...sections,
+          enabledFixedPages: next,
+        },
+        changed: true,
+      };
+    }
+
+    case 'remove_fixed_page': {
+      const current = resolveEnabledFixedPages(sections);
+      if (!current.includes(command.pageKey)) {
+        return { sections, changed: false };
+      }
+      const next = current.filter((k) => k !== command.pageKey);
+      return {
+        sections: {
+          ...sections,
+          enabledFixedPages: next,
+        },
+        changed: true,
+      };
+    }
+
     case 'toggle_volume_collapsed': {
       return {
         sections: mapVolumes(sections, (vol) =>

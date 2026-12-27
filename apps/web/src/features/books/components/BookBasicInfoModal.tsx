@@ -98,14 +98,14 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
   const [printSheets, setPrintSheets] = useState('');
   const [printRun, setPrintRun] = useState('');
   const [showMore, setShowMore] = useState(false);
-  const [autoAssemble, setAutoAssemble] = useState(true);
+  const [autoAssemble, setAutoAssemble] = useState(false);
   const [bookNameError, setBookNameError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setBookNameError('');
     setShowMore(false);
-    setAutoAssemble(true);
+    setAutoAssemble(false);
 
     if (mode === 'edit' && book) {
       const meta = book.publishingMeta ?? book.layoutConfig?.publishingMeta ?? {};
@@ -466,10 +466,10 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
               />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-medium text-foreground">
-                  自动收入当前家族的全部世系与谱文
+                  创建时自动装入全套固定页与全族世系、谱文
                 </span>
                 <span className="block text-[12px] text-muted-foreground mt-0.5">
-                  创建后立刻生成可翻阅的谱书草稿，随时可以增删或调整顺序
+                  默认创建空白谱书容器，进入工作台后可按需加入封面等固定页与谱文页
                 </span>
               </span>
             </label>

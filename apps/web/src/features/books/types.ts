@@ -44,6 +44,7 @@ import type {
   CatalogVolume,
   CompiledPage as SharedCompiledPage,
   DescendantScope,
+  FixedBookPageKey,
   LineageSubTableConfig,
   SystemBookNodeKind,
 } from '@yunpu/shared';
@@ -90,6 +91,7 @@ export type {
   CatalogSectionState,
   CatalogVolume,
   DescendantScope,
+  FixedBookPageKey,
   LineageSubTableConfig,
   SystemBookNodeKind,
 };

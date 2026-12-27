@@ -62,8 +62,13 @@ export function createDefaultCatalogVolumes(): CatalogVolume[] {
 }
 
 /** 创建空谱书目录结构（固定四段：卷首 / 正文 / 世系 / 附录，并同步写入 volumes）。 */
-export function createEmptyBookSections(): BookSectionsInput {
+export function createEmptyBookSections(options?: {
+  enabledFixedPages?: BookSectionsInput["enabledFixedPages"];
+}): BookSectionsInput {
   return {
+    ...(options?.enabledFixedPages !== undefined
+      ? { enabledFixedPages: options.enabledFixedPages }
+      : {}),
     preface: {
       code: "preface",
       label: "卷首",

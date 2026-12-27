@@ -42,7 +42,8 @@ describe('ADR-0200 NocoDB book app tree, multi-level folders, and Launch/Share/P
     expect(topBar).not.toContain('book-topbar-switcher');
 
     expect(workspace).toContain('createPortal');
-    expect(workspace).toContain('BookCanvasFloatingBar');
+    expect(workspace).toContain('BookFocusedCanvasStage');
+    expect(read('./BookFocusedCanvasStage.tsx')).toContain('BookCanvasFloatingBar');
     expect(workspace).toContain('BookLaunchPreviewOverlay');
     expect(workspace).toContain('BookSharePopover');
     expect(workspace).toContain('BookPublishPopover');

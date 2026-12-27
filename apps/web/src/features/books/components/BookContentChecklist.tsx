@@ -29,6 +29,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -55,11 +56,14 @@ import {
 } from '../domain/bookChecklistSelection';
 import {
   getCatalogVolumes,
+  hasEnabledFixedPage,
   resolveCatalogDropCommand,
+  resolveEnabledFixedPages,
   type BookCatalogCommand,
   type CatalogDragSource,
   type CatalogDropTarget,
 } from '../domain/bookCatalog';
+import { resolveTargetForFixedPage } from '../domain/bookFocusedCanvas';
 import {
   matchesChecklistItemKey,
   resolveTargetFromChecklistKey,
@@ -71,9 +75,11 @@ import type {
   CatalogChapterNode,
   CatalogVolume,
   CompiledPage,
+  FixedBookPageKey,
 } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
+import { BookAddPageMenu } from './BookAddPageMenu';
 import { BookContentChecklistVolume } from './BookContentChecklistVolume';
 
 export interface BookChecklistExternalAction {
@@ -179,6 +185,12 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     () => getCatalogVolumes(book.sections),
     [book.sections],
   );
+  const enabledFixedPages = useMemo(
+    () => resolveEnabledFixedPages(book.sections),
+    [book.sections],
+  );
+  const hasTocFixedPage = hasEnabledFixedPage(book.sections, 'toc');
+  const hasIndexFixedPage = hasEnabledFixedPage(book.sections, 'index');
   const familyCounts = useMemo(
     () => countFamilyBookableAssets({ articleTree, lineageTree }),
     [articleTree, lineageTree],
@@ -469,6 +481,15 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     }
   };
 
+  const handleAddFixedPage = (pageKey: FixedBookPageKey) => {
+    runCommand({ type: 'add_fixed_page', pageKey });
+    onSelectTarget?.(resolveTargetForFixedPage(pageKey));
+  };
+
+  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => {
+    runCommand({ type: 'remove_fixed_page', pageKey });
+  };
+
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over) return;
@@ -550,6 +571,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     id: string;
     testId: string;
     title: string;
+    fixedPageKey?: FixedBookPageKey;
     items: Array<{ key: string; label: string; physicalPage: number }>;
   }) => {
     const isCollapsedGroup = Boolean(collapsedSections[group.id]);
@@ -568,8 +590,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         <div
           className={
             isFlatTree
-              ? 'flex h-7 items-center justify-between gap-1 rounded-md px-1 transition-colors hover:bg-[var(--surface-hover)]'
-              : 'px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60'
+              ? 'group/fixed flex h-7 items-center justify-between gap-1 rounded-md px-1 transition-colors hover:bg-[var(--surface-hover)]'
+              : 'group/fixed px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60'
           }
         >
           <button
@@ -602,6 +624,21 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               {isFlatTree ? group.items.length : `(${group.items.length})`}
             </span>
           </button>
+          {group.fixedPageKey && (
+            <button
+              type="button"
+              data-testid={`book-remove-fixed-page-${group.fixedPageKey}`}
+              aria-label={`移出${group.title}`}
+              title={`从本册移出${group.title}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleRemoveFixedPage(group.fixedPageKey!);
+              }}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/fixed:opacity-100 [@media(hover:hover)]:group-focus-within/fixed:opacity-100 transition-opacity cursor-pointer"
+            >
+              <Trash2 size={11} aria-hidden="true" />
+            </button>
+          )}
         </div>
         {!isCollapsedGroup && (
           <div
@@ -770,80 +807,21 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             id: '__front_matter__',
             testId: 'book-checklist-front-matter',
             title: '封面',
+            fixedPageKey: 'cover' as FixedBookPageKey,
             items: coverBindingItems,
           },
           {
             id: '__title_page__',
             testId: 'book-checklist-title-page',
             title: '扉页',
+            fixedPageKey: 'title_page' as FixedBookPageKey,
             items: titleBindingItems,
           },
         ]
           .filter((group) => group.items.length > 0)
           .map(renderBindingFolderGroup)}
 
-        {totalItems === 0 ? (
-          <div
-            data-testid="book-checklist-empty-guide"
-            className="rounded-lg border border-dashed border-border bg-[var(--surface-subtle)]/70 p-3 text-center space-y-2.5 my-2"
-          >
-            <div className="w-8 h-8 mx-auto rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-              <BookOpen size={16} />
-            </div>
-            {familyCounts.totalCount > 0 ? (
-              <>
-                <div className="space-y-1">
-                  <p className="text-[13px] font-semibold text-foreground">
-                    一键装入全族内容
-                  </p>
-                  <p className="text-[12px] text-muted-foreground leading-relaxed">
-                    已有 {familyCounts.articleCount} 篇谱文、
-                    {familyCounts.chartCount} 个世系，点一下立刻排成完整谱书。
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  data-testid="book-empty-auto-assemble-btn"
-                  onClick={onSyncAllFamilyContent}
-                  className="yp-touch-target gap-1.5 text-[12px]"
-                >
-                  <Sparkles size={13} />
-                  <span>一键自动成书</span>
-                </Button>
-              </>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <p className="text-[13px] font-semibold text-foreground">
-                    先录入族人或谱文
-                  </p>
-                  <p className="text-[12px] text-muted-foreground leading-relaxed">
-                    录好世系与谱文后，回到这里即可一键成书。
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-                  <Link
-                    to="/projects/$projectId/lineage"
-                    params={{ projectId }}
-                    className="yp-touch-target inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-                  >
-                    <GitFork size={12} />
-                    <span>去录入世系</span>
-                  </Link>
-                  <Link
-                    to="/projects/$projectId/articles"
-                    params={{ projectId }}
-                    className="yp-touch-target inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[12px] font-medium text-foreground hover:bg-accent transition-colors"
-                  >
-                    <FilePlus size={12} />
-                    <span>去写谱文</span>
-                  </Link>
-                </div>
-              </>
-            )}
-          </div>
-        ) : (
+        {(totalItems > 0 || hasTocFixedPage || hasIndexFixedPage) && (
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -909,9 +887,10 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
 
               return (
                 <>
-                  {prefaceVolumes.map(renderVolume)}
+                  {totalItems > 0 && prefaceVolumes.map(renderVolume)}
 
                   {/* 目录系统页 */}
+                  {hasTocFixedPage && (
                   <section
                     data-testid="book-checklist-toc"
                     className={
@@ -999,10 +978,12 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                       </div>
                     )}
                   </section>
+                  )}
 
-                  {bodyVolumes.map(renderVolume)}
+                  {totalItems > 0 && bodyVolumes.map(renderVolume)}
 
                   {/* 索引系统页 */}
+                  {hasIndexFixedPage && (
                   <section
                     data-testid="book-checklist-index"
                     className={
@@ -1094,8 +1075,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                       </div>
                     )}
                   </section>
+                  )}
 
-                  {lineageAndAfterVolumes.map(renderVolume)}
+                  {totalItems > 0 && lineageAndAfterVolumes.map(renderVolume)}
                 </>
               );
             })()}
@@ -1108,8 +1090,86 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             id: '__back_matter__',
             testId: 'book-checklist-back-matter',
             title: '封底',
+            fixedPageKey: 'back_cover',
             items: backBindingItems,
           })}
+
+        {/* 统一常驻「+ 添加页面」入口（ADR-0204：空谱书也始终可见） */}
+        <div className="pt-1.5">
+          <BookAddPageMenu
+            enabledFixedPages={enabledFixedPages}
+            onAddFixedPage={handleAddFixedPage}
+            onAddArticle={() => {
+              if (defaultBodyVolume) {
+                setArticleModalTarget({ volume: defaultBodyVolume });
+              }
+            }}
+            onAddLineage={() => {
+              if (defaultLineageVolume) {
+                setLineageModalTarget(defaultLineageVolume);
+              }
+            }}
+            onAddCanvasPage={
+              defaultBodyVolume && onRequestAddCanvasPage
+                ? () => onRequestAddCanvasPage(defaultBodyVolume.id)
+                : undefined
+            }
+            onAddFolder={
+              defaultBodyVolume
+                ? () => {
+                    setCollapsedSections((prev) => ({
+                      ...prev,
+                      [defaultBodyVolume.id]: false,
+                    }));
+                    setAddFolderTriggerSeq((seq) => seq + 1);
+                  }
+                : undefined
+            }
+          />
+        </div>
+
+        {enabledFixedPages.length === 0 && totalItems === 0 && (
+          <div
+            data-testid="book-checklist-empty-guide"
+            className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-subtle)]/60 p-2.5 text-center space-y-2 mt-2"
+          >
+            <p className="text-[11.5px] text-muted-foreground leading-relaxed">
+              当前为空白谱书，点上方「添加页面」按需加入固定页与谱文。
+            </p>
+            {familyCounts.totalCount > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="book-empty-auto-assemble-btn"
+                onClick={onSyncAllFamilyContent}
+                className="yp-touch-target h-7 gap-1 text-[11.5px] w-full"
+              >
+                <Sparkles size={12} />
+                <span>一键自动成书</span>
+              </Button>
+            ) : (
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <Link
+                  to="/projects/$projectId/articles"
+                  params={{ projectId }}
+                  className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] text-foreground hover:bg-accent"
+                >
+                  <FilePlus size={11} />
+                  <span>去写谱文</span>
+                </Link>
+                <Link
+                  to="/projects/$projectId/lineage"
+                  params={{ projectId }}
+                  className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] text-foreground hover:bg-accent"
+                >
+                  <GitFork size={11} />
+                  <span>去录世系</span>
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 静默异常/增量提醒条（ADR-0196）：仅存在审计异常或未入册新内容时出现 */}

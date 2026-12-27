@@ -37,6 +37,7 @@ import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
+import { createEmptyBookSections } from '@yunpu/shared';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import {
   useBookActions,
@@ -217,7 +218,7 @@ export const BookListPanel: React.FC = () => {
     try {
       if (modalState.mode === 'create') {
         const assembled =
-          values.autoAssemble !== false
+          values.autoAssemble === true
             ? buildAutoAssembledBookSections({
                 projectId: activeProjectId,
                 articleTree,
@@ -227,10 +228,13 @@ export const BookListPanel: React.FC = () => {
                 graphIndexByChart,
               })
             : null;
+        const blankSections = createEmptyBookSections({
+          enabledFixedPages: [],
+        });
         const createdId = await createBook(
           assembled && assembled.totalAdded > 0
             ? { ...values, sections: assembled.sections }
-            : values,
+            : { ...values, sections: blankSections },
         );
         if (createdId) {
           selectBook(activeProjectId, createdId);

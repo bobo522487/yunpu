@@ -5,7 +5,12 @@
 
 export {
   ACTIVE_CATALOG_SECTION_CODES,
+  ALL_FIXED_BOOK_PAGE_KEYS,
   CANONICAL_BOOK_SECTIONS,
+  FIXED_BOOK_PAGE_META,
+  hasEnabledFixedPage,
+  isBookContainerEmpty,
+  resolveEnabledFixedPages,
   collectReferencedArticleIds,
   countCatalogItems,
   findArticleNodeById,

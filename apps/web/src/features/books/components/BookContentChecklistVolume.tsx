@@ -5,7 +5,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Eye,
   FilePlus,
   FileText,
   Folder,

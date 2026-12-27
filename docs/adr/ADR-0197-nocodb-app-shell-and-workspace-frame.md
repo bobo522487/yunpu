@@ -139,10 +139,10 @@
 
 1. **纯白无界流式写作画布（`FlowArticleStage` & `.article-flow-prose`）**：
    - 默认以纯白流式画布（`772px` 居中，支持 `全宽模式` 与 `默认 / 宋体 / 楷体` 三档阅读字体，状态持久化至 `localStorage`）替代分页纸面，关闭编辑器内分页装饰与只读注入标题头，显著降低长文编辑与中文输入法延迟。
-   - 画布顶部提供直接可编辑 H1 谱文标题（实时同步左侧目录树与顶栏面包屑）及单行轻量元信息行（`副标题 · 作者 · 自动保存状态`，点击即改、不放装饰封面图）；谱书分页、版心与竖排校样完全承接在右上角「**预览**」与「**PDF**」导出中。
+   - 画布顶部提供直接可编辑 H1 谱文标题（实时同步左侧目录树与顶栏面包屑）及 NocoDB 风格单行更新者元信息（`更新者 某某 YYYY-MM-DD HH:mm`，去掉副标题与作者行、不放装饰封面图）；谱书分页、版心与竖排校样完全承接在右上角「**预览**」与「**PDF**」导出中。
 2. **统一 48px 单顶栏与面包屑切文器（`ArticlesPage` & `ArticleHeaderControls`）**：
    - `WorkspaceFrame` 面包屑末项支持自定义 `render`，谱文页末项升级为可点击文档切换下拉菜单（`📄 篇名 ⌄`，支持按文件夹标注快速切换同家族谱文）。
    - `WordArticleEditor` 通过 `createPortal` 将右侧操作条注入 `WorkspaceFrame.headerActions`：`排版` 浮层（收口字体/字号/行距/缩进/横竖排/繁简转换/图片库/多谱书版式切换）、`格式栏` 展开切换（默认收起 `WordToolbar`，按需展开）、`预览`、`PDF`、`⋮ 更多` 菜单（三档字体卡片、全宽模式开关、编辑属性、复制谱文、`导出为 › Markdown / HTML / PDF`、删除谱文，以及底部字数统计/更新时间/谱文 ID 一键复制）；同步移除底部 `ArticleStatusBar`。
 3. **NocoDB 风格单行悬浮选区栏（`ArticleBubbleMenu`）与分组 `/` 斜杠菜单（`SlashCommandMenu`）**：
-   - 选中文字悬浮条精简为单行紧凑条：保留行内样式（粗体/斜体/下划线/删除线/文字颜色）、块级转换（**新增 `正文`** + `H1/H2/H3/引用块/无序列表/有序列表`）、对齐下拉与清除格式，移除评论按钮并预留禁用态 `AI 写作` 槽位（`data-testid="bubble-ai-writing-btn"`）。
+   - 选中文字悬浮条 1:1 复刻 NocoDB `.nc-doc-bubble-toolbar`（含原版 16×16 线框/填充图标与方框 `A` 颜色按钮，移除 `正文` 按钮）：`Bold / Italic / Underline / Strike / Colour(A) / Code Block | H1 / H2 / H3 | Quote / Bullet List / Ordered List / Task List(预留) | Link(预留) / Comment(预留) | AI(预留)`；再次点击已激活标题可还原正文。
    - `/` 斜杠菜单升级为家谱语义三分组（`标题` / `列表` / `谱文块`：引用块、分割线、双行小注、插入图片、数据表格、分页符、提及族人），并新增纯前端 Markdown（`.md`）与独立 HTML（`.html`）导出能力。

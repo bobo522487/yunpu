@@ -752,52 +752,39 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onDeleteMediaLink={personDetail.deleteMediaLink}
           />
 
-          {onReorderChildren &&
-            rankReorderTarget &&
-            (() => {
-              const target =
-                rankReorderTarget === 'children'
-                  ? family.model
-                    ? {
-                        parentId: person.id,
-                        rows: family.model.children,
-                        title: `调整${header.displayName}的儿女排行`,
-                      }
-                    : null
-                  : family.model?.siblingReorder
-                    ? {
-                        parentId: family.model.siblingReorder.parentId,
-                        rows: family.model.siblingReorder.rows,
-                        title: `调整${header.displayName}的兄妹排行`,
-                      }
-                    : null;
-              if (!target) return null;
-              return (
-                <ChildrenRankModal
-                  open
-                  onClose={() => setRankReorderTarget(null)}
-                  title={target.title}
-                  childrenRows={target.rows.map((row) => ({
-                    id: row.personId,
-                    displayName: row.displayName,
-                    gender: row.gender,
-                    birthYear: row.birthYear,
-                    birthOrder: row.birthOrder,
-                    relationTitle:
-                      relationTitlesByPersonId.get(row.personId) ?? null,
-                  }))}
-                  onSave={async (orderedIds) => {
-                    const ok = await onReorderChildren(
-                      target.parentId,
-                      orderedIds,
-                    );
-                    if (ok !== false) {
-                      setRankReorderTarget(null);
-                    }
-                  }}
-                />
-              );
-            })()}
+          {family.model && onReorderChildren && (
+            <ChildrenRankModal
+              open={
+                rankReorderTarget === 'children' ||
+                (rankReorderTarget === 'siblings' &&
+                  Boolean(family.model.siblingReorder))
+              }
+              parentName={
+                rankReorderTarget === 'siblings' && family.model.siblingReorder
+                  ? family.model.siblingReorder.anchorParentName
+                  : header.displayName
+              }
+              childrenRows={
+                rankReorderTarget === 'siblings' && family.model.siblingReorder
+                  ? family.model.siblingReorder.rows
+                  : family.model.children
+              }
+              currentPersonId={
+                rankReorderTarget === 'siblings' ? person.id : undefined
+              }
+              relationTitlesByPersonId={relationTitlesByPersonId}
+              errorMessage={mutationError}
+              onClose={() => setRankReorderTarget(null)}
+              onSave={(childIds) => {
+                const targetParentId =
+                  rankReorderTarget === 'siblings' &&
+                  family.model?.siblingReorder
+                    ? family.model.siblingReorder.anchorParentId
+                    : person.id;
+                return onReorderChildren(targetParentId, childIds);
+              }}
+            />
+          )}
         </>
       )}
     </aside>

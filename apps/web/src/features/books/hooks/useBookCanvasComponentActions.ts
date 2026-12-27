@@ -254,6 +254,34 @@ export function useBookCanvasComponentActions({
     [onSelectTarget],
   );
 
+  const handleReorderCanvasWidgets = useCallback(
+    (nodeId: string, activeWidgetId: string, overWidgetId: string) => {
+      if (!book || !canWrite) return;
+      dispatchCatalogCommand(book.id, {
+        type: 'reorder_canvas_widgets',
+        nodeId,
+        activeWidgetId,
+        overWidgetId,
+      });
+    },
+    [book, canWrite, dispatchCatalogCommand],
+  );
+
+  const handleCopyCanvasWidget = useCallback(
+    (widgetId: string) => {
+      if (!book || selectedTarget.kind !== 'canvas_page') return;
+      const found = findCatalogNode(book, selectedTarget.nodeId);
+      if (found?.leaf?.nodeType !== 'canvas_page') return;
+      const targetWidget = (found.leaf.widgets ?? []).find(
+        (w) => w.id === widgetId,
+      );
+      if (targetWidget) {
+        useBookSidebarSlotStore.getState().setCopiedWidget(targetWidget);
+      }
+    },
+    [book, selectedTarget],
+  );
+
   const effectiveSelectedComponentId =
     selectedTarget.kind === 'canvas_page'
       ? selectedTarget.widgetId
@@ -276,6 +304,8 @@ export function useBookCanvasComponentActions({
     handleSelectCanvasPageTemplate,
     handleInsertCanvasWidget,
     handleSelectCanvasWidget,
+    handleReorderCanvasWidgets,
+    handleCopyCanvasWidget,
     history,
   };
 }

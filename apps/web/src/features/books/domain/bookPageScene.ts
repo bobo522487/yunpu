@@ -16,6 +16,7 @@ import type {
   BookCanvasGridLayout,
   BookLayoutConfig,
   BookWidgetInstance,
+  CanvasWidgetResolvedData,
   BookLineageTreeVariant,
   BookRecord,
   CompiledLineageEntry,
@@ -260,6 +261,7 @@ export interface CanvasPageScene {
     articles: number;
   };
   qrImageDataUrl?: string;
+  resolvedWidgets?: Record<string, CanvasWidgetResolvedData>;
 }
 
 export type PageBodyRenderScene =
@@ -486,6 +488,7 @@ export function buildPageRenderScene(options: {
       widgets: page.canvasPage?.widgets ?? [],
       stats: page.canvasPage?.stats,
       qrImageDataUrl: page.canvasPage?.qrImageDataUrl,
+      resolvedWidgets: page.canvasPage?.resolvedWidgets,
     };
   } else if (vm.type === 'lineage_index') {
     const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;

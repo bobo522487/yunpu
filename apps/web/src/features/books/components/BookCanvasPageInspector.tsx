@@ -2,6 +2,8 @@ import React from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ClipboardPaste,
+  Copy,
   Eye,
   EyeOff,
   Plus,
@@ -14,10 +16,15 @@ import {
   InspectorSection,
   InspectorSwitchRow,
 } from '@/components/ui/inspector-primitives';
+import type { TreeItem } from '../../../components/common/Tree/types';
+import type { PersonDto } from '../../lineage/api';
 import {
   BOOK_CANVAS_GRID_LAYOUT_OPTIONS,
+  cloneBookWidgetInstance,
   getBookWidgetDefinition,
 } from '../domain/bookWidgetRegistry';
+import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
+import { BookCanvasDataWidgetFields } from './BookCanvasDataWidgetFields';
 import type {
   BookCanvasGridLayout,
   BookWidgetInstance,
@@ -38,6 +45,9 @@ export interface BookCanvasPageInspectorProps {
       >
     >,
   ) => void;
+  lineageTree?: readonly TreeItem[];
+  personsByChart?: Record<string, PersonDto[]>;
+  generationWords?: readonly string[];
   onRequestAddWidget: () => void;
   onRemovePage: () => void;
 }
@@ -63,9 +73,14 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
   canWrite,
   onSelectWidget,
   onUpdateNode,
+  lineageTree = [],
+  personsByChart = {},
+  generationWords = [],
   onRequestAddWidget,
   onRemovePage,
 }) => {
+  const copiedWidget = useBookSidebarSlotStore((s) => s.copiedWidget);
+  const setCopiedWidget = useBookSidebarSlotStore((s) => s.setCopiedWidget);
   const widgets = node.widgets ?? [];
   const activeWidget = selectedWidgetId
     ? widgets.find((w) => w.id === selectedWidgetId) ?? null
@@ -369,6 +384,19 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
           </InspectorSection>
 
           {/* 排布与显隐 */}
+          {(activeWidget.type === 'lineage_excerpt' ||
+            activeWidget.type === 'person_roster' ||
+            activeWidget.type === 'generation_poem') && (
+            <BookCanvasDataWidgetFields
+              widget={activeWidget}
+              canWrite={canWrite}
+              lineageTree={lineageTree}
+              personsByChart={personsByChart}
+              generationWords={generationWords}
+              onUpdate={(patch) => updateWidget(activeWidget.id, patch)}
+            />
+          )}
+
           <InspectorSection title="排布与显示">
             {(activeWidget.type === 'heading_plaque' ||
               activeWidget.type === 'rich_text' ||
@@ -437,6 +465,15 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                 >
                   <ArrowDown size={13} aria-hidden="true" />
                   <span>下移</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCopiedWidget(activeWidget)}
+                  title="复制组件以便跨页粘贴"
+                  className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-border px-2 text-[12px] text-foreground hover:bg-accent"
+                >
+                  <Copy size={13} aria-hidden="true" />
+                  <span>复制</span>
                 </button>
                 <button
                   type="button"
@@ -549,6 +586,23 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
               >
                 <Plus size={13} aria-hidden="true" />
                 <span>添加组件</span>
+              </button>
+            )}
+            {canWrite && copiedWidget && (
+              <button
+                type="button"
+                data-testid="canvas-inspector-paste-widget-btn"
+                onClick={() => {
+                  const cloned = cloneBookWidgetInstance(copiedWidget);
+                  onUpdateNode({ widgets: [...widgets, cloned] });
+                  onSelectWidget(cloned.id);
+                }}
+                className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-background text-[12px] font-medium text-foreground transition-[background-color] duration-150 hover:bg-accent"
+              >
+                <ClipboardPaste size={13} aria-hidden="true" />
+                <span>
+                  粘贴「{copiedWidget.title || getBookWidgetDefinition(copiedWidget.type).label}」
+                </span>
               </button>
             )}
           </div>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { EyeOff, Pencil, RotateCcw, X } from 'lucide-react';
+import { Copy, EyeOff, Pencil, RotateCcw, X } from 'lucide-react';
 import {
   hasCanvasComponentStyleOverride,
   isCanvasComponentHideable,
@@ -7,6 +7,7 @@ import {
   resolveCanvasComponentSpec,
 } from '../domain/bookCanvasComponentRegistry';
 import { getBookWidgetDefinition } from '../domain/bookWidgetRegistry';
+import { BookCanvasWidgetDndContext } from './CompiledCanvasPageBody';
 import type { BookLayoutConfig, BookRecord, BookWidgetType } from '../types';
 
 interface OverlayRect {
@@ -28,6 +29,12 @@ export interface BookCanvasDesignOverlayProps {
   onCommitText?: (componentId: string, nextValue: string) => void;
   onHideComponent?: (componentId: string) => void;
   onResetStyle?: (componentId: string) => void;
+  onReorderCanvasWidgets?: (
+    nodeId: string,
+    activeWidgetId: string,
+    overWidgetId: string,
+  ) => void;
+  onCopyCanvasWidget?: (widgetId: string) => void;
   children: React.ReactNode;
 }
 
@@ -124,6 +131,8 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
   onCommitText,
   onHideComponent,
   onResetStyle,
+  onReorderCanvasWidgets,
+  onCopyCanvasWidget,
   children,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -288,7 +297,14 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
         openInlineEdit(found.componentId);
       }}
     >
-      {children}
+      <BookCanvasWidgetDndContext.Provider
+        value={{
+          enabled: enabled && canWrite,
+          onReorderWidgets: onReorderCanvasWidgets,
+        }}
+      >
+        {children}
+      </BookCanvasWidgetDndContext.Provider>
 
       {/* Hover dashed frame + component label */}
       {hoveredLabel && hoveredId && hoverRect && (
@@ -338,6 +354,25 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
             <span className="px-1 font-medium text-primary whitespace-nowrap">
               {selectedLabel}
             </span>
+
+            {canWrite &&
+              selectedComponentId.startsWith('widget:') &&
+              onCopyCanvasWidget && (
+                <button
+                  type="button"
+                  data-testid="canvas-toolbar-copy-widget-btn"
+                  onClick={() =>
+                    onCopyCanvasWidget(
+                      selectedComponentId.slice('widget:'.length),
+                    )
+                  }
+                  title="复制组件以便跨页粘贴"
+                  className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[12px] text-foreground transition-[background-color,color] duration-150 hover:bg-accent hover:text-primary"
+                >
+                  <Copy size={12} aria-hidden="true" />
+                  <span>复制组件</span>
+                </button>
+              )}
 
             {canWrite && selectedSpec?.textBinding && onCommitText && (
               <button

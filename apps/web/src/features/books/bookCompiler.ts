@@ -15,6 +15,7 @@ import type { PersonDto } from '../lineage/api';
 import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import { formatTimestampNow } from './bookFormat';
 import { getCatalogVolumes } from './domain/bookCatalog';
+import { resolveCanvasPageWidgets } from './domain/bookCanvasWidgetResolver';
 import {
   appendHtmlDocumentPages,
   buildSystemNodeHtml,
@@ -152,6 +153,13 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         widgets: leaf.widgets ?? [],
         stats: familyStatsSummary,
         qrImageDataUrl,
+        resolvedWidgets: resolveCanvasPageWidgets({
+          widgets: leaf.widgets ?? [],
+          lineageTree,
+          personsByChart,
+          graphIndexByChart,
+          generationWords,
+        }),
       },
     });
     if (leaf.inToc !== false) {

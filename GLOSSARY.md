@@ -472,3 +472,15 @@ _Avoid_: 自由绝对定位画板、仅 Web 可见的网页卡片、脱离目录
 **组件注册表（Widget Registry）**:
 统一定义谱书组件页可用组件元数据、默认属性、约束式列跨度以及 Web DOM 与 PDF 矢量双端渲染契约的单一数据源（`bookWidgetRegistry.ts`）；任何新增组件均须在注册表中声明并同步具备双端渲染能力（详见 ADR-0202）。
 _Avoid_: 硬编码模板片段、无 PDF 渲染能力的纯 HTML 插件
+
+**数据绑定组件（Data-Bound Widget）**:
+谱书组件页中直接绑定家族实时数据源（支系世系、族人名录、字辈派语、全族统计）的可视化组件（如 `lineage_excerpt`、`person_roster`、`generation_poem`、`family_stats`）；编修者在右侧检查器配置筛选条件后，内容随家族数据自动更新，无需手工重复抄录（详见 ADR-0203）。
+_Avoid_: 静态手填卡片、渲染期异步拉取组件
+
+**组件编译快照（Canvas Widget Resolved Snapshot）**:
+谱书编译器在编译阶段将动态数据绑定组件解析生成的不可变数据快照（`CompiledPage.canvasPage.resolvedWidgets`）；Web 预览、印刷级 PDF 绘制与小程序发布快照统一消费该快照，确保三端同源且历史版本不可变（详见 ADR-0203）。
+_Avoid_: 运行时临时查询缓存、仅前端状态
+
+**跨页组件剪贴板（Cross-Page Widget Clipboard）**:
+谱书工作台会话内用于在不同组件页之间复制与粘贴单个组件实例的临时剪贴板；粘贴时自动重新生成组件及子条目唯一标识，不与原页面产生引用耦合（详见 ADR-0203）。
+_Avoid_: 全局跨账号剪贴板、浅拷贝引用复用

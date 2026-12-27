@@ -8,9 +8,13 @@ import { buildPageRenderScene, type CanvasPageScene } from '../domain/bookPageSc
 import {
   BOOK_CANVAS_PAGE_TEMPLATES,
   BOOK_WIDGET_DEFINITIONS,
+  cloneBookWidgetInstance,
+  cloneCanvasPageNode,
   createBookWidgetInstance,
   createCanvasPageNode,
 } from '../domain/bookWidgetRegistry';
+import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
+import type { PersonDto } from '../../lineage/api';
 import {
   isSameWorkspaceTarget,
   resolveChecklistKeyFromTarget,
@@ -41,17 +45,22 @@ function makeTestBook(): BookRecord {
 }
 
 describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
-  it('registers all 6 genealogy widgets and 3 starter page templates', () => {
+  it('registers all 9 genealogy widgets and 5 starter page templates (P1 + P2)', () => {
     expect(BOOK_WIDGET_DEFINITIONS.map((d) => d.type)).toEqual([
       'heading_plaque',
       'rich_text',
       'family_stats',
+      'lineage_excerpt',
+      'person_roster',
+      'generation_poem',
       'timeline',
       'qr_card',
       'seal_divider',
     ]);
     expect(BOOK_CANVAS_PAGE_TEMPLATES.map((t) => t.id)).toEqual([
       'family_overview',
+      'branch_spotlight',
+      'ancestors_gallery',
       'chronicle',
       'blank',
     ]);
@@ -279,5 +288,260 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       'utf-8',
     );
     expect(workspaceSrc.split('\n').length).toBeLessThan(900);
+  });
+});
+
+describe('P2 Data-Bound Widgets, DnD Reorder & Cross-Page Clipboard (ADR-0203)', () => {
+  function makePerson(
+    id: string,
+    displayName: string,
+    overrides: Partial<PersonDto> = {},
+  ): PersonDto {
+    return {
+      id,
+      projectId: 'proj-1',
+      lineageId: 'chart-main',
+      displayName,
+      sex: 'male',
+      surname: '陈',
+      birthYear: 1920,
+      deathYear: 1998,
+      isLiving: false,
+      generationWord: '文',
+      relationTitle: null,
+      biography: '勤勉治家，热心修谱。',
+      notes: null,
+      avatarKey: null,
+      version: 1,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      ...overrides,
+    };
+  }
+
+  it('resolves lineage_excerpt, person_roster, and generation_poem into immutable compiled snapshots', () => {
+    const p1 = makePerson('p-1', '陈文祥', { birthYear: 1890, deathYear: 1965 });
+    const p2 = makePerson('p-2', '陈明德', {
+      birthYear: 1918,
+      deathYear: 1992,
+      generationWord: '明',
+    });
+    const p3 = makePerson('p-3', '陈志远', {
+      birthYear: 1945,
+      deathYear: null,
+      isLiving: true,
+      generationWord: '志',
+    });
+
+    const graphIndex = buildLineageGraphIndex({
+      persons: [p1, p2, p3],
+      relations: [
+        {
+          id: 'rel-1',
+          fromPersonId: 'p-1',
+          toPersonId: 'p-2',
+          kind: 'biological_parent',
+          isPrimary: true,
+          fromRoleLabel: null,
+          toRoleLabel: null,
+          sortOrder: 0,
+        },
+        {
+          id: 'rel-2',
+          fromPersonId: 'p-2',
+          toPersonId: 'p-3',
+          kind: 'biological_parent',
+          isPrimary: true,
+          fromRoleLabel: null,
+          toRoleLabel: null,
+          sortOrder: 0,
+        },
+      ],
+      projections: [
+        { personId: 'p-1', primaryPath: '1', generation: 1 },
+        { personId: 'p-2', primaryPath: '1.1', generation: 2 },
+        { personId: 'p-3', primaryPath: '1.1.1', generation: 3 },
+      ],
+    });
+
+    const book = makeTestBook();
+    const wLineage = {
+      ...createBookWidgetInstance('lineage_excerpt', 'le1'),
+      chartId: 'chart-main',
+      startMemberId: 'p-1',
+      maxGenerations: 3,
+    };
+    const wRoster = {
+      ...createBookWidgetInstance('person_roster', 'pr1'),
+      chartId: 'chart-main',
+      personIds: ['p-1', 'p-3'],
+      columns: 2 as const,
+    };
+    const wPoem = {
+      ...createBookWidgetInstance('generation_poem', 'gp1'),
+      charsPerLine: 4 as const,
+    };
+    const wUnbound = createBookWidgetInstance('lineage_excerpt', 'le_empty');
+
+    const added = applyBookCatalogCommand(book.sections, {
+      type: 'add_canvas_page',
+      volumeId: 'body',
+      node: {
+        id: 'canvas-data-1',
+        nodeType: 'canvas_page',
+        displayTitle: '支系与先贤',
+        inToc: true,
+        gridLayout: 'single',
+        widgets: [wLineage, wRoster, wPoem, wUnbound],
+      },
+    });
+    book.sections = added.sections;
+
+    const edition = compileBookEdition({
+      projectId: 'proj-1',
+      book,
+      articlesByKey: {},
+      lineageTree: [{ id: 'chart-main', label: '文祥公支系', type: 'chart' }],
+      personsByChart: { 'chart-main': [p1, p2, p3] },
+      graphIndexByChart: { 'chart-main': graphIndex },
+      generationWords: ['文', '明', '志', '远', '兴', '家', '立', '业'],
+    });
+
+    const compiled = edition.pages.find(
+      (p) => p.type === 'canvas_page' && p.sourceNodeId === 'canvas-data-1',
+    );
+    expect(compiled?.canvasPage?.resolvedWidgets).toBeDefined();
+    const resolved = compiled!.canvasPage!.resolvedWidgets!;
+
+    expect(resolved[wLineage.id]?.chartName).toBe('文祥公支系');
+    expect(resolved[wLineage.id]?.lineageEntries?.map((e) => e.name)).toEqual([
+      '陈文祥',
+      '陈明德',
+      '陈志远',
+    ]);
+    expect(resolved[wRoster.id]?.rosterEntries?.map((e) => e.name)).toEqual([
+      '陈文祥',
+      '陈志远',
+    ]);
+    expect(resolved[wPoem.id]?.generationWords).toEqual([
+      '文',
+      '明',
+      '志',
+      '远',
+      '兴',
+      '家',
+      '立',
+      '业',
+    ]);
+    expect(resolved[wUnbound.id]?.emptyReason).toContain('支系');
+
+    // Verify scene + PDF rendering parity with resolved data
+    const scene = buildPageRenderScene(
+      compiled as CompiledPage,
+      DEFAULT_BOOK_LAYOUT,
+      '义门堂',
+      { allPages: edition.pages },
+    );
+    expect(scene.body.kind).toBe('canvas_page');
+    if (scene.body.kind === 'canvas_page') {
+      expect(scene.body.resolvedWidgets?.[wLineage.id]?.lineageEntries?.length).toBe(3);
+      const ctx = {
+        save: vi.fn(),
+        restore: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        arc: vi.fn(),
+        closePath: vi.fn(),
+        stroke: vi.fn(),
+        fill: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        fillText: vi.fn(),
+        measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+        font: '',
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        textAlign: 'left',
+        textBaseline: 'top',
+      };
+      expect(() =>
+        drawCanvasPage(
+          ctx as never,
+          { x: 60, y: 80, w: 520, h: 760 },
+          scene.body as CanvasPageScene,
+          DEFAULT_BOOK_LAYOUT,
+          3.78,
+        ),
+      ).not.toThrow();
+      expect(ctx.fillText).toHaveBeenCalled();
+    }
+  });
+
+  it('supports reorder_canvas_widgets, duplicate_canvas_page, and cross-page widget cloning', () => {
+    const book = makeTestBook();
+    const page = createCanvasPageNode('branch_spotlight', '文祥支系源流');
+    const [w0, w1, w2] = page.widgets;
+    expect(w0 && w1 && w2).toBeTruthy();
+
+    const added = applyBookCatalogCommand(book.sections, {
+      type: 'add_canvas_page',
+      volumeId: 'body',
+      node: page,
+    });
+
+    const reordered = applyBookCatalogCommand(added.sections, {
+      type: 'reorder_canvas_widgets',
+      nodeId: page.id,
+      activeWidgetId: w2!.id,
+      overWidgetId: w0!.id,
+    });
+    expect(reordered.changed).toBe(true);
+    const bodyVol = reordered.sections.volumes?.find((v) => v.id === 'body');
+    const updatedNode = bodyVol?.items.find((n) => n.id === page.id);
+    expect(updatedNode?.nodeType).toBe('canvas_page');
+    if (updatedNode?.nodeType === 'canvas_page') {
+      expect(updatedNode.widgets.map((w) => w.id)).toEqual([
+        w2!.id,
+        w0!.id,
+        w1!.id,
+      ]);
+    }
+
+    const duped = applyBookCatalogCommand(reordered.sections, {
+      type: 'duplicate_canvas_page',
+      nodeId: page.id,
+      newNodeId: 'canvas_copy_1',
+    });
+    expect(duped.changed).toBe(true);
+    const dupBody = duped.sections.volumes?.find((v) => v.id === 'body');
+    const copyNode = dupBody?.items.find((n) => n.id === 'canvas_copy_1');
+    expect(copyNode?.nodeType).toBe('canvas_page');
+    if (copyNode?.nodeType === 'canvas_page') {
+      expect(copyNode.displayTitle).toBe('文祥支系源流（副本）');
+      expect(copyNode.widgets.length).toBe(page.widgets.length);
+      expect(copyNode.widgets[0]?.id).not.toBe(w2!.id);
+    }
+
+    const clonedWidget = cloneBookWidgetInstance(w1!, 'paste_1');
+    expect(clonedWidget.id).toBe(`w_${w1!.type}_paste_1`);
+    expect(clonedWidget.type).toBe(w1!.type);
+    const clonedPage = cloneCanvasPageNode(page, 'pclone');
+    expect(clonedPage.id).toBe('canvas_pclone');
+  });
+
+  it('upholds P2 architectural contracts (ADR-0203 & GLOSSARY)', () => {
+    const repoRoot = resolve(process.cwd(), '../..');
+    const adr = readFileSync(
+      resolve(repoRoot, 'docs/adr/ADR-0203-book-data-bound-widgets-and-dnd-layout.md'),
+      'utf-8',
+    );
+    expect(adr).toContain('ADR-0203');
+
+    const glossary = readFileSync(resolve(repoRoot, 'GLOSSARY.md'), 'utf-8');
+    expect(glossary).toContain('数据绑定组件（Data-Bound Widget）');
+    expect(glossary).toContain('组件编译快照（Canvas Widget Resolved Snapshot）');
+    expect(glossary).toContain('跨页组件剪贴板（Cross-Page Widget Clipboard）');
   });
 });

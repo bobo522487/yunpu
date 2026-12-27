@@ -10,11 +10,17 @@ export interface BookWidgetDefinition {
   label: string;
   description: string;
   defaultSpan: 1 | 2;
+  isDataBound?: boolean;
   createDefault: (id: string) => BookWidgetInstance;
 }
 
 export interface BookCanvasPageTemplate {
-  id: 'blank' | 'family_overview' | 'chronicle';
+  id:
+    | 'blank'
+    | 'family_overview'
+    | 'chronicle'
+    | 'branch_spotlight'
+    | 'ancestors_gallery';
   label: string;
   description: string;
   defaultTitle: string;
@@ -68,12 +74,60 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
     label: '家族概况统计卡',
     description: '实时汇总入谱族人、传承世代、支系与谱文',
     defaultSpan: 2,
+    isDataBound: true,
     createDefault: (id) => ({
       id,
       type: 'family_stats',
       span: 2,
       title: '全族数据一览',
       metrics: ['members', 'generations', 'charts', 'articles'],
+    }),
+  },
+  {
+    type: 'lineage_excerpt',
+    label: '世系切片卡',
+    description: '绑定支系与起始先祖，自动生成 2–4 代脉络概览',
+    defaultSpan: 2,
+    isDataBound: true,
+    createDefault: (id) => ({
+      id,
+      type: 'lineage_excerpt',
+      span: 2,
+      title: '支系源流切片',
+      maxGenerations: 3,
+      showLifespan: true,
+      showSpouse: true,
+    }),
+  },
+  {
+    type: 'person_roster',
+    label: '族人名录 / 先贤卡',
+    description: '按世代筛选或手选族人，以 2/3 列卡片呈现风采',
+    defaultSpan: 2,
+    isDataBound: true,
+    createDefault: (id) => ({
+      id,
+      type: 'person_roster',
+      span: 2,
+      title: '先贤人物志',
+      columns: 2,
+      showLifespan: true,
+      showSpouse: false,
+    }),
+  },
+  {
+    type: 'generation_poem',
+    label: '字辈派语卡',
+    description: '实时同步家族字辈派语，支持古籍格律方阵排布',
+    defaultSpan: 2,
+    isDataBound: true,
+    createDefault: (id) => ({
+      id,
+      type: 'generation_poem',
+      span: 2,
+      title: '家族字辈派语',
+      charsPerLine: 5,
+      variant: 'grid',
     }),
   },
   {
@@ -156,6 +210,40 @@ export function createBookWidgetInstance(
   return def.createDefault(id);
 }
 
+export function cloneBookWidgetInstance(
+  widget: BookWidgetInstance,
+  idSuffix?: string,
+): BookWidgetInstance {
+  const suffix = idSuffix ?? Math.random().toString(36).slice(2, 8);
+  return {
+    ...widget,
+    id: `w_${widget.type}_${suffix}`,
+    metrics: widget.metrics ? [...widget.metrics] : undefined,
+    personIds: widget.personIds ? [...widget.personIds] : undefined,
+    items: widget.items
+      ? widget.items.map((item, idx) => ({
+          ...item,
+          id: `${suffix}-${idx + 1}`,
+        }))
+      : undefined,
+  };
+}
+
+export function cloneCanvasPageNode(
+  node: CatalogCanvasPageNode,
+  idSuffix?: string,
+): CatalogCanvasPageNode {
+  const suffix = idSuffix ?? Math.random().toString(36).slice(2, 8);
+  return {
+    ...node,
+    id: `canvas_${suffix}`,
+    displayTitle: `${node.displayTitle}（副本）`,
+    widgets: (node.widgets ?? []).map((w, idx) =>
+      cloneBookWidgetInstance(w, `${suffix}_${idx + 1}`),
+    ),
+  };
+}
+
 export const BOOK_CANVAS_PAGE_TEMPLATES: readonly BookCanvasPageTemplate[] = [
   {
     id: 'family_overview',
@@ -168,6 +256,42 @@ export const BOOK_CANVAS_PAGE_TEMPLATES: readonly BookCanvasPageTemplate[] = [
       createBookWidgetInstance('family_stats', `${prefix}_2`),
       createBookWidgetInstance('rich_text', `${prefix}_3`),
       createBookWidgetInstance('seal_divider', `${prefix}_4`),
+    ],
+  },
+  {
+    id: 'branch_spotlight',
+    label: '支系源流展示页',
+    description: '标题牌匾 + 动态世系切片卡 + 支系源流说明',
+    defaultTitle: '支系源流',
+    gridLayout: 'single',
+    buildWidgets: (prefix) => [
+      {
+        ...createBookWidgetInstance('heading_plaque', `${prefix}_1`),
+        title: '支系源流考',
+        subtitle: '本支世系脉络与迁徙概览',
+      },
+      createBookWidgetInstance('lineage_excerpt', `${prefix}_2`),
+      {
+        ...createBookWidgetInstance('rich_text', `${prefix}_3`),
+        title: '支系纪略',
+        body: '本支自始迁祖肇基以来，耕读传家、枝繁叶茂。可于右侧检查器绑定对应支系与起始先祖，自动同步最新世系脉络。',
+      },
+    ],
+  },
+  {
+    id: 'ancestors_gallery',
+    label: '先贤 / 编委风采页',
+    description: '标题牌匾 + 动态族人名录卡 + 家族字辈派语方阵',
+    defaultTitle: '先贤风采',
+    gridLayout: 'single',
+    buildWidgets: (prefix) => [
+      {
+        ...createBookWidgetInstance('heading_plaque', `${prefix}_1`),
+        title: '先贤人物与字辈',
+        subtitle: '德泽流芳 · 派语昭穆',
+      },
+      createBookWidgetInstance('person_roster', `${prefix}_2`),
+      createBookWidgetInstance('generation_poem', `${prefix}_3`),
     ],
   },
   {

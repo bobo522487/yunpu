@@ -15,10 +15,12 @@ import {
   MIN_BOOK_RIGHT_PX,
   useBookPaneRatios,
 } from '../hooks/useBookPaneRatios';
+import { useBookCanvasComponentActions } from '../hooks/useBookCanvasComponentActions';
 import { useBookUrlSelectionSync } from '../hooks/useBookUrlSelectionSync';
 import { useBookWorkspaceLiveCompile } from '../hooks/useBookWorkspaceLiveCompile';
 import { useBookWorkspacePublishBridge } from '../hooks/useBookWorkspacePublishBridge';
 import {
+  isSameWorkspaceTarget,
   resolveChecklistKeyFromTarget,
   resolveInitialWorkspaceTarget,
   resolveTargetFromCompiledPage,
@@ -74,32 +76,6 @@ export interface BookWorkspaceProps {
   ) => void;
 }
 
-function isSameWorkspaceTarget(
-  a: BookWorkspaceTarget,
-  b: BookWorkspaceTarget,
-): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'front_matter' && b.kind === 'front_matter') {
-    return a.pageKey === b.pageKey;
-  }
-  if (a.kind === 'article' && b.kind === 'article') {
-    return a.nodeId === b.nodeId && a.articleId === b.articleId;
-  }
-  if (a.kind === 'chapter' && b.kind === 'chapter') {
-    return a.chapterId === b.chapterId && a.volumeId === b.volumeId;
-  }
-  if (a.kind === 'lineage_node' && b.kind === 'lineage_node') {
-    return a.nodeId === b.nodeId;
-  }
-  if (
-    (a.kind === 'lineage_tree' && b.kind === 'lineage_tree') ||
-    (a.kind === 'lineage_table' && b.kind === 'lineage_table')
-  ) {
-    return a.nodeId === b.nodeId;
-  }
-  return true;
-}
-
 /**
  * NocoDB 风格四栏谱书工作台（ADR-0196 / ADR-0199 / ADR-0200）：
  * - 顶部唯一 48px 极简顶栏（卷名与状态 / 全书设置 / 版本导出 / 预览 / 分享 / 发布）；
@@ -144,8 +120,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const bookActions = useBookActions(activeProjectId);
   const {
     createBook,
+    updateBookMeta,
     replaceBookSections,
-    dispatchCatalogCommand,
+    dispatchCatalogCommand: rawDispatchCatalogCommand,
     generateEdition,
   } = bookActions;
   const { data: familyLayoutRecord } =
@@ -490,6 +467,25 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const openBuildModal = () => setPublishModalOpen(true);
 
+  const canvasActions = useBookCanvasComponentActions({
+    book: activeBook ?? null,
+    layout: liveEdition?.layoutSnapshot ?? activeBook?.layoutConfig ?? null,
+    canWrite,
+    updateBookMeta,
+    onSelectTarget: handleSelectTarget,
+  });
+
+  const dispatchCatalogCommand = useCallback(
+    (
+      bookId: string,
+      command: Parameters<typeof rawDispatchCatalogCommand>[1],
+    ) => {
+      canvasActions.history.recordBeforeChange();
+      return rawDispatchCatalogCommand(bookId, command);
+    },
+    [canvasActions.history, rawDispatchCatalogCommand],
+  );
+
   if (booksLoading && !activeBook) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-background text-[13px] text-muted-foreground">
@@ -659,6 +655,10 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         onOpenGlobalSettings={handleOpenGlobalSettings}
         onOpenBuildModal={openBuildModal}
         onOpenLaunchPreview={handleOpenLaunchPreview}
+        canUndo={canvasActions.history.canUndo}
+        canRedo={canvasActions.history.canRedo}
+        onUndo={canvasActions.history.handleUndo}
+        onRedo={canvasActions.history.handleRedo}
         shareSlot={sharePopoverNode}
         publishSlot={publishPopoverNode}
       />
@@ -733,6 +733,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             targetPageNumber={previewTargetPage}
             targetPageSeq={previewTargetSeq}
             onActivePagesChange={handleActivePagesChange}
+            designMode={!launchPreviewOpen}
+            canWrite={canWrite}
+            selectedComponentId={canvasActions.selectedComponentId}
+            onSelectComponent={canvasActions.handleSelectCanvasComponent}
+            onCommitComponentText={canvasActions.handleCommitComponentText}
+            onHideComponent={(id) =>
+              canvasActions.handleToggleComponentVisibility(id, false)
+            }
+            onResetComponentStyle={(id) =>
+              canvasActions.handleUpdateComponentStyle(id, null)
+            }
           />
 
           <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4">
@@ -799,6 +810,15 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onRequestAddArticle={(volumeId, chapter) =>
               setChapterArticleModal({ volumeId, chapter })
             }
+            selectedComponentId={canvasActions.selectedComponentId}
+            onClearComponentSelection={() =>
+              canvasActions.handleSelectCanvasComponent(null)
+            }
+            onCommitComponentText={canvasActions.handleCommitComponentText}
+            onToggleComponentVisibility={
+              canvasActions.handleToggleComponentVisibility
+            }
+            onUpdateComponentStyle={canvasActions.handleUpdateComponentStyle}
           />
         </div>
       </div>

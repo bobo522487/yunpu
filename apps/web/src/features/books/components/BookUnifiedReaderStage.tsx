@@ -90,6 +90,14 @@ export interface BookUnifiedReaderStageProps {
   stageHandleRef?: React.Ref<BookUnifiedReaderStageHandle>;
   /** 向上同步页码、缩放、单双页、校样水印等顶栏状态 */
   onToolbarStateChange?: (state: BookReaderToolbarState) => void;
+  /** 是否开启编辑态画布组件点选与就地编辑（ADR-0201，预览模式保持关闭） */
+  designMode?: boolean;
+  canWrite?: boolean;
+  selectedComponentId?: string | null;
+  onSelectComponent?: (componentId: string | null) => void;
+  onCommitComponentText?: (componentId: string, nextValue: string) => void;
+  onHideComponent?: (componentId: string) => void;
+  onResetComponentStyle?: (componentId: string) => void;
 }
 
 export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
@@ -112,6 +120,13 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   hideTopBar = false,
   stageHandleRef,
   onToolbarStateChange,
+  designMode = false,
+  canWrite = false,
+  selectedComponentId = null,
+  onSelectComponent,
+  onCommitComponentText,
+  onHideComponent,
+  onResetComponentStyle,
 }) => {
   const layoutOpts = useMemo(() => resolveBookLayoutOptions(layout), [layout]);
   const openDirection: BookOpenDirection = layoutOpts.openDirection;
@@ -642,6 +657,13 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
               rightDelta={rightDelta}
               onGoSide={goSide}
               onJumpToPageIndex={jumpToPageIndex}
+              designMode={designMode}
+              canWrite={canWrite}
+              selectedComponentId={selectedComponentId}
+              onSelectComponent={onSelectComponent}
+              onCommitComponentText={onCommitComponentText}
+              onHideComponent={onHideComponent}
+              onResetComponentStyle={onResetComponentStyle}
             />
           )}
 

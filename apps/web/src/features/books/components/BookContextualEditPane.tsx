@@ -21,6 +21,7 @@ import {
   useBookInspectorDrill,
 } from './BookInspectorDrillContext';
 import type { ArticleDocument } from '../../articles/types';
+import { resolveCanvasComponentSpec } from '../domain/bookCanvasComponentRegistry';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
 import { resolveBookStylePreset } from '../domain/bookLayoutPresets';
 import {
@@ -37,8 +38,10 @@ import type {
   CatalogChapterNode,
   CatalogLineageNode,
   CompiledPage,
+  FrontMatterFieldTypography,
   LineageSubTableConfig,
 } from '../types';
+import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
 
@@ -60,6 +63,14 @@ export interface BookContextualEditPaneProps {
   ) => { blockedReason?: string };
   onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
   onRequestAddArticle: (volumeId: string, chapter?: CatalogChapterNode) => void;
+  selectedComponentId?: string | null;
+  onClearComponentSelection?: () => void;
+  onCommitComponentText?: (componentId: string, nextValue: string) => void;
+  onToggleComponentVisibility?: (componentId: string, visible: boolean) => void;
+  onUpdateComponentStyle?: (
+    componentId: string,
+    patch: Partial<FrontMatterFieldTypography> | null,
+  ) => void;
 }
 
 const InspectorPaneShell: React.FC<{
@@ -541,6 +552,7 @@ const InlineChapterPanel: React.FC<{
  */
 export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   projectId,
+  hallName,
   book,
   layout,
   compiledPages = [],
@@ -551,6 +563,11 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   dispatchCatalogCommand,
   onSelectTarget,
   onRequestAddArticle,
+  selectedComponentId = null,
+  onClearComponentSelection,
+  onCommitComponentText,
+  onToggleComponentVisibility,
+  onUpdateComponentStyle,
 }) => {
   const breadcrumb = useMemo(
     () => resolveTargetBreadcrumb(target, book, articlesByKey),
@@ -559,7 +576,34 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
 
   const drillResetKey = `${book.id}:${JSON.stringify(target)}`;
 
+  const focusedCanvasSpec = useMemo(() => {
+    const spec = resolveCanvasComponentSpec(selectedComponentId);
+    return spec?.category === 'front_matter_field' ? spec : null;
+  }, [selectedComponentId]);
+
   const renderContent = () => {
+    if (
+      focusedCanvasSpec &&
+      onClearComponentSelection &&
+      onCommitComponentText &&
+      onToggleComponentVisibility &&
+      onUpdateComponentStyle
+    ) {
+      return (
+        <BookCanvasComponentInspector
+          spec={focusedCanvasSpec}
+          book={book}
+          layout={layout}
+          resolvedHall={hallName}
+          canWrite={canWrite}
+          onBackToPage={onClearComponentSelection}
+          onCommitText={onCommitComponentText}
+          onToggleVisibility={onToggleComponentVisibility}
+          onUpdateStyle={onUpdateComponentStyle}
+        />
+      );
+    }
+
     if (target.kind === 'article') {
       const found = findCatalogNode(book, target.nodeId);
       const articleNode =

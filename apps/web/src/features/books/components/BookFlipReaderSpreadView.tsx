@@ -8,6 +8,7 @@ import {
 } from '../domain/bookFlipReaderModel';
 import { isUnnumberedBookPage } from '../domain/bookTypesettingEngine';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
+import { BookCanvasDesignOverlay } from './BookCanvasDesignOverlay';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
 
 export interface BookFlipReaderSpreadViewProps {
@@ -38,6 +39,14 @@ export interface BookFlipReaderSpreadViewProps {
   rightDelta: -1 | 1;
   onGoSide: (side: 'left' | 'right') => void;
   onJumpToPageIndex: (pageIndex: number) => void;
+  /** 是否开启编辑态画布组件点选与就地编辑覆层（ADR-0201） */
+  designMode?: boolean;
+  canWrite?: boolean;
+  selectedComponentId?: string | null;
+  onSelectComponent?: (componentId: string | null) => void;
+  onCommitComponentText?: (componentId: string, nextValue: string) => void;
+  onHideComponent?: (componentId: string) => void;
+  onResetComponentStyle?: (componentId: string) => void;
 }
 
 export const BookFlipReaderSpreadView: React.FC<
@@ -67,6 +76,13 @@ export const BookFlipReaderSpreadView: React.FC<
   rightDelta,
   onGoSide,
   onJumpToPageIndex,
+  designMode = false,
+  canWrite = false,
+  selectedComponentId = null,
+  onSelectComponent,
+  onCommitComponentText,
+  onHideComponent,
+  onResetComponentStyle,
 }) => {
   const renderScaledPage = (
     pageIndex: number | null,
@@ -123,39 +139,53 @@ export const BookFlipReaderSpreadView: React.FC<
           height: `${Math.round(basePageHeight * scale)}px`,
         }}
       >
-        <div
-          style={{
-            width: `${basePageWidth}px`,
-            height: `${basePageHeight}px`,
-            transform: `scale(${scale})`,
-            transformOrigin: 'top left',
-          }}
-          className="h-full min-h-0 flex flex-col overflow-hidden"
+        <BookCanvasDesignOverlay
+          enabled={designMode && Boolean(onSelectComponent)}
+          canWrite={canWrite}
+          book={book}
+          layout={layout}
+          resolvedHall={resolvedHall}
+          selectedComponentId={selectedComponentId}
+          onSelectComponent={onSelectComponent ?? (() => undefined)}
+          onCommitText={onCommitComponentText}
+          onHideComponent={onHideComponent}
+          onResetStyle={onResetComponentStyle}
         >
-          <CompiledPageRenderer
-            page={page}
-            book={book}
-            layout={layout}
-            allPages={pages}
-            resolvedHall={resolvedHall}
-            banxinSide={
-              shadowSide ??
-              resolvePageBanxinSide(pageIndex, pages.length, openDirection, pages)
-            }
-            onJumpToPage={(pageNo) => {
-              const interiorIdx = pages.findIndex(
-                (item) =>
-                  !isUnnumberedBookPage(item) &&
-                  item.pageNo === pageNo,
-              );
-              const targetIdx =
-                interiorIdx >= 0
-                  ? interiorIdx
-                  : pages.findIndex((item) => item.pageNo === pageNo);
-              if (targetIdx >= 0) onJumpToPageIndex(targetIdx);
+          <div
+            style={{
+              width: `${basePageWidth}px`,
+              height: `${basePageHeight}px`,
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
             }}
-          />
-        </div>
+            className="h-full min-h-0 flex flex-col overflow-hidden"
+          >
+            <CompiledPageRenderer
+              page={page}
+              book={book}
+              layout={layout}
+              allPages={pages}
+              resolvedHall={resolvedHall}
+              highlightedField={designMode ? selectedComponentId : null}
+              banxinSide={
+                shadowSide ??
+                resolvePageBanxinSide(pageIndex, pages.length, openDirection, pages)
+              }
+              onJumpToPage={(pageNo) => {
+                const interiorIdx = pages.findIndex(
+                  (item) =>
+                    !isUnnumberedBookPage(item) &&
+                    item.pageNo === pageNo,
+                );
+                const targetIdx =
+                  interiorIdx >= 0
+                    ? interiorIdx
+                    : pages.findIndex((item) => item.pageNo === pageNo);
+                if (targetIdx >= 0) onJumpToPageIndex(targetIdx);
+              }}
+            />
+          </div>
+        </BookCanvasDesignOverlay>
 
         {/* 中缝书脊阴影，营造纸质对开装订层次 */}
         {shadowSide === 'left' && !isFront && (

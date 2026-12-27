@@ -179,9 +179,15 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       ? { padding: `${previewGeometry.contentPadPx}px` }
       : undefined;
 
+  const interiorBlockId =
+    scene.body.kind === 'lineage_index'
+      ? 'block.index'
+      : `block.${scene.body.kind}`;
+
   return (
     <div
       data-page-margins={`${edgeMm.topMm}/${edgeMm.rightMm}/${edgeMm.bottomMm}/${edgeMm.leftMm}`}
+      data-canvas-block="block.banxin"
       className="h-full min-h-0 flex-1 flex flex-col bg-white overflow-hidden"
       style={pageMarginStyle}
     >
@@ -197,14 +203,19 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         bodyClassName={bodyClassName}
         bodyStyle={bodyStyle}
       >
-        <CompiledPageBody
-          body={scene.body}
-          pageNumberStyle={pageNumberStyle}
-          densityClass={densityClass}
-          articleRenderContext={articleRenderContext}
-          registerRenderContext={registerRenderContext}
-          onJumpToPage={onJumpToPage}
-        />
+        <div
+          data-canvas-block={interiorBlockId}
+          className="flex-1 min-h-0 min-w-0 flex flex-col h-full"
+        >
+          <CompiledPageBody
+            body={scene.body}
+            pageNumberStyle={pageNumberStyle}
+            densityClass={densityClass}
+            articleRenderContext={articleRenderContext}
+            registerRenderContext={registerRenderContext}
+            onJumpToPage={onJumpToPage}
+          />
+        </div>
       </PageChromeFrame>
     </div>
   );

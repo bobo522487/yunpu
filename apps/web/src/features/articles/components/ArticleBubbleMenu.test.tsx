@@ -198,14 +198,45 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="无序列表"]'));
     expect(editor.isActive('bulletList')).toBe(false);
 
-    // 5. Code Block
+    // 5. Task List (toggle + interactive checkbox)
+    const taskBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-task-list-btn"]');
+    expect(taskBtn.disabled).toBe(false);
+    await userEvent.click(taskBtn);
+    expect(editor.isActive('taskList')).toBe(true);
+    const checkbox = await waitForSelector<HTMLInputElement>('ul[data-type="taskList"] input[type="checkbox"]');
+    await userEvent.click(checkbox);
+    expect(editor.getAttributes('taskItem').checked).toBe(true);
+    // Toggle off back to paragraph
+    editor.chain().focus().setTextSelection({ from: 3, to: 7 }).run();
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-task-list-btn"]'));
+    expect(editor.isActive('taskList')).toBe(false);
+
+    // 6. Insert Link popover (apply + unset)
+    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
+    const linkBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-btn"]');
+    expect(linkBtn.disabled).toBe(false);
+    await userEvent.click(linkBtn);
+    const linkInput = await waitForSelector<HTMLInputElement>('[data-testid="bubble-link-popover"] input[aria-label="链接地址"]');
+    await userEvent.fill(linkInput, 'yunpu.example.com/genealogy');
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-popover"] button[aria-label="应用链接"]'));
+    expect(editor.isActive('link')).toBe(true);
+    expect(editor.getAttributes('link').href).toBe('https://yunpu.example.com/genealogy');
+
+    // Remove link via popover
+    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-btn"]'));
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-popover"] button[aria-label="移除链接"]'));
+    expect(editor.isActive('link')).toBe(false);
+
+    // 7. Code Block
+    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="代码块"]'));
     expect(editor.isActive('codeBlock')).toBe(true);
 
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="代码块"]'));
     expect(editor.isActive('codeBlock')).toBe(false);
 
-    // 6. Reserved Comment & AI writing slots present & disabled
+    // 8. Reserved Comment & AI writing slots remain disabled
     const commentBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-comment-btn"]');
     expect(commentBtn.disabled).toBe(true);
     const aiBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-ai-writing-btn"]');

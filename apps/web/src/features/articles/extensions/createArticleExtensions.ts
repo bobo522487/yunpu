@@ -19,6 +19,8 @@ import {
   TableRowPlus,
 } from 'tiptap-table-plus';
 import { ArticleDocument } from './ArticleDocument';
+import { ArticleLink } from './ArticleLink';
+import { ArticleTaskItem, ArticleTaskList } from './ArticleTaskList';
 import { ArticleImagePlus } from './ArticleImagePlus';
 import { FontSize } from './FontSize';
 import { TextIndent } from './TextIndent';
@@ -73,6 +75,9 @@ export function createArticleExtensions(options?: {
       heading: { levels: [1, 2, 3] },
     }),
     Underline,
+    ArticleLink,
+    ArticleTaskList,
+    ArticleTaskItem,
     TextStyle,
     FontFamily,
     FontSize,

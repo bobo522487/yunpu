@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BubbleMenu, type Editor } from '@tiptap/react';
+import { Check, ExternalLink, Unlink } from 'lucide-react';
 import {
   applyBlockStyle,
   resolveActiveBlockTypography,
   shouldShowSelectionBubbleMenu,
   TEXT_COLORS,
 } from '../domain/articleFormatting';
+import { normalizeLinkHref } from '../extensions/ArticleLink';
 
 export interface ArticleBubbleMenuProps {
   editor: Editor | null;
@@ -275,7 +277,7 @@ const NocoBubbleBtn: React.FC<{
     onClick={onClick}
     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition-colors ${
       disabled
-        ? 'cursor-not-allowed text-[#374151]/40 dark:text-muted-foreground/45'
+        ? 'cursor-not-allowed opacity-35 text-[#374151] dark:text-muted-foreground'
         : active
           ? 'cursor-pointer bg-[#f4f4f5] text-primary dark:bg-[var(--surface-active)]'
           : 'cursor-pointer text-[#374151] hover:bg-[#f4f4f5] hover:text-[#101015] dark:text-foreground/80 dark:hover:bg-[var(--surface-hover)] dark:hover:text-foreground'
@@ -296,7 +298,10 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
   editor,
   isPreview,
 }) => {
-  const [colorMenuOpen, setColorMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'color' | 'link' | null>(null);
+  const [linkDraft, setLinkDraft] = useState('');
+  const [linkError, setLinkError] = useState('');
+  const linkInputRef = useRef<HTMLInputElement | null>(null);
   // Tippy moves BubbleMenu's wrapper element directly under document.body (outside React's root container),
   // so render menu content via createPortal into an inner host to keep React 19 event delegation intact.
   const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
@@ -305,11 +310,50 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
     isPreviewRef.current = isPreview;
   }, [isPreview]);
 
+  useEffect(() => {
+    if (openMenu === 'link') {
+      requestAnimationFrame(() => {
+        linkInputRef.current?.focus();
+        linkInputRef.current?.select();
+      });
+    }
+  }, [openMenu]);
+
   if (!editor) return null;
 
   const { blockStyle: activeBlockStyle } = resolveActiveBlockTypography(editor);
   const currentColor =
     (editor.getAttributes('textStyle')?.color as string) || '';
+  const currentLinkHref =
+    (editor.getAttributes('link')?.href as string) || '';
+
+  const handleOpenLinkPopover = () => {
+    if (openMenu === 'link') {
+      setOpenMenu(null);
+      return;
+    }
+    setLinkDraft(currentLinkHref);
+    setLinkError('');
+    setOpenMenu('link');
+  };
+
+  const handleApplyLink = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const trimmed = linkDraft.trim();
+    if (!trimmed) {
+      editor.chain().focus().unsetLink().run();
+      setOpenMenu(null);
+      return;
+    }
+    const safeHref = normalizeLinkHref(trimmed);
+    if (!safeHref) {
+      setLinkError('请输入有效的 http(s) 链接');
+      return;
+    }
+    editor.chain().focus().setLink({ href: safeHref }).run();
+    setLinkError('');
+    setOpenMenu(null);
+  };
 
   const toggleHeadingLevel = (level: 1 | 2 | 3) => {
     const key = `h${level}` as const;
@@ -363,11 +407,11 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
           type="button"
           title="文字颜色"
           aria-label="文字颜色"
-          aria-expanded={colorMenuOpen}
+          aria-expanded={openMenu === 'color'}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setColorMenuOpen((prev) => !prev)}
+          onClick={() => setOpenMenu((prev) => (prev === 'color' ? null : 'color'))}
           className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] transition-colors ${
-            colorMenuOpen || Boolean(currentColor)
+            openMenu === 'color' || Boolean(currentColor)
               ? 'bg-[#f4f4f5] dark:bg-[var(--surface-active)]'
               : 'hover:bg-[#f4f4f5] dark:hover:bg-[var(--surface-hover)]'
           }`}
@@ -379,7 +423,7 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
             A
           </span>
         </button>
-        {colorMenuOpen && (
+        {openMenu === 'color' && (
           <div className="absolute left-0 top-full mt-1.5 z-50 w-44 rounded-lg border border-border bg-popover p-2 shadow-[var(--shadow-popover)]">
             <div className="px-0.5 pb-1.5 text-[11px] font-medium text-muted-foreground">
               文字墨色
@@ -400,7 +444,7 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
                       } else {
                         editor.chain().focus().setColor(c.value).run();
                       }
-                      setColorMenuOpen(false);
+                      setOpenMenu(null);
                     }}
                     className={`flex h-7 cursor-pointer items-center justify-center rounded-md border transition-colors ${
                       isSel
@@ -480,8 +524,9 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
         <NocoOrderedListIcon />
       </NocoBubbleBtn>
       <NocoBubbleBtn
-        title="任务列表（即将上线）"
-        disabled
+        title="任务列表"
+        active={editor.isActive('taskList')}
+        onClick={() => editor.chain().focus().toggleTaskList().run()}
         data-testid="bubble-task-list-btn"
       >
         <NocoTaskListIcon />
@@ -489,14 +534,86 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
 
       <BubbleDivider />
 
-      {/* Group 4: Link (reserved) / Comment (reserved) */}
-      <NocoBubbleBtn
-        title="插入链接（即将上线）"
-        disabled
-        data-testid="bubble-link-btn"
-      >
-        <NocoLinkIcon />
-      </NocoBubbleBtn>
+      {/* Group 4: Link / Comment (reserved) */}
+      <div className="relative">
+        <NocoBubbleBtn
+          title="插入链接"
+          active={openMenu === 'link' || editor.isActive('link')}
+          onClick={handleOpenLinkPopover}
+          data-testid="bubble-link-btn"
+        >
+          <NocoLinkIcon />
+        </NocoBubbleBtn>
+        {openMenu === 'link' && (
+          <form
+            data-testid="bubble-link-popover"
+            onSubmit={handleApplyLink}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-border bg-popover p-2 shadow-[var(--shadow-popover)]"
+          >
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={linkInputRef}
+                type="text"
+                aria-label="链接地址"
+                placeholder="输入或粘贴链接（https://...）"
+                value={linkDraft}
+                onChange={(e) => {
+                  setLinkDraft(e.target.value);
+                  if (linkError) setLinkError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setOpenMenu(null);
+                    editor.commands.focus();
+                  }
+                }}
+                className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12px] text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+              />
+              <button
+                type="submit"
+                title="应用链接"
+                aria-label="应用链接"
+                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-primary text-primary-foreground hover:opacity-90"
+              >
+                <Check size={14} />
+              </button>
+              {currentLinkHref && (
+                <>
+                  <a
+                    href={currentLinkHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="在新标签页打开"
+                    aria-label="在新标签页打开"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
+                  >
+                    <ExternalLink size={13} />
+                  </a>
+                  <button
+                    type="button"
+                    title="移除链接"
+                    aria-label="移除链接"
+                    onClick={() => {
+                      editor.chain().focus().unsetLink().run();
+                      setOpenMenu(null);
+                    }}
+                    className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Unlink size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+            {linkError && (
+              <div className="mt-1 text-[11px] text-destructive">
+                {linkError}
+              </div>
+            )}
+          </form>
+        )}
+      </div>
       <NocoBubbleBtn
         title="评论（即将上线）"
         disabled
@@ -542,7 +659,7 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
           placement: 'top',
           maxWidth: 'none',
           offset: [0, 8],
-          onHidden: () => setColorMenuOpen(false),
+          onHidden: () => setOpenMenu(null),
         }}
       >
         <div ref={setPortalHost} />

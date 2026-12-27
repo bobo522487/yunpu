@@ -9,6 +9,8 @@ import {
 import {
   AtSign,
   BookMarked,
+  Code2,
+  ListTodo,
   Heading1,
   Heading2,
   Heading3,
@@ -56,6 +58,10 @@ function renderSlashIcon(icon?: SlashCommandIconKey) {
       return <List className={cls} />;
     case 'orderedList':
       return <ListOrdered className={cls} />;
+    case 'taskList':
+      return <ListTodo className={cls} />;
+    case 'codeBlock':
+      return <Code2 className={cls} />;
     case 'blockquote':
       return <Quote className={cls} />;
     case 'table':

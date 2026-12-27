@@ -1022,3 +1022,103 @@
     padding: 32px 24px 96px;
   }
 }
+
+/* Code block, inline code, task list, and link styles (Flow & Word stages) */
+.article-flow-prose pre,
+.article-word-prose pre {
+  margin: 0.9em 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  color: var(--foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-x: auto;
+  text-indent: 0;
+}
+
+.article-flow-prose pre code,
+.article-word-prose pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+.article-flow-prose :not(pre) > code,
+.article-word-prose :not(pre) > code {
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.88em;
+}
+
+.article-flow-prose ul[data-type='taskList'],
+.article-word-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.65em 0;
+}
+
+.article-flow-prose ul[data-type='taskList'] li[data-type='taskItem'],
+.article-word-prose ul[data-type='taskList'] li[data-type='taskItem'] {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0.28em 0;
+}
+
+.article-flow-prose ul[data-type='taskList'] li[data-type='taskItem'] > label,
+.article-word-prose ul[data-type='taskList'] li[data-type='taskItem'] > label {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 5px;
+  user-select: none;
+}
+
+.article-flow-prose ul[data-type='taskList'] li[data-type='taskItem'] > label input[type='checkbox'],
+.article-word-prose ul[data-type='taskList'] li[data-type='taskItem'] > label input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+.article-flow-prose ul[data-type='taskList'] li[data-type='taskItem'] > div,
+.article-word-prose ul[data-type='taskList'] li[data-type='taskItem'] > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.article-flow-prose ul[data-type='taskList'] li[data-type='taskItem'] > div > p,
+.article-word-prose ul[data-type='taskList'] li[data-type='taskItem'] > div > p {
+  margin: 0.1em 0;
+  text-indent: 0;
+}
+
+.article-flow-prose ul[data-type='taskList'] li[data-type='taskItem'][data-checked='true'] > div,
+.article-word-prose ul[data-type='taskList'] li[data-type='taskItem'][data-checked='true'] > div {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+.article-flow-prose a.puwen-link,
+.article-flow-prose a,
+.article-word-prose a.puwen-link,
+.article-word-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.article-flow-prose a.puwen-link:hover,
+.article-flow-prose a:hover {
+  opacity: 0.82;
+}

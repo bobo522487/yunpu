@@ -5,8 +5,8 @@ import type {
   PersonDto,
   UpdatePersonAttributeInput,
 } from '../api';
-import type { AttributeModalContext } from '../components/PersonAttributeModal';
-import type { SpouseOption } from '../components/PersonEventModal';
+import type { AttributeModalContext } from '../components/PersonAttributeSubView';
+import type { SpouseOption } from '../components/PersonEventSubView';
 import {
   buildLineageGraphIndex,
   getPrimaryParent,
@@ -16,10 +16,7 @@ import { createLineageReadModel } from '../domain/lineageReadModel';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
 import { generatePersonBiography } from '../domain/personBiographyGenerator';
 import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
-import {
-  buildBiographySaveMutation,
-  type VitalQuickEditField,
-} from '../domain/personVitalMutations';
+import { buildBiographySaveMutation } from '../domain/personVitalMutations';
 import type { PersonAliasRecord } from '../types';
 import {
   type AliasEditContext,
@@ -75,52 +72,16 @@ export function usePersonDetailController({
   const [portraitModalOpen, setPortraitModalOpen] = useState(false);
   const [eventEditContext, setEventEditContext] =
     useState<EventEditContext | null>(null);
-  const [vitalQuickEditField, setVitalQuickEditField] =
-    useState<VitalQuickEditField>(null);
   const [attributeModalContext, setAttributeModalContext] =
     useState<AttributeModalContext | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
   const [savingBio, setSavingBio] = useState(false);
 
   const prevPersonIdRef = useRef<string | null>(null);
   const personId = person?.id ?? null;
   const effectiveGraphIndex = graphIndex ?? EMPTY_GRAPH_INDEX;
-
-  useEffect(() => {
-    if (!personId) {
-      prevPersonIdRef.current = null;
-      setPortraitModalOpen(false);
-      setEventEditContext(null);
-      setVitalQuickEditField(null);
-      setAttributeModalContext(null);
-      setDeleteDialogOpen(false);
-      setEditingBio(false);
-      setSavingBio(false);
-      setBioDraft('');
-      return;
-    }
-
-    if (prevPersonIdRef.current !== personId) {
-      prevPersonIdRef.current = personId;
-      setPortraitModalOpen(false);
-      setEventEditContext(null);
-      setVitalQuickEditField(null);
-      setAttributeModalContext(null);
-      setDeleteDialogOpen(false);
-      setEditingBio(false);
-      setSavingBio(false);
-      setBioDraft(person?.biography ?? '');
-    }
-  }, [personId, person?.biography]);
-
-  useEffect(() => {
-    if (!editingBio) {
-      setBioDraft(person?.biography ?? '');
-    }
-  }, [person?.biography, editingBio]);
 
   const readModel = useMemo(
     () =>
@@ -178,6 +139,35 @@ export function usePersonDetailController({
 
   const displayedBiography = person?.biography?.trim() || autoBiography;
 
+  useEffect(() => {
+    if (!personId) {
+      prevPersonIdRef.current = null;
+      setPortraitModalOpen(false);
+      setEventEditContext(null);
+      setAttributeModalContext(null);
+      setDeleteDialogOpen(false);
+      setSavingBio(false);
+      setBioDraft('');
+      return;
+    }
+
+    if (prevPersonIdRef.current !== personId) {
+      prevPersonIdRef.current = personId;
+      setPortraitModalOpen(false);
+      setEventEditContext(null);
+      setAttributeModalContext(null);
+      setDeleteDialogOpen(false);
+      setSavingBio(false);
+      setBioDraft(displayedBiography);
+    }
+  }, [personId, displayedBiography]);
+
+  useEffect(() => {
+    if (!savingBio) {
+      setBioDraft(displayedBiography);
+    }
+  }, [displayedBiography, savingBio]);
+
   const isRoot = useMemo(() => {
     if (!person) return false;
     const generation = getPersonGeneration(person.id, effectiveGraphIndex);
@@ -205,38 +195,29 @@ export function usePersonDetailController({
     displayName,
   ]);
 
-  const startEditBio = () => {
-    if (!person) return;
-    setBioDraft(person.biography?.trim() || autoBiography);
-    setEditingBio(true);
-  };
-
-  const regenerateBioDraft = () => {
-    setBioDraft(autoBiography);
-  };
-
-  const commitBio = async () => {
+  const commitBio = async (overrideDraft?: string) => {
     if (!person || savingBio) return;
-    const mutation = buildBiographySaveMutation(person, bioDraft, autoBiography);
+    const nextDraft = overrideDraft ?? bioDraft;
+    const mutation = buildBiographySaveMutation(
+      person,
+      nextDraft,
+      autoBiography,
+    );
     if (!mutation) {
-      setEditingBio(false);
       return;
     }
     setSavingBio(true);
     try {
-      const result = await onUpdatePersonAggregate(person.id, mutation);
-      if (result !== false) {
-        setEditingBio(false);
-      }
+      await onUpdatePersonAggregate(person.id, mutation);
     } finally {
       setSavingBio(false);
     }
   };
 
-  const cancelBio = () => {
-    if (savingBio) return;
-    setEditingBio(false);
-    setBioDraft(person?.biography ?? '');
+  const regenerateBioDraft = async () => {
+    if (!person || savingBio) return;
+    setBioDraft(autoBiography);
+    await commitBio(autoBiography);
   };
 
   const openVitalBirthEventModal = () => {
@@ -248,6 +229,7 @@ export function usePersonDetailController({
         birthEv?.structuredPlace ||
         birthEv?.description,
     );
+    setAttributeModalContext(null);
     setEventEditContext({
       mode: hasBirth ? 'edit' : 'create',
       scope: 'personal',
@@ -270,6 +252,7 @@ export function usePersonDetailController({
     if (!person) return;
     const deathEv = getPersonVitalEvent(person, 'death');
     const isDeceased = !person.isLiving;
+    setAttributeModalContext(null);
     setEventEditContext({
       mode: isDeceased || Boolean(deathEv) ? 'edit' : 'create',
       scope: 'personal',
@@ -277,7 +260,7 @@ export function usePersonDetailController({
       sourceId: deathEv?.id,
       targetPersonId: person.id,
       initialIsLiving: Boolean(person.isLiving),
-      canDelete: isDeceased,
+      canDelete: Boolean(deathEv),
       initialEvent: {
         type: 'death',
         structuredDate: deathEv?.structuredDate ?? null,
@@ -300,6 +283,7 @@ export function usePersonDetailController({
         burialEv?.source ||
         burialEv?.description,
     );
+    setAttributeModalContext(null);
     setEventEditContext({
       mode: hasBurial ? 'edit' : 'create',
       scope: 'personal',
@@ -320,6 +304,7 @@ export function usePersonDetailController({
 
   const openCreateEventModal = () => {
     if (!person) return;
+    setAttributeModalContext(null);
     setEventEditContext({
       mode: 'create',
       scope: 'personal',
@@ -355,6 +340,7 @@ export function usePersonDetailController({
     spouseDisplayName: string,
   ) => {
     if (!person) return;
+    setAttributeModalContext(null);
     setEventEditContext({
       mode: 'edit',
       scope: 'couple',
@@ -380,6 +366,7 @@ export function usePersonDetailController({
 
   const openEditPersonalEventModal = (ev: PersonalEventItem) => {
     if (!person) return;
+    setAttributeModalContext(null);
     setEventEditContext({
       mode: 'edit',
       scope: 'personal',
@@ -521,19 +508,13 @@ export function usePersonDetailController({
     biography: {
       displayed: displayedBiography,
       auto: autoBiography,
-      editing: editingBio,
       draft: bioDraft,
       saving: savingBio,
       setDraft: setBioDraft,
-      startEdit: startEditBio,
       regenerateDraft: regenerateBioDraft,
       commit: commitBio,
-      cancel: cancelBio,
     },
     vitals: {
-      quickEditField: vitalQuickEditField,
-      openEdit: setVitalQuickEditField,
-      closeEdit: () => setVitalQuickEditField(null),
       openBirthEvent: openVitalBirthEventModal,
       openDeathEvent: openVitalDeathEventModal,
       openBurialEvent: openVitalBurialEventModal,
@@ -557,12 +538,22 @@ export function usePersonDetailController({
     },
     attributes: {
       modalContext: attributeModalContext,
-      openCreate: () => setAttributeModalContext({ mode: 'create' }),
-      openEdit: (attribute: PersonAttributeDto) =>
-        setAttributeModalContext({ mode: 'edit_attribute', attribute }),
-      openCreateAlias: () => setAttributeModalContext({ mode: 'create_alias' }),
-      openEditAlias: (index: number, alias: PersonAliasRecord) =>
-        setAttributeModalContext({ mode: 'edit_alias', index, alias }),
+      openCreate: () => {
+        setEventEditContext(null);
+        setAttributeModalContext({ mode: 'create' });
+      },
+      openEdit: (attribute: PersonAttributeDto) => {
+        setEventEditContext(null);
+        setAttributeModalContext({ mode: 'edit_attribute', attribute });
+      },
+      openCreateAlias: () => {
+        setEventEditContext(null);
+        setAttributeModalContext({ mode: 'create_alias' });
+      },
+      openEditAlias: (index: number, alias: PersonAliasRecord) => {
+        setEventEditContext(null);
+        setAttributeModalContext({ mode: 'edit_alias', index, alias });
+      },
       closeModal: () => setAttributeModalContext(null),
       create: handleAttributeCreate,
       update: handleAttributeUpdate,

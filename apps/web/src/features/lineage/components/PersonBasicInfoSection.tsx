@@ -6,14 +6,15 @@ import type {
   BasicInfoAttributeItem,
 } from '../domain/lineageReadModel';
 import type { PersonAliasRecord } from '../types';
-import { PersonEditableItem } from './PersonEditableItem';
-import { PersonSectionCard } from './PersonSectionCard';
+import {
+  InspectorDrillButton,
+  InspectorPropertyRow,
+  InspectorSection,
+} from './PersonInspectorPrimitives';
 
 interface PersonBasicInfoSectionProps {
   aliases: ReadonlyArray<BasicInfoAliasItem>;
   attributes: ReadonlyArray<BasicInfoAttributeItem>;
-  collapsed: boolean;
-  onToggleCollapse: () => void;
   onCreateBasicInfo: () => void;
   onEditAlias: (index: number, alias: PersonAliasRecord) => void;
   onEditAttribute: (attribute: PersonAttributeDto) => void;
@@ -21,16 +22,13 @@ interface PersonBasicInfoSectionProps {
 }
 
 /**
- * `[详细资料]` 分区卡片（ADR-0091 第 ② 卡）：
- * 平铺聚合人物「名号」与「属性」（名号置顶、属性紧随，无二级眉标）；
- * 标题栏右侧提供单点 `+ 新增` 按钮，直接打开统一的「新增详细资料」弹窗；
- * 只读态下名号与属性皆空时隐藏整卡。
+ * NocoDB 风格「详细资料」扁平属性分组（ADR-0198）：
+ * 平铺聚合称谓与属性，采用左标签 + 右下钻按钮，点击在面板内下钻编辑；
+ * 只读态且皆空时隐藏整组。
  */
 export const PersonBasicInfoSection: React.FC<PersonBasicInfoSectionProps> = ({
   aliases,
   attributes,
-  collapsed,
-  onToggleCollapse,
   onCreateBasicInfo,
   onEditAlias,
   onEditAttribute,
@@ -47,9 +45,8 @@ export const PersonBasicInfoSection: React.FC<PersonBasicInfoSectionProps> = ({
       type="button"
       data-testid="basic-info-add-trigger"
       aria-label="新增详细资料"
-      aria-haspopup="dialog"
       onClick={onCreateBasicInfo}
-      className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-[12px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors duration-[var(--motion-fast)] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[6px] text-[12px] font-medium text-primary hover:bg-primary/8 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Plus size={13} aria-hidden="true" />
       <span>新增</span>
@@ -57,68 +54,48 @@ export const PersonBasicInfoSection: React.FC<PersonBasicInfoSectionProps> = ({
   ) : null;
 
   return (
-    <PersonSectionCard
-      testId="section-card-basic-info"
+    <InspectorSection
+      testId="section-basic-info"
       title="详细资料"
-      collapsed={collapsed}
-      onToggleCollapse={onToggleCollapse}
-      collapsedCount={totalCount}
-      actions={addAction}
+      action={addAction}
     >
       {totalCount === 0 ? (
-        <div className="py-1">
-          <button
-            type="button"
-            data-testid="basic-info-empty-add"
-            aria-haspopup="dialog"
-            onClick={onCreateBasicInfo}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-[12px] font-medium text-foreground hover:border-primary/50 hover:text-primary hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus size={12} aria-hidden="true" />
-            <span>新增详细资料</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          data-testid="basic-info-empty-add"
+          onClick={onCreateBasicInfo}
+          className="h-8 w-full rounded-[8px] border border-dashed border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 flex items-center justify-center gap-1 text-[12px] font-medium text-[#6A7184] hover:border-primary/60 hover:text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Plus size={12} aria-hidden="true" />
+          <span>新增详细资料</span>
+        </button>
       ) : (
-        <div data-testid="basic-info-list" className="space-y-0.5">
+        <div data-testid="basic-info-list" className="flex flex-col gap-2">
           {aliases.map((item) => (
-            <PersonEditableItem
-              key={item.id}
-              testId="basic-info-alias-item"
-              readOnly={readOnly}
-              onClick={() => onEditAlias(item.index, item.raw)}
-              ariaLabel={`编辑${item.typeLabel}：${item.displayValue}`}
-            >
-              <div className="flex items-baseline gap-2.5 min-w-0">
-                <span className="w-12 shrink-0 text-[12px] text-muted-foreground truncate">
-                  {item.typeLabel}
-                </span>
-                <span className="min-w-0 flex-1 text-[14px] font-medium text-foreground break-words">
-                  {item.displayValue}
-                </span>
-              </div>
-            </PersonEditableItem>
+            <InspectorPropertyRow key={item.id} label={item.typeLabel}>
+              <InspectorDrillButton
+                testId="basic-info-alias-item"
+                value={item.displayValue}
+                readOnly={readOnly}
+                ariaLabel={`编辑${item.typeLabel}：${item.displayValue}`}
+                onClick={() => onEditAlias(item.index, item.raw)}
+              />
+            </InspectorPropertyRow>
           ))}
 
           {attributes.map((attr) => (
-            <PersonEditableItem
-              key={attr.id}
-              testId="basic-info-attribute-item"
-              readOnly={readOnly}
-              onClick={() => onEditAttribute(attr.raw)}
-              ariaLabel={`编辑${attr.label}`}
-            >
-              <div className="flex items-baseline gap-2.5 min-w-0">
-                <span className="w-12 shrink-0 text-[12px] text-muted-foreground truncate">
-                  {attr.label}
-                </span>
-                <span className="min-w-0 flex-1 text-[14px] text-foreground break-words tabular-nums">
-                  {attr.value}
-                </span>
-              </div>
-            </PersonEditableItem>
+            <InspectorPropertyRow key={attr.id} label={attr.label}>
+              <InspectorDrillButton
+                testId="basic-info-attribute-item"
+                value={attr.value}
+                readOnly={readOnly}
+                ariaLabel={`编辑${attr.label}`}
+                onClick={() => onEditAttribute(attr.raw)}
+              />
+            </InspectorPropertyRow>
           ))}
         </div>
       )}
-    </PersonSectionCard>
+    </InspectorSection>
   );
 };

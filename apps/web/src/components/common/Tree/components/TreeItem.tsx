@@ -126,9 +126,6 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
     const startEditingFromMenu = () => {
       pendingEditFocusRef.current = true;
       setMenuOpen(false);
-      window.requestAnimationFrame(() => {
-        startEditing();
-      });
     };
 
     const cancelEditing = () => {
@@ -376,6 +373,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                           if (pendingEditFocusRef.current) {
                             e.preventDefault();
                             pendingEditFocusRef.current = false;
+                            startEditing();
                           }
                         }}
                       >

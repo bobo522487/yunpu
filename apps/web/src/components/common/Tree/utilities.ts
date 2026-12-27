@@ -279,3 +279,82 @@ export function moveItemIntoFolder(
 
   return insertIntoTarget(nextItems);
 }
+
+/**
+ * Excludes all descendants of the specified `ids` from a flattened tree list
+ * (used while dragging an expanded folder so its subtree collapses into the
+ * dragged unit instead of staying behind as separate rows).
+ */
+export function removeChildrenOf(
+  items: FlattenedItem[],
+  ids: UniqueIdentifier[],
+): FlattenedItem[] {
+  const excludeParentIds = [...ids];
+
+  return items.filter((item) => {
+    if (item.parentId && excludeParentIds.includes(item.parentId)) {
+      if (item.children.length) {
+        excludeParentIds.push(item.id);
+      }
+      return false;
+    }
+
+    return true;
+  });
+}
+
+/**
+ * Reorders `activeId` to `overId`'s position with the projected `{ depth, parentId }`
+ * while preserving the complete subtree of both the dragged folder and any
+ * collapsed folders.
+ */
+export function reorderTreeItem(
+  items: TreeItem[],
+  activeId: UniqueIdentifier,
+  overId: UniqueIdentifier,
+  projected: { depth: number; parentId: UniqueIdentifier | null },
+): TreeItem[] {
+  const visibleItems = removeChildrenOf(flattenTree(items), [activeId]);
+  const activeIndex = visibleItems.findIndex(({ id }) => id === activeId);
+  const overIndex = visibleItems.findIndex(({ id }) => id === overId);
+
+  if (activeIndex === -1 || overIndex === -1) {
+    return items;
+  }
+
+  const clonedVisible: FlattenedItem[] = visibleItems.map((item) => ({ ...item }));
+  clonedVisible[activeIndex] = {
+    ...clonedVisible[activeIndex],
+    depth: projected.depth,
+    parentId: projected.parentId,
+  };
+
+  const sortedVisible = arrayMove(clonedVisible, activeIndex, overIndex);
+
+  const root: TreeItem = { id: 'root', children: [] };
+  const nodes: Record<string, TreeItem> = { [root.id]: root };
+
+  for (const item of sortedVisible) {
+    const {
+      id,
+      collapsed,
+      parentId: rawParentId,
+      depth: _depth,
+      index: _index,
+      children: _children,
+      ...rest
+    } = item;
+    const parentId = rawParentId ?? 'root';
+    const parent = nodes[parentId] ?? nodes['root'];
+
+    const shouldPreserveSubtree = id === activeId || Boolean(collapsed);
+    const original = shouldPreserveSubtree ? findItemDeep(items, id) : undefined;
+    const preservedChildren =
+      original && original.children.length > 0 ? cloneTree(original.children) : [];
+
+    nodes[id] = { id, children: preservedChildren, collapsed, ...rest };
+    parent.children.push(nodes[id]);
+  }
+
+  return root.children;
+}

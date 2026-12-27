@@ -23,17 +23,17 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
-  arrayMove,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 
 import {
-  buildTree,
   flattenTree,
   getProjection,
   getChildCount,
+  removeChildrenOf,
   removeItem,
+  reorderTreeItem,
   setProperty,
   isDescendant,
   moveItemIntoFolder,
@@ -168,8 +168,11 @@ function DraggableTree({
   const prefersReducedMotion = usePrefersReducedMotion();
 
   const flattenedItems = useMemo(() => {
-    return flattenTree(initialItems);
-  }, [initialItems]);
+    const flattenedTree = flattenTree(initialItems);
+    return activeId != null
+      ? removeChildrenOf(flattenedTree, [activeId])
+      : flattenedTree;
+  }, [activeId, initialItems]);
 
   const activeItem = activeId
     ? flattenedItems.find(({ id }) => id === activeId)
@@ -260,20 +263,15 @@ function DraggableTree({
     }
 
     if (projected && over) {
-      const { depth, parentId } = projected;
-      const clonedItems: FlattenedItem[] = JSON.parse(
-        JSON.stringify(flattenTree(initialItems))
+      const newItems = reorderTreeItem(
+        initialItems,
+        active.id,
+        over.id,
+        projected,
       );
-      const overIndex = clonedItems.findIndex(({ id }) => id === over.id);
-      const activeIndex = clonedItems.findIndex(({ id }) => id === active.id);
-      const activeTreeItem = clonedItems[activeIndex];
-
-      clonedItems[activeIndex] = { ...activeTreeItem, depth, parentId };
-
-      const sortedItems = arrayMove(clonedItems, activeIndex, overIndex);
-      const newItems = buildTree(sortedItems);
-
-      onItemsChange(newItems);
+      if (newItems !== initialItems) {
+        onItemsChange(newItems);
+      }
     }
   };
 

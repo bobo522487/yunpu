@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -127,13 +128,15 @@ describe('ADR-0205 多页流式谱文低代码编排与篇内连续画布', () =
     const base = { ...DEFAULT_FAMILY_LAYOUT };
     expect(resolveArticleEffectiveLayout(base, undefined)).toBe(base);
 
+    const basePt = base.proseTypography?.body?.fontSizePt ?? 12;
+    const baseLh = base.proseTypography?.lineHeight ?? 1.5;
     const eff = resolveArticleEffectiveLayout(base, {
       fontSizeDeltaPt: -1,
       lineHeightDelta: -0.1,
     });
     expect(eff).not.toBe(base);
-    expect(eff.proseTypography?.body?.fontSizePt).toBeLessThan(12);
-    expect(eff.proseTypography?.lineHeight).toBeLessThan(1.5);
+    expect(eff.proseTypography?.body?.fontSizePt).toBeCloseTo(basePt - 1, 1);
+    expect(eff.proseTypography?.lineHeight).toBeCloseTo(baseLh - 0.1, 2);
   });
 
   it('persists and resets article layoutOverride via dispatchCatalogCommand (update_article_ref)', () => {

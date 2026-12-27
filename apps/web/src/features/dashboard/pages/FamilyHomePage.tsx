@@ -25,6 +25,8 @@ import { useCensusPendingCountQuery } from '@/features/census/queries';
 import { useMyPersonBinding } from '@/features/person-binding/useMyPersonBinding';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { FamilySwitcherDropdown } from '@/components/layout/family-switcher-dropdown';
+import { WorkspaceFrame } from '@/components/layout/workspace-frame';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import {
   createProject,
@@ -440,9 +442,13 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     ) : undefined;
 
   return (
+    <WorkspaceFrame
+      scrollable
+      headerLeading={<FamilySwitcherDropdown projectId={project.id} />}
+    >
     <div
       data-testid="family-home-page"
-      className="h-full overflow-y-auto bg-background"
+      className="min-h-full bg-background"
     >
       <div className="mx-auto w-full max-w-4xl px-5 sm:px-8 pt-5 pb-10 space-y-8">
         {/* 首屏：一屏一卷书封画廊（封面内置浮动毛玻璃图标组）+ 3 步修谱 */}
@@ -792,6 +798,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
         />
       )}
     </div>
+    </WorkspaceFrame>
   );
 };
 

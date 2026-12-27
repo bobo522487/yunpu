@@ -25,11 +25,13 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
       to,
       children,
       className,
+      activeOptions: _activeOptions,
       ...rest
     }: {
       to: string
       children: ReactNode
       className?: string
+      activeOptions?: unknown
     } & Record<string, unknown>) => (
       <a href={to} className={className} {...rest}>
         {children}
@@ -94,13 +96,15 @@ describe('图标导航条滑动书签指示器（Seam A/D）', () => {
   afterEach(() => setTheme('default', false))
 
   it.each(THEME_MATRIX)(
-    '首屏不动画，指示器对齐当前入口且四主题对比达标（$name）',
+    '首屏不动画，指示器对齐当前入口，图标与文字分离且四主题对比达标（$name）',
     async ({ preset, dark }) => {
       setTheme(preset, dark)
       const screen = await render(<ProjectMiniRail projectId='p1' />)
 
       const active = screen.getByTestId('nc-mini-sidebar-lineage')
       await expect.element(active).toHaveAttribute('aria-current', 'page')
+      const home = screen.getByTestId('nc-mini-sidebar-home')
+      expect(home.element().getAttribute('aria-current')).toBeNull()
 
       const nav = document.querySelector('[data-testid="nc-mini-rail-nav"]')!
       const indicator = document.querySelector(
@@ -122,17 +126,23 @@ describe('图标导航条滑动书签指示器（Seam A/D）', () => {
       )
 
       const rail = document.querySelector('[data-testid="nc-mini-sidebar-v2"]')!
+      const railBg = getComputedStyle(rail).backgroundColor
       const indicatorStyle = getComputedStyle(indicator)
-      const activeStyle = getComputedStyle(active.element())
-      expect(activeStyle.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+      const activeIcon = active.element().querySelector('[data-slot="rail-icon"]')!
+      const activeLabel = active.element().querySelector('[data-slot="rail-label"]')!
+      const activeIconStyle = getComputedStyle(activeIcon)
+      const activeLabelStyle = getComputedStyle(activeLabel)
+
+      expect(activeIconStyle.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+      expect(activeLabelStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)')
       expect(
-        contrast(
-          indicatorStyle.backgroundColor,
-          getComputedStyle(rail).backgroundColor
-        )
+        contrast(indicatorStyle.backgroundColor, railBg)
       ).toBeGreaterThanOrEqual(3)
       expect(
-        contrast(activeStyle.color, activeStyle.backgroundColor)
+        contrast(activeIconStyle.color, activeIconStyle.backgroundColor)
+      ).toBeGreaterThanOrEqual(4.5)
+      expect(
+        contrast(activeLabelStyle.color, railBg)
       ).toBeGreaterThanOrEqual(4.5)
     }
   )

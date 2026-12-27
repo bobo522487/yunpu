@@ -55,3 +55,21 @@
 
 - 所有 Web 与小程序设计令牌产物通过 `pnpm tokens:check` 校验一致；
 - 后续步骤（全量组件紧凑密度覆写、10 色低饱和胶囊标签、以及 `census` 标杆页四项高频交互模式）将直接复用本 ADR 建立的外框 Token 与 `<WorkspaceFrame>` / `<WorkspaceToolbarButton>` 底座。
+
+
+## 增补修订（2026-12-27：品牌徽标、分离式图标轨与 NocoDB 风格家族切换器）
+
+基于预发环境实测与 NocoDB `nc-sidebar-base-Base-options` 交互对照，对 App Shell 做以下精细化增强：
+
+1. **左侧 56px 迷你图标轨（`ProjectMiniRail`）**：
+   - 顶部 `48px` 槽位改为独立的 **32×32px 云谱品牌徽标**（`YunpuBrandLogo`，`data-testid="nc-mini-sidebar-brand-logo"`），与右侧家族切换器形成清晰的品牌/项目层级。
+   - 业务导航项采用 **图标与文字分离** 布局：图标置于独立 `32×32px` 圆角底盒（`data-slot="rail-icon"`，仅此盒承载 `--surface-hover` / `--surface-active` 背景），下方 `12px` 两字标签（`data-slot="rail-label"`）无背景盒。
+   - 导航 `<Link>` 为首页补充 `activeOptions={{ exact: item.key === 'home' }}`（品牌徽标补充 `activeOptions={{ exact: true }}`），消除子路由下重复 `aria-current="page"`。
+2. **NocoDB 风格家族切换下拉菜单（`FamilySwitcherDropdown`）**：
+   - 置于品牌 Logo 右侧的 `48px` 顶栏中：有二级侧栏的模块位于 `ProjectSidebar` 顶栏（`/account` 保留「个人设置」），无二级侧栏的 `FamilyHomePage` 通过 `WorkspaceFrame` `headerLeading` 呈现，跨路由零跳动。
+   - 菜单结构严格对齐 NocoDB Base 菜单：顶部「家族 ID + 一键复制」、分组「切换家族」（当前勾选 + 超过 5 个内部滚动 + 切换保留当前模块 +「管理 / 新建家族」）、分组「家族」（重命名家族、分享与邀请）、分组「数据」（导入数据）、底部「家族设置」与权限门控的红色「删除家族」。
+3. **跨模块细节与 `1280px` 视口防裁切**：
+   - `ProjectSettingsPage`：移除正文顶部重复 `<h1>` 与 `[家族名]` 胶囊，仅保留 `sr-only` 标题与紧凑副标题，收紧顶部留白（`py-5`）。
+   - `ArticlesPage`：移除卷目视图重复「新建谱文」按钮，并将 `doc.updatedAt` 格式化为可读本地时间（`YYYY-MM-DD HH:mm`）。
+   - `GenealogyCanvas`：移除内层多余 `border border-border` 与右下角 `React Flow` 英文水印（`proOptions={{ hideAttribution: true }}`）。
+   - `WordToolbar` & `BookWorkspace`：谱文工具栏将横向滚动隔离在中间编辑区以固定右侧「预览 / PDF」按钮；谱书左栏允许在窄宽下平滑退让至 `MIN_BOOK_LEFT_PX`，防止 `1280px` 视口下右栏检查器裁切。

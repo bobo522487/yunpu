@@ -728,7 +728,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           }
           className={`${
             mobilePane === 'outline' ? 'flex w-full' : 'hidden'
-          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-checklist-basis)] lg:min-w-[var(--book-checklist-min)] min-w-0 h-full min-h-0 flex-col`}
+          } lg:flex lg:grow-0 lg:shrink lg:w-[var(--book-checklist-basis)] lg:min-w-[var(--book-checklist-min)] min-w-0 h-full min-h-0 flex-col`}
         >
           <BookContentChecklist
             projectId={activeProjectId}

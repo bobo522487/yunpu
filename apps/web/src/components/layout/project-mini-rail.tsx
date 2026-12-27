@@ -3,8 +3,7 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { resolveProjectCapabilities } from '@yunpu/shared'
 import { cn } from '@/lib/utils'
 import { railItems } from './project-mini-rail-items'
-import { useFamilyLayoutConfigQuery, useProjectQuery } from '@/features/dashboard/queries'
-import { FamilyIcon } from '@/components/common/FamilyIcon'
+import { useProjectQuery } from '@/features/dashboard/queries'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
 import {
@@ -20,18 +19,45 @@ type ProjectMiniRailProps = {
   projectId: string
 }
 
+/**
+ * 云谱品牌徽标（32×32px，置于 56px 迷你图标轨顶部 48px 槽位，参照 NocoDB 左上角纯品牌 Logo）。
+ */
+function YunpuBrandLogo() {
+  return (
+    <span
+      data-testid='nc-mini-sidebar-brand-logo'
+      className='flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs'
+    >
+      <svg
+        width='20'
+        height='20'
+        viewBox='0 0 24 24'
+        fill='none'
+        xmlns='http://www.w3.org/2000/svg'
+        aria-hidden='true'
+      >
+        {/* 顶部祖源节点 */}
+        <circle cx='12' cy='5.5' r='2.25' fill='currentColor' />
+        {/* 主干与双支世系连线 */}
+        <path
+          d='M12 7.75V12M12 12H6.5V15.5M12 12H17.5V15.5M12 12V16'
+          stroke='currentColor'
+          strokeWidth='2'
+          strokeLinecap='round'
+          strokeLinejoin='round'
+        />
+        {/* 下级三房节点 */}
+        <circle cx='6.5' cy='17.75' r='2' fill='currentColor' />
+        <circle cx='12' cy='18.25' r='2' fill='currentColor' />
+        <circle cx='17.5' cy='17.75' r='2' fill='currentColor' />
+      </svg>
+    </span>
+  )
+}
+
 export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const { data: activeProject } = useProjectQuery(projectId || null)
-  const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(projectId || null)
-  const iconProject = activeProject
-    ? {
-        ...activeProject,
-        ...(familyLayoutRecord?.layoutConfig
-          ? { defaultLayoutConfig: familyLayoutRecord.layoutConfig }
-          : {}),
-      }
-    : null
   const navRef = useRef<HTMLElement>(null)
 
   const segments = pathname.split('/').filter(Boolean)
@@ -65,10 +91,15 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
               aria-label={item.accessibleLabel}
               data-nav-key={item.key}
               data-testid={`nc-mini-sidebar-${item.key}`}
-              className='flex h-[46px] w-[44px] shrink-0 cursor-not-allowed flex-col items-center justify-center gap-1 rounded-lg font-medium text-muted-foreground/40'
+              className='flex w-[48px] shrink-0 cursor-not-allowed flex-col items-center justify-center gap-1 py-0.5 text-muted-foreground/40'
             >
-              <Icon className='h-[18px] w-[18px]' strokeWidth={1.7} aria-hidden='true' />
-              <span className='text-[12px] leading-none'>
+              <span
+                data-slot='rail-icon'
+                className='flex h-8 w-8 items-center justify-center rounded-lg'
+              >
+                <Icon className='h-[18px] w-[18px]' strokeWidth={1.7} aria-hidden='true' />
+              </span>
+              <span data-slot='rail-label' className='text-[12px] leading-none font-medium'>
                 {item.label}
               </span>
             </button>
@@ -86,24 +117,38 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
       <Link
         key={item.key}
         to={url}
+        activeOptions={{ exact: item.key === 'home' }}
         title={item.accessibleLabel}
         aria-label={item.accessibleLabel}
         aria-current={active ? 'page' : undefined}
         data-nav-key={item.key}
         data-testid={`nc-mini-sidebar-${item.key}`}
-        className={cn(
-          'relative flex h-[46px] w-[44px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-          active
-            ? 'bg-[var(--surface-active)] font-semibold text-accent-foreground'
-            : 'font-medium text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
-        )}
+        className='group relative flex w-[48px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg py-0.5 transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
       >
-        <Icon
-          className='h-[18px] w-[18px]'
-          strokeWidth={active ? 2 : 1.7}
-          aria-hidden='true'
-        />
-        <span className='text-[12px] leading-none'>
+        <span
+          data-slot='rail-icon'
+          className={cn(
+            'flex h-8 w-8 items-center justify-center rounded-lg transition-colors duration-[var(--motion-fast)]',
+            active
+              ? 'bg-[var(--surface-active)] text-accent-foreground'
+              : 'text-muted-foreground group-hover:bg-[var(--surface-hover)] group-hover:text-foreground'
+          )}
+        >
+          <Icon
+            className='h-[18px] w-[18px]'
+            strokeWidth={active ? 2 : 1.7}
+            aria-hidden='true'
+          />
+        </span>
+        <span
+          data-slot='rail-label'
+          className={cn(
+            'text-[12px] leading-none transition-colors duration-[var(--motion-fast)]',
+            active
+              ? 'font-semibold text-accent-foreground'
+              : 'font-medium text-muted-foreground group-hover:text-foreground'
+          )}
+        >
           {item.label}
         </span>
       </Link>
@@ -120,23 +165,17 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
-              to={projectId ? '/projects/$projectId' : '/projects'}
-              params={projectId ? { projectId } : undefined}
-              aria-label={
-                activeProject?.name
-                  ? `当前家族：${activeProject.name}，点击返回家族首页切换`
-                  : '云谱 · 选择或创建家族'
-              }
+              to={projectId ? `/projects/${projectId}` : '/projects'}
+              activeOptions={{ exact: true }}
+              aria-label='云谱 · 返回工作台首页'
               data-testid='nc-mini-sidebar-current-family'
-              className='flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+              className='flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
             >
-              <FamilyIcon project={iconProject} size='sm' />
+              <YunpuBrandLogo />
             </Link>
           </TooltipTrigger>
           <TooltipContent side='right' sideOffset={8}>
-            {activeProject?.name
-              ? `当前家族：${activeProject.name}（点击回首页切换）`
-              : '选择或创建家族'}
+            云谱 · 返回工作台首页
           </TooltipContent>
         </Tooltip>
       </div>
@@ -145,7 +184,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         ref={navRef}
         aria-label='业务工作台导航'
         data-testid='nc-mini-rail-nav'
-        className='no-scrollbar relative flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-1.5 py-2'
+        className='no-scrollbar relative flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-1 py-2.5'
       >
         {indicator.height > 0 && (
           <span
@@ -168,7 +207,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
           />
         )}
 
-        <div className='flex w-full flex-col items-center gap-1'>
+        <div className='flex w-full flex-col items-center gap-2'>
           {visibleRailItems.map(renderNavItem)}
         </div>
       </nav>

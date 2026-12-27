@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { EditorContent, type Editor } from '@tiptap/react';
 import { FileText } from 'lucide-react';
 import { ArticleBubbleMenu } from './ArticleBubbleMenu';
@@ -8,8 +8,7 @@ import type { FlowEditorFontPreset } from './ArticleHeaderControls';
 export interface FlowArticleStageProps {
   editor: Editor | null;
   title: string;
-  subtitle?: string;
-  author?: string;
+  updatedByName?: string;
   updatedAt?: string;
   isSaving?: boolean;
   readOnly: boolean;
@@ -19,23 +18,18 @@ export interface FlowArticleStageProps {
   contextMenu: ArticleContextMenuState | null;
   onDismissContextMenu: () => void;
   onOpenContextMenu: (position: ArticleContextMenuState) => void;
-  onCommitMeta?: (updates: {
-    title?: string;
-    subtitle?: string;
-    author?: string;
-  }) => void;
+  onCommitMeta?: (updates: { title?: string }) => void;
 }
 
 /**
  * NocoDB 风格纯白流式谱文写作画布：
  * - 纯白无界滚动纸面，默认 772px 居中（支持全宽切换与 默认/宋体/楷体 三档阅读字体）
- * - 画布顶部内联大标题（实时同步目录树与面包屑）+ 轻量副标题/作者/保存状态行（无装饰封面图）
+ * - 画布顶部内联大标题（实时同步目录树与面包屑）+ NocoDB 风格单行更新者元信息（更新者 某某 YYYY-MM-DD HH:mm）
  */
 export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
   editor,
   title,
-  subtitle = '',
-  author = '',
+  updatedByName,
   updatedAt,
   isSaving = false,
   readOnly,
@@ -48,31 +42,10 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
   onCommitMeta,
 }) => {
   const [draftTitle, setDraftTitle] = useState(title);
-  const [draftSubtitle, setDraftSubtitle] = useState(subtitle);
-  const [draftAuthor, setDraftAuthor] = useState(author);
-  const [editingField, setEditingField] = useState<'subtitle' | 'author' | null>(
-    null,
-  );
-  const metaInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setDraftTitle(title);
   }, [title]);
-
-  useEffect(() => {
-    setDraftSubtitle(subtitle);
-  }, [subtitle]);
-
-  useEffect(() => {
-    setDraftAuthor(author);
-  }, [author]);
-
-  useEffect(() => {
-    if (editingField && metaInputRef.current) {
-      metaInputRef.current.focus();
-      metaInputRef.current.select();
-    }
-  }, [editingField]);
 
   const commitTitle = () => {
     const clean = draftTitle.trim();
@@ -85,21 +58,7 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
     }
   };
 
-  const commitSubtitle = () => {
-    const clean = draftSubtitle.trim();
-    setEditingField(null);
-    if (clean !== subtitle) {
-      onCommitMeta?.({ subtitle: clean });
-    }
-  };
-
-  const commitAuthor = () => {
-    const clean = draftAuthor.trim();
-    setEditingField(null);
-    if (clean !== author) {
-      onCommitMeta?.({ author: clean });
-    }
-  };
+  const updaterLabel = updatedByName?.trim() || '家族编委会';
 
   return (
     <div
@@ -131,7 +90,7 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
         data-full-width={fullWidth ? 'true' : 'false'}
         className="article-flow-container"
       >
-        {/* NocoDB-style inline document title header (no decorative Add cover) */}
+        {/* NocoDB-style inline document title header */}
         <header className="mb-7">
           <div className="flex items-start gap-2.5">
             <FileText
@@ -167,87 +126,21 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
             )}
           </div>
 
-          {/* Lightweight single-line meta row: Subtitle · Author · Save status */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[34px] text-[13px] text-muted-foreground">
-            {editingField === 'subtitle' && !readOnly ? (
-              <input
-                ref={metaInputRef}
-                type="text"
-                aria-label="副标题"
-                value={draftSubtitle}
-                placeholder="输入副标题…"
-                onChange={(e) => setDraftSubtitle(e.target.value)}
-                onBlur={commitSubtitle}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    commitSubtitle();
-                  } else if (e.key === 'Escape') {
-                    setDraftSubtitle(subtitle);
-                    setEditingField(null);
-                  }
-                }}
-                className="h-6 min-w-[140px] rounded border border-input bg-background px-1.5 text-[13px] text-foreground focus:border-primary focus:outline-none"
-              />
-            ) : readOnly ? (
-              subtitle ? <span>{subtitle}</span> : null
-            ) : (
-              <button
-                type="button"
-                onClick={() => setEditingField('subtitle')}
-                className="cursor-pointer rounded px-1 py-0.5 text-left transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground"
-              >
-                {subtitle || '添加副标题'}
-              </button>
+          {/* NocoDB-style single-line updater meta row: 更新者 某某 YYYY-MM-DD HH:mm */}
+          <div
+            data-testid="article-updater-meta"
+            className="mt-2 flex items-center gap-1.5 pl-[34px] text-[14px] leading-5 text-[#6a7184] dark:text-muted-foreground"
+          >
+            <span>
+              更新者 {updaterLabel}
+              {updatedAt ? ` ${updatedAt}` : ''}
+            </span>
+            {isSaving && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>正在保存…</span>
+              </>
             )}
-
-            <span className="text-border" aria-hidden="true">
-              ·
-            </span>
-
-            {editingField === 'author' && !readOnly ? (
-              <input
-                ref={metaInputRef}
-                type="text"
-                aria-label="作者"
-                value={draftAuthor}
-                placeholder="输入作者或编委会…"
-                onChange={(e) => setDraftAuthor(e.target.value)}
-                onBlur={commitAuthor}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    commitAuthor();
-                  } else if (e.key === 'Escape') {
-                    setDraftAuthor(author);
-                    setEditingField(null);
-                  }
-                }}
-                className="h-6 min-w-[120px] rounded border border-input bg-background px-1.5 text-[13px] text-foreground focus:border-primary focus:outline-none"
-              />
-            ) : readOnly ? (
-              author ? <span>{author}</span> : null
-            ) : (
-              <button
-                type="button"
-                onClick={() => setEditingField('author')}
-                className="cursor-pointer rounded px-1 py-0.5 text-left transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground"
-              >
-                {author || '添加作者'}
-              </button>
-            )}
-
-            <span className="text-border" aria-hidden="true">
-              ·
-            </span>
-
-            <span className="text-[12.5px] text-muted-foreground/80">
-              {isSaving
-                ? '正在保存…'
-                : updatedAt
-                  ? `已保存 · ${updatedAt}`
-                  : '已自动保存'}
-            </span>
           </div>
         </header>
 

@@ -139,7 +139,7 @@ async function clickButtonByText(root: ParentNode, text: string): Promise<void> 
 }
 
 describe('ArticleBubbleMenu interactive formatting', () => {
-  it('applies inline marks, color, block types (including 正文), align, clear format and exposes reserved AI writing slot without comment button', async () => {
+  it('replicates NocoDB bubble menu: inline marks, boxed A color, code block, H1-H3 toggle, quote/lists, no 正文, and reserved comment & AI slots', async () => {
     let editorRef: Editor | null = null;
     const { unmount } = await render(
       <StrictMode>
@@ -170,45 +170,46 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="删除线"]'));
     expect(editor.isActive('strike')).toBe(true);
 
-    // 2. Text color
+    // 2. Text color (boxed A trigger)
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="文字颜色"]'));
     const redBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="朱砂红"]');
     await userEvent.click(redBtn);
     expect(editor.getAttributes('textStyle').color).toBe('#991B1B');
 
-    // 3. Block transforms: H2 -> 正文 -> Quote -> BulletList -> 正文
+    // 3. Block transforms: H2 toggle ON and toggle OFF back to paragraph (no 正文 button)
+    expect(document.querySelector('[data-testid="article-bubble-menu"] button[aria-label="正文"]')).toBeNull();
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="标题 2"]'));
     expect(editor.isActive('heading', { level: 2 })).toBe(true);
 
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="正文"]'));
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="标题 2"]'));
     expect(editor.isActive('heading')).toBe(false);
     expect(editor.isActive('paragraph')).toBe(true);
 
+    // 4. Quote & Bullet List
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="引用块"]'));
     expect(editor.isActive('blockquote')).toBe(true);
 
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="引用块"]'));
     expect(editor.isActive('blockquote')).toBe(false);
 
-    // 4. Alignment
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="对齐方式"]'));
-    await waitForSelector<HTMLButtonElement>('button[aria-label="对齐方式"][aria-expanded="true"]');
-    const tippyRoot = document.querySelector('[data-tippy-root]')!;
-    await clickButtonByText(tippyRoot, '居中对齐');
-    expect(editor.isActive({ textAlign: 'center' })).toBe(true);
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="无序列表"]'));
+    expect(editor.isActive('bulletList')).toBe(true);
 
-    // 5. Reserved AI writing button present & disabled, no comment button
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="无序列表"]'));
+    expect(editor.isActive('bulletList')).toBe(false);
+
+    // 5. Code Block
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="代码块"]'));
+    expect(editor.isActive('codeBlock')).toBe(true);
+
+    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="代码块"]'));
+    expect(editor.isActive('codeBlock')).toBe(false);
+
+    // 6. Reserved Comment & AI writing slots present & disabled
+    const commentBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-comment-btn"]');
+    expect(commentBtn.disabled).toBe(true);
     const aiBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-ai-writing-btn"]');
     expect(aiBtn.disabled).toBe(true);
-    expect(document.querySelector('[data-testid="article-bubble-menu"] button[aria-label*="评论"]')).toBeNull();
-
-    // 6. Clear formatting (also removes first-line 2-char indent)
-    editor.chain().focus().setTextIndent('2em').setTextSelection({ from: 1, to: 5 }).run();
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="清除格式"]'));
-    expect(editor.isActive('bold')).toBe(false);
-    expect(editor.getAttributes('paragraph').textIndent).toBe('0');
-    const firstParagraph = document.querySelector('.article-word-prose p') as HTMLElement;
-    expect(getComputedStyle(firstParagraph).textIndent).toBe('0px');
 
     unmount();
   });

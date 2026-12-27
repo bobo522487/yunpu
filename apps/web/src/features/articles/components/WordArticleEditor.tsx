@@ -41,6 +41,8 @@ import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
+import { useProjectMembersQuery } from '../../dashboard/queries';
+import { useAuthStore } from '../../auth/useAuthStore';
 import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import {
@@ -582,6 +584,26 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     return article.wordCount;
   }, [editor, article.wordCount, selectionTick]);
 
+  const authUser = useAuthStore((s) => s.user);
+  const { data: projectMembersData } = useProjectMembersQuery(activeProjectId, {
+    enabled: Boolean(activeProjectId && article.updatedBy),
+  });
+
+  const updatedByName = useMemo(() => {
+    const updaterId = article.updatedBy?.trim();
+    if (updaterId) {
+      const matched = projectMembersData?.items?.find(
+        (m) => m.userId === updaterId,
+      );
+      if (matched?.name?.trim()) return matched.name.trim();
+      if (matched?.email?.trim()) return matched.email.trim();
+      if (authUser && authUser.id === updaterId) {
+        return authUser.name?.trim() || authUser.email?.trim() || '当前用户';
+      }
+    }
+    return authUser?.name?.trim() || '家族编委会';
+  }, [article.updatedBy, projectMembersData?.items, authUser]);
+
   const formattedUpdatedAt = useMemo(
     () => formatReadableTimestamp(article.updatedAt),
     [article.updatedAt],
@@ -738,8 +760,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       <FlowArticleStage
         editor={editor}
         title={article.title}
-        subtitle={article.subtitle}
-        author={article.author}
+        updatedByName={updatedByName}
         updatedAt={formattedUpdatedAt}
         isSaving={isSaving}
         readOnly={readOnly}

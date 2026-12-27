@@ -9,8 +9,17 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+import {
+  INSPECTOR_INPUT_CLASS,
+  InspectorHeaderBar,
+  InspectorPropertyRow,
+  InspectorSection,
+  InspectorSwitchRow,
+} from '@/components/ui/inspector-primitives';
+import {
+  BookInspectorDrillProvider,
+  useBookInspectorDrill,
+} from './BookInspectorDrillContext';
 import type { ArticleDocument } from '../../articles/types';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
 import { resolveBookStylePreset } from '../domain/bookLayoutPresets';
@@ -53,28 +62,39 @@ export interface BookContextualEditPaneProps {
   onRequestAddArticle: (volumeId: string, chapter?: CatalogChapterNode) => void;
 }
 
-const ContextHeader: React.FC<{
+const InspectorPaneShell: React.FC<{
   section: string;
   title: string;
   scopeBadge?: string;
-}> = ({ section, title, scopeBadge }) => (
-  <div className="px-4 py-2.5 border-b border-border/70 bg-card/60 flex items-center justify-between gap-2 shrink-0">
-    <div className="flex items-center gap-1.5 min-w-0">
-      <span className="text-[12px] text-muted-foreground shrink-0">
-        {section}
-      </span>
-      <span className="text-[12px] text-muted-foreground/60 shrink-0">/</span>
-      <h2 className="text-[13px] font-semibold text-foreground truncate">
-        {title}
-      </h2>
+  testId?: string;
+  children: React.ReactNode;
+}> = ({ section, title, scopeBadge, testId, children }) => {
+  const drill = useBookInspectorDrill();
+  const activeDrill = drill?.activeDrill;
+
+  return (
+    <div
+      data-testid={testId}
+      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background border-l border-[#E7E7E9] dark:border-border"
+    >
+      <InspectorHeaderBar
+        testId="book-contextual-edit-header"
+        section={section}
+        title={activeDrill ? activeDrill.title : title}
+        badge={scopeBadge}
+        backLabel={activeDrill ? title : undefined}
+        onBack={activeDrill ? drill.closeDrill : undefined}
+      />
+      {activeDrill ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background">
+          {activeDrill.render(drill.closeDrill)}
+        </div>
+      ) : (
+        children
+      )}
     </div>
-    {scopeBadge && (
-      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary shrink-0">
-        {scopeBadge}
-      </span>
-    )}
-  </div>
-);
+  );
+};
 
 const InlineArticleInspectorPanel: React.FC<{
   projectId: string;
@@ -128,109 +148,81 @@ const InlineArticleInspectorPanel: React.FC<{
   return (
     <div
       data-testid="book-context-article-inspector"
-      className="flex-1 h-full overflow-y-auto bg-background"
+      className="flex-1 h-full overflow-y-auto bg-white dark:bg-background"
     >
-      <div className="px-4 py-4 space-y-4">
+      <div className="px-4 py-4 pb-16 flex flex-col gap-5">
         {/* 元信息摘要 */}
-        <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden text-[13px]">
-          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
-            <span className="text-muted-foreground shrink-0">来源谱文</span>
-            <span className="text-foreground font-medium truncate">
+        <InspectorSection title="谱文摘要">
+          <InspectorPropertyRow label="来源谱文">
+            <div className="text-[13px] font-medium text-[#1F293A] dark:text-foreground truncate">
               {articleDoc.title}
-            </span>
-          </div>
-          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
-            <span className="text-muted-foreground shrink-0">所属分卷</span>
-            <span className="text-foreground truncate">
+            </div>
+          </InspectorPropertyRow>
+          <InspectorPropertyRow label="所属分卷">
+            <div className="text-[13px] text-[#374151] dark:text-muted-foreground truncate">
               {chapterTitle ? `${volumeTitle} · ${chapterTitle}` : volumeTitle}
-            </span>
-          </div>
-          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
-            <span className="text-muted-foreground shrink-0">本册页码</span>
-            <span className="text-foreground font-mono text-[12px] tabular-nums">
+            </div>
+          </InspectorPropertyRow>
+          <InspectorPropertyRow label="本册页码">
+            <div className="text-[12.5px] font-mono text-[#374151] dark:text-muted-foreground tabular-nums">
               {pageRangeLabel}
-            </span>
-          </div>
-          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
-            <span className="text-muted-foreground shrink-0">正文规模</span>
-            <span className="text-foreground tabular-nums">
+            </div>
+          </InspectorPropertyRow>
+          <InspectorPropertyRow label="正文规模">
+            <div className="text-[13px] text-[#374151] dark:text-muted-foreground tabular-nums">
               约 {wordCount.toLocaleString('zh-CN')} 字
-            </span>
-          </div>
-        </div>
+            </div>
+          </InspectorPropertyRow>
+        </InspectorSection>
 
         {/* 本册编排属性 */}
-        <div className="space-y-1.5">
-          <span className="px-1 text-[12px] font-medium text-muted-foreground">
-            本册编排属性
-          </span>
-          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
-            <div className="px-3.5 py-2.5 space-y-1.5">
-              <label
-                htmlFor="book-article-display-title"
-                className="block text-[12px] font-medium text-foreground"
-              >
-                入册显示名
-              </label>
-              <Input
-                id="book-article-display-title"
-                data-testid="book-article-display-title-input"
-                disabled={disabled}
-                value={displayTitle}
-                onChange={(e) => setDisplayTitle(e.target.value)}
-                onBlur={commitDisplayTitle}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    commitDisplayTitle();
-                  }
-                }}
-                className="h-8 text-[13px]"
-              />
-            </div>
-
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-              <label
-                htmlFor="book-article-in-toc"
-                className={`text-[13px] font-medium text-foreground ${
-                  disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
-                }`}
-              >
-                收录至目录
-              </label>
-              <Switch
-                id="book-article-in-toc"
-                data-testid="book-article-in-toc-switch"
-                disabled={disabled}
-                checked={node.inToc !== false}
-                onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
-              />
-            </div>
-
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-              <label
-                htmlFor="book-article-page-break"
-                className={`text-[13px] font-medium text-foreground ${
-                  disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
-                }`}
-              >
-                篇前另起一页
-              </label>
-              <Switch
-                id="book-article-page-break"
-                data-testid="book-article-page-break-switch"
-                disabled={disabled}
-                checked={Boolean(node.pageBreakBefore)}
-                onCheckedChange={(checked) =>
-                  onUpdateNode({ pageBreakBefore: checked })
+        <InspectorSection title="本册编排属性">
+          <InspectorPropertyRow
+            label="入册显示名"
+            htmlFor="book-article-display-title"
+            labelClassName="w-[72px]"
+          >
+            <input
+              id="book-article-display-title"
+              type="text"
+              data-testid="book-article-display-title-input"
+              disabled={disabled}
+              value={displayTitle}
+              onChange={(e) => setDisplayTitle(e.target.value)}
+              onBlur={commitDisplayTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitDisplayTitle();
                 }
-              />
-            </div>
-          </div>
-        </div>
+              }}
+              className={INSPECTOR_INPUT_CLASS}
+            />
+          </InspectorPropertyRow>
+
+          <InspectorSwitchRow
+            id="book-article-in-toc"
+            testId="book-article-in-toc-switch"
+            label="收录至目录"
+            disabled={disabled}
+            checked={node.inToc !== false}
+            onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
+          />
+
+          <InspectorSwitchRow
+            id="book-article-page-break"
+            testId="book-article-page-break-switch"
+            label="篇前另起一页"
+            disabled={disabled}
+            checked={Boolean(node.pageBreakBefore)}
+            onCheckedChange={(checked) =>
+              onUpdateNode({ pageBreakBefore: checked })
+            }
+          />
+        </InspectorSection>
 
         {/* 写作回环与移出操作 */}
-        <div className="space-y-2 pt-1">
+        <div className="flex flex-col gap-2 pt-1">
           <Link
             to="/projects/$projectId/articles"
             params={{ projectId }}
@@ -240,7 +232,7 @@ const InlineArticleInspectorPanel: React.FC<{
               fromNode: node.id,
             }}
             data-testid="book-article-edit-link"
-            className="w-full h-9 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium transition-colors"
+            className="w-full h-8 rounded-[8px] bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium transition-colors"
           >
             <span>前往谱文库编辑</span>
             <ArrowUpRight size={14} aria-hidden />
@@ -253,13 +245,13 @@ const InlineArticleInspectorPanel: React.FC<{
               size="sm"
               data-testid="book-article-remove-btn"
               onClick={onRemoveNode}
-              className="w-full h-8 gap-1.5 text-[12px] text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+              className="w-full h-8 rounded-[8px] gap-1.5 text-[12.5px] text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
             >
               <Trash2 size={13} aria-hidden />
               <span>从本册移除</span>
             </Button>
           )}
-          <p className="text-[11px] text-muted-foreground leading-relaxed px-0.5">
+          <p className="text-[11.5px] text-[#6A7184] dark:text-muted-foreground leading-relaxed">
             正文修改在「谱文库」完成，返回本册即实时同步；移出仅影响本册编排，不会删除原稿。
           </p>
         </div>
@@ -322,14 +314,12 @@ const InlineLineageNodeSettings: React.FC<{
   return (
     <div
       data-testid="book-context-lineage-node-panel"
-      className="flex-1 h-full overflow-y-auto bg-background"
+      className="flex-1 h-full overflow-y-auto bg-white dark:bg-background"
     >
-      <div className="px-4 py-4 space-y-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[12px] font-medium text-muted-foreground">
-              支系输出范围
-            </span>
+      <div className="px-4 py-4 pb-16 flex flex-col gap-5">
+        <InspectorSection
+          title="支系输出范围"
+          action={
             <Link
               to="/projects/$projectId/lineage"
               params={{ projectId }}
@@ -338,88 +328,76 @@ const InlineLineageNodeSettings: React.FC<{
               <GitFork size={12} />
               <span>编辑族谱</span>
             </Link>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
-            {(
-              [
-                {
-                  id: 'diaoxian',
-                  label: '世系图',
-                  checked: outputState.effectiveDiaoxianEnabled,
-                  rowDisabled: disabled || !outputState.styleHasChart,
-                  hint: !outputState.styleHasChart ? '当前体例不含世系图' : null,
-                  onToggle: (checked: boolean) => {
-                    const next = { ...diaoxianCfg, enabled: checked };
-                    setDiaoxianCfg(next);
-                    if (checked && outputState.needsEnableLayoutDiaoxian) {
-                      onEnsureLayoutFlags?.({ showDiaoxian: true });
-                    }
-                    commit(next, shixiCfg);
-                  },
+          }
+        >
+          {(
+            [
+              {
+                id: 'diaoxian',
+                label: '世系图',
+                checked: outputState.effectiveDiaoxianEnabled,
+                rowDisabled: disabled || !outputState.styleHasChart,
+                hint: !outputState.styleHasChart ? '当前体例不含世系图' : null,
+                onToggle: (checked: boolean) => {
+                  const next = { ...diaoxianCfg, enabled: checked };
+                  setDiaoxianCfg(next);
+                  if (checked && outputState.needsEnableLayoutDiaoxian) {
+                    onEnsureLayoutFlags?.({ showDiaoxian: true });
+                  }
+                  commit(next, shixiCfg);
                 },
-                {
-                  id: 'shixi',
-                  label: '世系表',
-                  checked: outputState.effectiveShixiEnabled,
-                  rowDisabled: disabled,
-                  hint: null,
-                  onToggle: (checked: boolean) => {
-                    const next = { ...shixiCfg, enabled: checked };
-                    setShixiCfg(next);
-                    if (checked && outputState.needsEnableLayoutShixi) {
-                      onEnsureLayoutFlags?.({ showShixi: true });
-                    }
-                    commit(diaoxianCfg, next);
-                  },
+              },
+              {
+                id: 'shixi',
+                label: '世系表',
+                checked: outputState.effectiveShixiEnabled,
+                rowDisabled: disabled,
+                hint: null,
+                onToggle: (checked: boolean) => {
+                  const next = { ...shixiCfg, enabled: checked };
+                  setShixiCfg(next);
+                  if (checked && outputState.needsEnableLayoutShixi) {
+                    onEnsureLayoutFlags?.({ showShixi: true });
+                  }
+                  commit(diaoxianCfg, next);
                 },
-              ] as const
-            ).map((row) => (
-              <div key={row.id} className="px-3.5 py-2.5 space-y-1">
-                <div className="flex items-center justify-between gap-3">
-                  <label
-                    htmlFor={`inline-lin-${row.id}`}
-                    className={`text-[13px] font-medium text-foreground ${
-                      row.rowDisabled
-                        ? 'opacity-60 cursor-not-allowed'
-                        : 'cursor-pointer'
-                    }`}
-                  >
-                    生成{row.label}
-                  </label>
-                  <Switch
-                    id={`inline-lin-${row.id}`}
-                    disabled={row.rowDisabled}
-                    checked={row.checked}
-                    onCheckedChange={row.onToggle}
-                  />
-                </div>
-                {row.hint && (
-                  <p className="text-[12px] text-muted-foreground">{row.hint}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+              },
+            ] as const
+          ).map((row) => (
+            <div key={row.id} className="flex flex-col gap-1">
+              <InspectorSwitchRow
+                id={`inline-lin-${row.id}`}
+                label={`生成${row.label}`}
+                disabled={row.rowDisabled}
+                checked={row.checked}
+                onCheckedChange={row.onToggle}
+              />
+              {row.hint && (
+                <p className="text-[11.5px] text-[#6A7184] dark:text-muted-foreground">
+                  {row.hint}
+                </p>
+              )}
+            </div>
+          ))}
+        </InspectorSection>
 
         {(node.startMemberName || node.chartName) && (
-          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+          <InspectorSection title="来源信息">
             {node.chartName && (
-              <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3 text-[13px]">
-                <span className="text-muted-foreground">来源世系</span>
-                <span className="text-foreground font-medium truncate">
+              <InspectorPropertyRow label="来源世系">
+                <div className="text-[13px] font-medium text-[#1F293A] dark:text-foreground truncate">
                   {node.chartName}
-                </span>
-              </div>
+                </div>
+              </InspectorPropertyRow>
             )}
             {node.startMemberName && (
-              <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3 text-[13px]">
-                <span className="text-muted-foreground">起始族人</span>
-                <span className="text-foreground">
+              <InspectorPropertyRow label="起始族人">
+                <div className="text-[13px] text-[#374151] dark:text-muted-foreground truncate">
                   {node.startMemberName}
-                </span>
-              </div>
+                </div>
+              </InspectorPropertyRow>
             )}
-          </div>
+          </InspectorSection>
         )}
       </div>
     </div>
@@ -459,60 +437,59 @@ const InlineChapterPanel: React.FC<{
   return (
     <div
       data-testid="book-context-chapter-panel"
-      className="flex-1 h-full overflow-y-auto bg-background"
+      className="flex-1 h-full overflow-y-auto bg-white dark:bg-background"
     >
-      <div className="px-4 py-4 space-y-4">
-        <div className="rounded-xl border border-border/70 bg-card px-3.5 py-2.5 space-y-1.5">
-          <label
+      <div className="px-4 py-4 pb-16 flex flex-col gap-5">
+        <InspectorSection title="章节信息">
+          <InspectorPropertyRow
+            label="章节名称"
             htmlFor="book-context-chapter-title"
-            className="block text-[12px] font-medium text-foreground"
           >
-            章节名称
-          </label>
-          <Input
-            id="book-context-chapter-title"
-            disabled={disabled}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={commitTitle}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commitTitle();
-              }
-            }}
-            className="h-8 text-[13px]"
-          />
-        </div>
+            <input
+              id="book-context-chapter-title"
+              type="text"
+              disabled={disabled}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onBlur={commitTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitTitle();
+                }
+              }}
+              className={INSPECTOR_INPUT_CLASS}
+            />
+          </InspectorPropertyRow>
+        </InspectorSection>
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-              章内篇目（{chapter.children.length}）
-            </span>
-            {!disabled && (
+        <InspectorSection
+          title={`章内篇目（${chapter.children.length}）`}
+          action={
+            !disabled ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={onAddArticle}
-                className="h-7 px-2.5 text-[12px] gap-1"
+                className="h-6 px-2 text-[12px] text-primary hover:bg-primary/8 gap-1"
               >
                 <FilePlus size={12} />
                 <span>添加谱文</span>
               </Button>
-            )}
-          </div>
-          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
-            {chapter.children.length === 0 ? (
-              <div className="px-4 py-8 text-center text-[12px] text-muted-foreground">
-                暂无篇目
-              </div>
-            ) : (
-              chapter.children.map((child) => (
+            ) : undefined
+          }
+        >
+          {chapter.children.length === 0 ? (
+            <div className="py-6 text-center text-[12.5px] text-[#9CA3AF]">
+              暂无篇目
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              {chapter.children.map((child) => (
                 <div
                   key={child.id}
-                  className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-muted/35 transition-colors"
+                  className="h-8 px-2.5 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card hover:border-[#D1D5DB] hover:bg-[#FAFAFB] dark:hover:bg-[var(--surface-hover)] flex items-center justify-between gap-2 transition-colors"
                 >
                   <button
                     type="button"
@@ -524,7 +501,7 @@ const InlineChapterPanel: React.FC<{
                     className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
                   >
                     <FileText size={13} className="text-primary shrink-0" />
-                    <span className="truncate text-[13px] text-foreground">
+                    <span className="truncate text-[13px] font-medium text-[#1F293A] dark:text-foreground">
                       {child.nodeType === 'article'
                         ? child.displayTitle || child.sourceTitle || '未命名谱文'
                         : child.nodeType === 'lineage'
@@ -540,16 +517,16 @@ const InlineChapterPanel: React.FC<{
                       type="button"
                       onClick={() => onRemoveNode(child.id)}
                       aria-label="移出章节"
-                      className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer shrink-0 transition-colors"
+                      className="h-6 w-6 inline-flex items-center justify-center rounded text-[#6A7184] hover:text-destructive hover:bg-destructive/10 cursor-pointer shrink-0 transition-colors"
                     >
                       <Trash2 size={13} />
                     </button>
                   )}
                 </div>
-              ))
-            )}
-          </div>
-        </div>
+              ))}
+            </div>
+          )}
+        </InspectorSection>
       </div>
     </div>
   );
@@ -580,287 +557,296 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     [target, book, articlesByKey],
   );
 
-  if (target.kind === 'article') {
-    const found = findCatalogNode(book, target.nodeId);
-    const articleNode =
-      found?.leaf?.nodeType === 'article' ? found.leaf : null;
-    const articleDoc = resolveArticleFromStorageMap(
-      projectId,
-      target.articleId,
-      articlesByKey,
-    );
+  const drillResetKey = `${book.id}:${JSON.stringify(target)}`;
 
-    if (!articleDoc || !articleNode) {
-      return (
-        <div
-          data-testid="book-context-article-missing"
-          className="flex-1 h-full flex flex-col min-w-0 bg-background"
-        >
-          <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
-          <div className="px-4 py-8 text-center space-y-3">
-            <p className="text-[13px] text-muted-foreground">原谱文已不存在</p>
-            {canWrite && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  dispatchCatalogCommand(book.id, {
-                    type: 'remove_node',
-                    nodeId: target.nodeId,
-                  });
-                  onSelectTarget({ kind: 'global' });
-                }}
-              >
-                移出引用
-              </Button>
-            )}
-          </div>
-        </div>
+  const renderContent = () => {
+    if (target.kind === 'article') {
+      const found = findCatalogNode(book, target.nodeId);
+      const articleNode =
+        found?.leaf?.nodeType === 'article' ? found.leaf : null;
+      const articleDoc = resolveArticleFromStorageMap(
+        projectId,
+        target.articleId,
+        articlesByKey,
       );
-    }
 
-    const matchingPages = compiledPages.filter(
-      (p) => p.type === 'article' && p.sourceNodeId === target.nodeId,
-    );
-    let pageRangeLabel = '未编排页码';
-    if (matchingPages.length > 0) {
-      const firstNo = matchingPages[0].pageNo;
-      const lastNo = matchingPages[matchingPages.length - 1].pageNo;
-      pageRangeLabel =
-        firstNo === lastNo ? `第 ${firstNo} 页` : `第 ${firstNo}–${lastNo} 页`;
-    }
-
-    return (
-      <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
-        <InlineArticleInspectorPanel
-          projectId={projectId}
-          book={book}
-          node={articleNode}
-          volumeTitle={found?.volume.title ?? '正文'}
-          chapterTitle={found?.chapter?.title}
-          articleDoc={articleDoc}
-          pageRangeLabel={pageRangeLabel}
-          disabled={!canWrite}
-          onUpdateNode={(updates) =>
-            dispatchCatalogCommand(book.id, {
-              type: 'update_article_ref',
-              nodeId: articleNode.id,
-              updates,
-            })
-          }
-          onRemoveNode={() => {
-            dispatchCatalogCommand(book.id, {
-              type: 'remove_node',
-              nodeId: articleNode.id,
-            });
-            onSelectTarget({ kind: 'global' });
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (target.kind === 'blank_spacer') {
-    return (
-      <div
-        data-testid="book-context-blank-spacer"
-        className="flex-1 h-full flex flex-col min-w-0 bg-background"
-      >
-        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
-        <div className="px-4 py-4 space-y-3">
-          <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-2">
-            <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-              <BookOpen size={15} className="text-muted-foreground shrink-0" />
-              <span>自动补白页</span>
+      if (!articleDoc || !articleNode) {
+        return (
+          <InspectorPaneShell
+            testId="book-context-article-missing"
+            section={breadcrumb.section}
+            title={breadcrumb.title}
+          >
+            <div className="px-4 py-8 text-center space-y-3">
+              <p className="text-[13px] text-[#6A7184] dark:text-muted-foreground">
+                原谱文已不存在
+              </p>
+              {canWrite && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    dispatchCatalogCommand(book.id, {
+                      type: 'remove_node',
+                      nodeId: target.nodeId,
+                    });
+                    onSelectTarget({ kind: 'global' });
+                  }}
+                >
+                  移出引用
+                </Button>
+              )}
             </div>
-            <p className="text-[12px] text-muted-foreground leading-relaxed">
-              用于双面印制与章节偶页对齐，随排版自动维护，无需手动设置。
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+          </InspectorPaneShell>
+        );
+      }
 
-  if (target.kind === 'lineage_node') {
-    const found = findCatalogNode(book, target.nodeId);
-    const foundNode = found?.leaf?.nodeType === 'lineage' ? found.leaf : null;
+      const matchingPages = compiledPages.filter(
+        (p) => p.type === 'article' && p.sourceNodeId === target.nodeId,
+      );
+      let pageRangeLabel = '未编排页码';
+      if (matchingPages.length > 0) {
+        const firstNo = matchingPages[0].pageNo;
+        const lastNo = matchingPages[matchingPages.length - 1].pageNo;
+        pageRangeLabel =
+          firstNo === lastNo
+            ? `第 ${firstNo} 页`
+            : `第 ${firstNo}–${lastNo} 页`;
+      }
 
-    return (
-      <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
-        {foundNode ? (
-          <InlineLineageNodeSettings
+      return (
+        <InspectorPaneShell
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+        >
+          <InlineArticleInspectorPanel
             projectId={projectId}
-            node={foundNode}
-            layout={layout}
+            book={book}
+            node={articleNode}
+            volumeTitle={found?.volume.title ?? '正文'}
+            chapterTitle={found?.chapter?.title}
+            articleDoc={articleDoc}
+            pageRangeLabel={pageRangeLabel}
             disabled={!canWrite}
-            onSave={(updates) =>
+            onUpdateNode={(updates) =>
               dispatchCatalogCommand(book.id, {
-                type: 'update_lineage_ref',
-                nodeId: foundNode.id,
+                type: 'update_article_ref',
+                nodeId: articleNode.id,
                 updates,
               })
             }
-          />
-        ) : (
-          <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
-            未找到该支系条目
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (target.kind === 'chapter') {
-    const chapter = findCatalogNode(book, target.chapterId)?.chapter ?? null;
-    return (
-      <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
-        {chapter ? (
-          <InlineChapterPanel
-            chapter={chapter}
-            disabled={!canWrite}
-            onRename={(nextTitle) =>
+            onRemoveNode={() => {
               dispatchCatalogCommand(book.id, {
-                type: 'rename_chapter',
-                chapterId: chapter.id,
-                title: nextTitle,
-              })
-            }
-            onAddArticle={() => onRequestAddArticle(target.volumeId, chapter)}
-            onOpenArticle={(nodeId, articleId) =>
-              onSelectTarget({ kind: 'article', nodeId, articleId })
-            }
-            onRemoveNode={(nodeId) =>
-              dispatchCatalogCommand(book.id, { type: 'remove_node', nodeId })
-            }
+                type: 'remove_node',
+                nodeId: articleNode.id,
+              });
+              onSelectTarget({ kind: 'global' });
+            }}
           />
-        ) : (
-          <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
-            未找到该章节
-          </div>
-        )}
-      </div>
-    );
-  }
+        </InspectorPaneShell>
+      );
+    }
 
-  const contextSection =
-    target.kind === 'front_matter' ? target.pageKey : target.kind;
-
-  // ADR-0194 / ADR-0196 v4：有家族体例编辑权限者直接在右栏即时点改并回写家族配置；只读成员展示摘要
-  if (
-    target.kind === 'toc' ||
-    target.kind === 'index' ||
-    target.kind === 'lineage_tree' ||
-    target.kind === 'lineage_table'
-  ) {
-    const activePreset = resolveBookStylePreset(layout);
-    const sectionPageCount = compiledPages.filter((p) => {
-      if (target.kind === 'toc') return p.type === 'toc';
-      if (target.kind === 'index') return p.type === 'lineage_index';
-      if (target.kind === 'lineage_tree') {
-        return (
-          p.type === 'lineage_tree' &&
-          (!target.nodeId || p.sourceNodeId === target.nodeId)
-        );
-      }
-      if (target.kind === 'lineage_table') {
-        return (
-          p.type === 'lineage_table' &&
-          (!target.nodeId || p.sourceNodeId === target.nodeId)
-        );
-      }
-      return false;
-    }).length;
-
-    if (canEditFamilyLayout) {
+    if (target.kind === 'blank_spacer') {
       return (
-        <div
-          data-testid="book-context-family-style-inline-pane"
-          className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
+        <InspectorPaneShell
+          testId="book-context-blank-spacer"
+          section={breadcrumb.section}
+          title={breadcrumb.title}
         >
-          <ContextHeader
+          <div className="px-4 py-4 pb-16">
+            <InspectorSection title="自动补白页">
+              <div className="flex items-start gap-2 text-[12.5px] text-[#6A7184] dark:text-muted-foreground leading-relaxed">
+                <BookOpen size={15} className="shrink-0 mt-0.5 text-[#9CA3AF]" />
+                <span>
+                  用于双面印制与章节偶页对齐，随排版自动维护，无需手动设置。
+                </span>
+              </div>
+            </InspectorSection>
+          </div>
+        </InspectorPaneShell>
+      );
+    }
+
+    if (target.kind === 'lineage_node') {
+      const found = findCatalogNode(book, target.nodeId);
+      const foundNode = found?.leaf?.nodeType === 'lineage' ? found.leaf : null;
+
+      return (
+        <InspectorPaneShell
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+        >
+          {foundNode ? (
+            <InlineLineageNodeSettings
+              projectId={projectId}
+              node={foundNode}
+              layout={layout}
+              disabled={!canWrite}
+              onSave={(updates) =>
+                dispatchCatalogCommand(book.id, {
+                  type: 'update_lineage_ref',
+                  nodeId: foundNode.id,
+                  updates,
+                })
+              }
+            />
+          ) : (
+            <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
+              未找到该支系条目
+            </div>
+          )}
+        </InspectorPaneShell>
+      );
+    }
+
+    if (target.kind === 'chapter') {
+      const chapter = findCatalogNode(book, target.chapterId)?.chapter ?? null;
+      return (
+        <InspectorPaneShell
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+        >
+          {chapter ? (
+            <InlineChapterPanel
+              chapter={chapter}
+              disabled={!canWrite}
+              onRename={(nextTitle) =>
+                dispatchCatalogCommand(book.id, {
+                  type: 'rename_chapter',
+                  chapterId: chapter.id,
+                  title: nextTitle,
+                })
+              }
+              onAddArticle={() => onRequestAddArticle(target.volumeId, chapter)}
+              onOpenArticle={(nodeId, articleId) =>
+                onSelectTarget({ kind: 'article', nodeId, articleId })
+              }
+              onRemoveNode={(nodeId) =>
+                dispatchCatalogCommand(book.id, { type: 'remove_node', nodeId })
+              }
+            />
+          ) : (
+            <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
+              未找到该章节
+            </div>
+          )}
+        </InspectorPaneShell>
+      );
+    }
+
+    const contextSection =
+      target.kind === 'front_matter' ? target.pageKey : target.kind;
+
+    // ADR-0194 / ADR-0196 v4 / ADR-0199：有家族体例编辑权限者直接在右栏即时点改并回写家族配置；只读成员展示扁平摘要
+    if (
+      target.kind === 'toc' ||
+      target.kind === 'index' ||
+      target.kind === 'lineage_tree' ||
+      target.kind === 'lineage_table'
+    ) {
+      const activePreset = resolveBookStylePreset(layout);
+      const sectionPageCount = compiledPages.filter((p) => {
+        if (target.kind === 'toc') return p.type === 'toc';
+        if (target.kind === 'index') return p.type === 'lineage_index';
+        if (target.kind === 'lineage_tree') {
+          return (
+            p.type === 'lineage_tree' &&
+            (!target.nodeId || p.sourceNodeId === target.nodeId)
+          );
+        }
+        if (target.kind === 'lineage_table') {
+          return (
+            p.type === 'lineage_table' &&
+            (!target.nodeId || p.sourceNodeId === target.nodeId)
+          );
+        }
+        return false;
+      }).length;
+
+      if (canEditFamilyLayout) {
+        return (
+          <InspectorPaneShell
+            testId="book-context-family-style-inline-pane"
             section={breadcrumb.section}
             title={breadcrumb.title}
             scopeBadge={breadcrumb.scopeBadge}
-          />
-          <BookInlineFamilyLayoutInspector
-            projectId={projectId}
-            book={book}
-            layout={layout}
-            mode={target.kind}
-            sectionPageCount={sectionPageCount}
-            canEdit={canEditFamilyLayout}
-          />
-        </div>
+          >
+            <BookInlineFamilyLayoutInspector
+              projectId={projectId}
+              book={book}
+              layout={layout}
+              mode={target.kind}
+              sectionPageCount={sectionPageCount}
+              canEdit={canEditFamilyLayout}
+            />
+          </InspectorPaneShell>
+        );
+      }
+
+      return (
+        <InspectorPaneShell
+          testId="book-context-family-style-readonly"
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+          scopeBadge={breadcrumb.scopeBadge}
+        >
+          <div className="flex-1 overflow-y-auto px-4 py-4 pb-16">
+            <InspectorSection title="版式摘要">
+              <InspectorPropertyRow label="家族体例">
+                <div className="text-[13px] font-medium text-[#1F293A] dark:text-foreground">
+                  {activePreset.name}
+                </div>
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="本节页数">
+                <div className="text-[13px] text-[#374151] dark:text-muted-foreground tabular-nums">
+                  {sectionPageCount} 页
+                </div>
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="维护方式">
+                <div className="text-[13px] text-[#374151] dark:text-muted-foreground">
+                  自动排版生成
+                </div>
+              </InspectorPropertyRow>
+            </InspectorSection>
+          </div>
+        </InspectorPaneShell>
       );
     }
 
     return (
-      <div
-        data-testid="book-context-family-style-readonly"
-        className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
-      >
-        <ContextHeader
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-          scopeBadge={breadcrumb.scopeBadge}
-        />
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden text-[13px]">
-            <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">家族体例</span>
-              <span className="text-foreground font-medium">
-                {activePreset.name}
-              </span>
-            </div>
-            <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">本节页数</span>
-              <span className="text-foreground tabular-nums">
-                {sectionPageCount} 页
-              </span>
-            </div>
-            <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">维护方式</span>
-              <span className="text-foreground">自动排版生成</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      data-testid={`book-context-settings-${contextSection}`}
-      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
-    >
-      <ContextHeader
+      <InspectorPaneShell
+        testId={`book-context-settings-${contextSection}`}
         section={breadcrumb.section}
         title={breadcrumb.title}
         scopeBadge={breadcrumb.scopeBadge}
-      />
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        <BookSettingsPage
-          key={`${book.id}-${contextSection}`}
-          bookId={book.id}
-          contextSection={contextSection}
-          embeddedFooter={
-            contextSection === 'global' && canEditFamilyLayout ? (
-              <BookInlineFamilyLayoutInspector
-                projectId={projectId}
-                book={book}
-                layout={layout}
-                mode="global"
-                canEdit={canEditFamilyLayout}
-              />
-            ) : undefined
-          }
-        />
-      </div>
-    </div>
+      >
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <BookSettingsPage
+            key={`${book.id}-${contextSection}`}
+            bookId={book.id}
+            contextSection={contextSection}
+            embeddedFooter={
+              contextSection === 'global' && canEditFamilyLayout ? (
+                <BookInlineFamilyLayoutInspector
+                  projectId={projectId}
+                  book={book}
+                  layout={layout}
+                  mode="global"
+                  canEdit={canEditFamilyLayout}
+                />
+              ) : undefined
+            }
+          />
+        </div>
+      </InspectorPaneShell>
+    );
+  };
+
+  return (
+    <BookInspectorDrillProvider resetKey={drillResetKey}>
+      {renderContent()}
+    </BookInspectorDrillProvider>
   );
 };

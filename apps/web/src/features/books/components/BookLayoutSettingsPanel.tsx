@@ -51,6 +51,12 @@ import { BiographyTemplateModal } from './BiographyTemplateModal';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 import { StylePresetCardGrid } from './StylePresetCardGrid';
 import {
+  BookInspectorChoiceSubView,
+  BookInspectorInputSubView,
+  BookInspectorProseStyleSubView,
+  useBookInspectorDrill,
+} from './BookInspectorDrillContext';
+import {
   SettingsChoiceDialog,
   SettingsGroupCard,
   SettingsInputDialog,
@@ -303,6 +309,7 @@ export const BookLayoutSettingsPanel: React.FC<
     }
   }, [initialDialog, disabled, onInitialDialogConsumed]);
   const [bioModalOpen, setBioModalOpen] = useState(false);
+  const drill = useBookInspectorDrill();
 
   const effectiveVolumeNo = volumeNo !== undefined ? volumeNo : book.volumeNo;
   const effectiveStartPageNo = layout.startPageNo ?? book.startPageNo ?? 1;
@@ -354,7 +361,7 @@ export const BookLayoutSettingsPanel: React.FC<
         testId="index-table-columns-group"
         onClick={() => {
           onIndexInteract?.();
-          setActiveDialog({ kind: 'indexTableColumns' });
+          openField({ kind: 'indexTableColumns' });
         }}
       />
     </>
@@ -503,10 +510,9 @@ export const BookLayoutSettingsPanel: React.FC<
     onSelect: (value: string) => void;
   };
 
-  const renderChoiceDialog = () => {
-    if (!activeDialog) return null;
-
-    const descriptors: Partial<Record<NonNullable<ActiveDialog>['kind'], ChoiceDescriptor>> = {
+  const buildChoiceDescriptors = (): Partial<
+    Record<NonNullable<ActiveDialog>['kind'], ChoiceDescriptor>
+  > => ({
       ...(onSelectPreset
         ? {
             preset: {
@@ -796,9 +802,101 @@ export const BookLayoutSettingsPanel: React.FC<
           onLayoutPatch({ indexTableColumns: Number(v) as 3 | 4 | 5 });
         },
       },
-    };
+    });
 
-    const desc = descriptors[activeDialog.kind];
+  const openField = (dialog: NonNullable<ActiveDialog>) => {
+    if (embedded && drill) {
+      if (dialog.kind === 'volumeNo') {
+        drill.openDrill({
+          id: 'volumeNo',
+          title: '卷号',
+          render: (close) => (
+            <BookInspectorInputSubView
+              title="卷号"
+              helperText="如：卷一、上卷、总卷；留空则封面与版心不显示卷号"
+              initialValue={effectiveVolumeNo ?? ''}
+              placeholder="如：卷一"
+              maxLength={40}
+              onSave={(val) => onVolumeNoChange?.(val.trim())}
+              onClose={close}
+            />
+          ),
+        });
+        return;
+      }
+      if (dialog.kind === 'startPageNo') {
+        drill.openDrill({
+          id: 'startPageNo',
+          title: '起始页码',
+          render: (close) => (
+            <BookInspectorInputSubView
+              title="起始页码"
+              helperText="成书内页起始编号（1 ~ 99999）"
+              inputType="number"
+              initialValue={String(effectiveStartPageNo)}
+              min={1}
+              max={99999}
+              onSave={(val) => {
+                const parsed = Number.parseInt(val, 10);
+                if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 99999) {
+                  onLayoutPatch({ startPageNo: parsed });
+                }
+              }}
+              onClose={close}
+            />
+          ),
+        });
+        return;
+      }
+      if (dialog.kind === 'proseLevel') {
+        const level = dialog.level;
+        const label = dialog.label;
+        drill.openDrill({
+          id: `prose-${level}`,
+          title: `${label}样式`,
+          render: () => (
+            <BookInspectorProseStyleSubView
+              title={label}
+              initialFontFamily={proseTypo[level].fontFamily}
+              initialFontSizePt={proseTypo[level].fontSizePt}
+              fontOptions={PROSE_FONT_FAMILY_OPTIONS}
+              sizeOptions={CHINESE_FONT_SIZE_OPTIONS}
+              onChange={({ fontFamily, fontSizePt }) => {
+                patchProseTypography(
+                  { [level]: { fontFamily, fontSizePt } },
+                  level === 'body' ? fontFamily : undefined,
+                );
+              }}
+            />
+          ),
+        });
+        return;
+      }
+      const desc = buildChoiceDescriptors()[dialog.kind];
+      if (desc) {
+        drill.openDrill({
+          id: dialog.kind,
+          title: desc.title,
+          render: () => (
+            <BookInspectorChoiceSubView
+              title={desc.title}
+              subtitle={desc.subtitle}
+              initialValue={desc.value}
+              options={desc.options}
+              disabled={disabled}
+              onSelect={desc.onSelect}
+            />
+          ),
+        });
+        return;
+      }
+    }
+    setActiveDialog(dialog);
+  };
+
+  const renderChoiceDialog = () => {
+    if (!activeDialog) return null;
+    const desc = buildChoiceDescriptors()[activeDialog.kind];
     if (!desc) return null;
     return (
       <SettingsChoiceDialog
@@ -852,8 +950,8 @@ export const BookLayoutSettingsPanel: React.FC<
       data-testid="book-layout-minimal-settings"
       className={
         embedded
-          ? 'space-y-4'
-          : 'flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4 bg-background'
+          ? 'flex flex-col gap-5'
+          : 'flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5 bg-white dark:bg-background'
       }
     >
       {/* 顶部体例预设（现代 / 欧式 / 苏式）：一键套用，下方 4 组为详细生成参数（ADR-0168） */}
@@ -908,14 +1006,14 @@ export const BookLayoutSettingsPanel: React.FC<
               valueText={lookupLabel(BINDING_STYLE_OPTIONS, layout.bindingStyle, '线装')}
               disabled={disabled}
               testId="binding-style-group"
-              onClick={() => setActiveDialog({ kind: 'bindingStyle' })}
+              onClick={() => openField({ kind: 'bindingStyle' })}
             />
             <SettingsValueRow
               label="纸张尺寸"
               valueText={lookupLabel(PAPER_SIZE_OPTIONS, layout.paperSize, '标准线装')}
               disabled={disabled}
               testId="paper-size-group"
-              onClick={() => setActiveDialog({ kind: 'paperSize' })}
+              onClick={() => openField({ kind: 'paperSize' })}
             />
           </>
         )}
@@ -928,7 +1026,7 @@ export const BookLayoutSettingsPanel: React.FC<
           )}
           disabled={disabled}
           testId="script-conversion-group"
-          onClick={() => setActiveDialog({ kind: 'scriptConversion' })}
+          onClick={() => openField({ kind: 'scriptConversion' })}
         />
         {(!embedded || isSliced) && (
           <SettingsValueRow
@@ -936,7 +1034,7 @@ export const BookLayoutSettingsPanel: React.FC<
             valueText={String(effectiveStartPageNo)}
             disabled={disabled}
             testId="layout-start-page-no-row"
-            onClick={() => setActiveDialog({ kind: 'startPageNo' })}
+            onClick={() => openField({ kind: 'startPageNo' })}
           />
         )}
         {!sharedOnly && (
@@ -945,7 +1043,7 @@ export const BookLayoutSettingsPanel: React.FC<
             valueText={lookupLabel(HEADER_STYLE_OPTIONS, currentHeaderChoice)}
             disabled={disabled}
             testId="header-style-group"
-            onClick={() => setActiveDialog({ kind: 'headerStyle' })}
+            onClick={() => openField({ kind: 'headerStyle' })}
           />
         )}
         <SettingsSwitchRow
@@ -966,7 +1064,7 @@ export const BookLayoutSettingsPanel: React.FC<
               )}
               disabled={disabled}
               testId="generation-title-border-picker"
-              onClick={() => setActiveDialog({ kind: 'genBorder' })}
+              onClick={() => openField({ kind: 'genBorder' })}
             />
             <SettingsValueRow
               label="页面边框"
@@ -976,14 +1074,14 @@ export const BookLayoutSettingsPanel: React.FC<
               )}
               disabled={disabled}
               testId="page-border-style-group"
-              onClick={() => setActiveDialog({ kind: 'pageBorder' })}
+              onClick={() => openField({ kind: 'pageBorder' })}
             />
             <SettingsValueRow
               label="页码样式"
               valueText={lookupLabel(PAGE_NUMBER_OPTIONS, layout.pageNumberStyle)}
               disabled={disabled}
               testId="page-number-style-group"
-              onClick={() => setActiveDialog({ kind: 'pageNumber' })}
+              onClick={() => openField({ kind: 'pageNumber' })}
             />
           </>
         )}
@@ -1010,7 +1108,7 @@ export const BookLayoutSettingsPanel: React.FC<
               disabled={disabled}
               testId={`prose-typo-${row.key}`}
               onClick={() =>
-                setActiveDialog({
+                openField({
                   kind: 'proseLevel',
                   level: row.key,
                   label: row.label,
@@ -1024,7 +1122,7 @@ export const BookLayoutSettingsPanel: React.FC<
           valueText={currentLineHeightLabel}
           disabled={disabled}
           testId="prose-line-height-group"
-          onClick={() => setActiveDialog({ kind: 'lineHeight' })}
+          onClick={() => openField({ kind: 'lineHeight' })}
         />
       </SettingsGroupCard>
       )}
@@ -1053,7 +1151,7 @@ export const BookLayoutSettingsPanel: React.FC<
               valueText={lookupLabel(variantList, currentVariant)}
               disabled={disabled || !effectiveShowDiaoxian}
               testId="lineage-tree-variant-select"
-              onClick={() => setActiveDialog({ kind: 'lineageVariant' })}
+              onClick={() => openField({ kind: 'lineageVariant' })}
             />
             <SettingsValueRow
               label="每页世数"
@@ -1062,7 +1160,7 @@ export const BookLayoutSettingsPanel: React.FC<
               }
               disabled={disabled || !effectiveShowDiaoxian}
               testId="lineage-tree-generations-group"
-              onClick={() => setActiveDialog({ kind: 'lineageGenerations' })}
+              onClick={() => openField({ kind: 'lineageGenerations' })}
             />
           </>
         )}
@@ -1074,7 +1172,7 @@ export const BookLayoutSettingsPanel: React.FC<
           )}
           disabled={disabled || !effectiveShowDiaoxian}
           testId="chart-member-scope-group"
-          onClick={() => setActiveDialog({ kind: 'chartMemberScope' })}
+          onClick={() => openField({ kind: 'chartMemberScope' })}
         />
         {!sharedOnly && resolved.chartGeometry === 'euler_grid' && (
           <SettingsValueRow
@@ -1085,7 +1183,7 @@ export const BookLayoutSettingsPanel: React.FC<
             )}
             disabled={disabled || !effectiveShowDiaoxian}
             testId="euler-chart-mode-group"
-            onClick={() => setActiveDialog({ kind: 'eulerChartMode' })}
+            onClick={() => openField({ kind: 'eulerChartMode' })}
           />
         )}
         <SettingsSwitchRow
@@ -1130,7 +1228,7 @@ export const BookLayoutSettingsPanel: React.FC<
               )}
               disabled={disabled}
               testId="lineage-entry-order-group"
-              onClick={() => setActiveDialog({ kind: 'lineageEntryOrder' })}
+              onClick={() => openField({ kind: 'lineageEntryOrder' })}
             />
             <SettingsValueRow
               label="同父排行"
@@ -1140,7 +1238,7 @@ export const BookLayoutSettingsPanel: React.FC<
               )}
               disabled={disabled}
               testId="children-order-policy-group"
-              onClick={() => setActiveDialog({ kind: 'childrenOrderPolicy' })}
+              onClick={() => openField({ kind: 'childrenOrderPolicy' })}
             />
           </>
         )}
@@ -1155,7 +1253,7 @@ export const BookLayoutSettingsPanel: React.FC<
                   resolved.photoDisplayMode,
                 )}
                 disabled={disabled}
-                onClick={() => setActiveDialog({ kind: 'photoDisplayMode' })}
+                onClick={() => openField({ kind: 'photoDisplayMode' })}
               />
             )}
             <SettingsValueRow
@@ -1166,7 +1264,7 @@ export const BookLayoutSettingsPanel: React.FC<
                   : '保留手工'
               }
               disabled={disabled}
-              onClick={() => setActiveDialog({ kind: 'manualBiography' })}
+              onClick={() => openField({ kind: 'manualBiography' })}
             />
             <SettingsValueRow
               label="行传自定义"
@@ -1186,7 +1284,7 @@ export const BookLayoutSettingsPanel: React.FC<
               )}
               disabled={disabled}
               testId="biography-punctuation-group"
-              onClick={() => setActiveDialog({ kind: 'biographyPunctuation' })}
+              onClick={() => openField({ kind: 'biographyPunctuation' })}
             />
             <SettingsValueRow
               label="生子断句符号"
@@ -1197,7 +1295,7 @@ export const BookLayoutSettingsPanel: React.FC<
               )}
               disabled={disabled}
               testId="children-punctuation-group"
-              onClick={() => setActiveDialog({ kind: 'childrenPunctuation' })}
+              onClick={() => openField({ kind: 'childrenPunctuation' })}
             />
           </>
         )}
@@ -1207,9 +1305,9 @@ export const BookLayoutSettingsPanel: React.FC<
         <div
           data-testid="layout-panel-index"
           onPointerDown={onIndexInteract}
-          className="bg-card divide-y divide-border/55"
+          className="pt-2 flex flex-col gap-2"
         >
-          <div className="px-3.5 py-1.5 text-[12px] font-medium text-muted-foreground">
+          <div className="text-[12px] font-medium text-[#6A7184] dark:text-muted-foreground">
             检索表
           </div>
           {renderIndexRows('')}

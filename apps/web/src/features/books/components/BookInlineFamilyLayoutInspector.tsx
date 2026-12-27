@@ -20,6 +20,13 @@ import {
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
+import { FormSelect } from '@/components/ui/form-select';
+import {
+  InspectorDrillButton,
+  InspectorPropertyRow,
+  InspectorSection,
+  InspectorSegmentedControl,
+} from '@/components/ui/inspector-primitives';
 import { cn } from '@/lib/utils';
 import { ApiError, errorMessage } from '../../../lib/api';
 import { updateFamilyLayoutConfig } from '../../dashboard/api';
@@ -60,6 +67,10 @@ import {
 } from '../domain/bookTypesettingSpec';
 import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
+import {
+  BookInspectorChoiceSubView,
+  useBookInspectorDrill,
+} from './BookInspectorDrillContext';
 
 export type InlineFamilyLayoutMode =
   | 'global'
@@ -134,55 +145,6 @@ const TOC_FONT_SIZE_OPTIONS = [
   10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32,
 ] as const;
 
-const CompactOptionGroup: React.FC<{
-  label: string;
-  testId: string;
-  children: React.ReactNode;
-}> = ({ label, testId, children }) => {
-  const labelId = `${testId}-label`;
-  return (
-    <div
-      role="group"
-      aria-labelledby={labelId}
-      data-testid={testId}
-      className="space-y-1.5"
-    >
-      <div
-        id={labelId}
-        className="text-[11.5px] font-medium text-muted-foreground"
-      >
-        {label}
-      </div>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
-    </div>
-  );
-};
-
-const CompactPill: React.FC<{
-  active: boolean;
-  disabled?: boolean;
-  testId?: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}> = ({ active, disabled, testId, onClick, children }) => (
-  <button
-    type="button"
-    aria-pressed={active}
-    disabled={disabled}
-    data-testid={testId}
-    onClick={onClick}
-    className={cn(
-      'inline-flex h-7 items-center justify-center rounded-md border px-2.5 text-[12px] transition-colors cursor-pointer whitespace-nowrap',
-      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed',
-      active
-        ? 'border-primary bg-primary/8 font-medium text-primary'
-        : 'border-border bg-card text-foreground hover:border-foreground/30 hover:bg-accent/50',
-    )}
-  >
-    {children}
-  </button>
-);
-
 /**
  * 谱书编辑器右栏按节点上下文切片的「家族体例 / 生成设置」直接编辑器（ADR-0196 v4）：
  * - 左侧点什么、右侧只显示该节点专属设置，不再全部堆在一起；
@@ -198,6 +160,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 > = ({ projectId, book, layout, mode, sectionPageCount, canEdit }) => {
   const queryClient = useQueryClient();
   const layoutQuery = useFamilyLayoutConfigQuery(projectId);
+  const drill = useBookInspectorDrill();
   const layoutRecord = layoutQuery.data;
 
   const [saveError, setSaveError] = useState<{
@@ -427,15 +390,68 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
   const isDisabled = !canEdit || !layoutRecord;
 
+  const activePresetName =
+    BOOK_STYLE_PRESETS.find((p) => p.id === activePresetId)?.name ?? '现代横排';
+  const currentPaperSizeLabel =
+    allowedPaperSizes.find((opt) => opt.id === currentPaperSize)?.label ??
+    currentPaperSize;
+  const currentBorderLabel =
+    PAGE_BORDER_STYLE_OPTIONS.find((opt) => opt.value === currentBorder)
+      ?.label ?? currentBorder;
+  const currentHeaderLabel =
+    HEADER_STYLE_OPTIONS.find((opt) => opt.value === currentHeader)?.label ??
+    currentHeader;
+  const currentPageNumLabel =
+    PAGE_NUMBER_OPTIONS.find((opt) => opt.value === currentPageNum)?.label ??
+    currentPageNum;
+  const currentTocPageNumLabel =
+    TOC_PAGE_NUMBER_STYLE_PILLS.find(
+      (opt) => opt.value === currentTocPageNumStyle,
+    )?.label ?? currentTocPageNumStyle;
+  const currentGenBorderLabel =
+    GENERATION_TITLE_BORDER_STYLE_OPTIONS.find(
+      (opt) => opt.value === currentGenBorder,
+    )?.label ?? currentGenBorder;
+
+  const openChoiceDrill = (
+    id: string,
+    title: string,
+    initialValue: string,
+    options: ReadonlyArray<{
+      value: string;
+      label: string;
+      description?: string;
+      preview?: React.ReactNode;
+    }>,
+    onSelect: (value: string) => void,
+    subtitle?: string,
+  ) => {
+    if (!drill) return;
+    drill.openDrill({
+      id,
+      title,
+      render: () => (
+        <BookInspectorChoiceSubView
+          title={title}
+          subtitle={subtitle}
+          initialValue={initialValue}
+          options={options}
+          disabled={isDisabled}
+          onSelect={onSelect}
+        />
+      ),
+    });
+  };
+
   const content = (
     <div
       data-testid={`book-inline-family-layout-${mode}`}
-      className="space-y-4 pb-4"
+      className="flex flex-col gap-5 min-w-0"
     >
       {visibleSaveError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
         >
           <span>{visibleSaveError.message}</span>
           {visibleSaveError.canRefresh && (
@@ -453,9 +469,9 @@ export const BookInlineFamilyLayoutInspector: React.FC<
       )}
 
       {sectionPageCount !== undefined && mode !== 'global' && (
-        <div className="flex items-center justify-between rounded-lg border border-border/60 bg-card px-3 py-2 text-[12px]">
-          <span className="text-muted-foreground">本节页数</span>
-          <span className="text-foreground tabular-nums font-medium">
+        <div className="flex items-center justify-between min-h-[28px] text-[12.5px]">
+          <span className="text-[#6A7184] dark:text-muted-foreground">本节页数</span>
+          <span className="text-[#1F293A] dark:text-foreground tabular-nums font-medium">
             {sectionPageCount} 页
           </span>
         </div>
@@ -463,121 +479,239 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
       {mode === 'global' && (
         <>
-          <div className="space-y-4 rounded-xl border border-border/70 bg-card p-3.5">
-            <CompactOptionGroup
-              label="标准体例"
-              testId="inline-preset-group-style"
-            >
-              <div className="grid w-full grid-cols-2 gap-1.5">
-                {BOOK_STYLE_PRESETS.map((preset) => (
-                  <CompactPill
-                    key={preset.id}
-                    active={activePresetId === preset.id}
-                    disabled={isDisabled}
-                    testId={`inline-preset-switch-${preset.id}`}
-                    onClick={() => handleSwitchPreset(preset.id)}
-                  >
-                    {preset.name}
-                  </CompactPill>
-                ))}
-              </div>
-            </CompactOptionGroup>
-
-            <CompactOptionGroup
-              label="装订方式"
-              testId="inline-preset-group-binding"
-            >
-              {BINDING_PILLS.map((opt) => (
-                <CompactPill
-                  key={opt.value}
-                  active={currentBinding === opt.value}
+          <InspectorSection title="版式体例">
+            <InspectorPropertyRow label="标准体例">
+              {drill ? (
+                <InspectorDrillButton
+                  testId="inline-preset-group-style"
+                  ariaLabel="标准体例"
+                  value={activePresetName}
                   disabled={isDisabled}
-                  testId={`inline-preset-binding-${opt.value}`}
                   onClick={() =>
-                    handlePatchPresetOption({ bindingStyle: opt.value })
+                    openChoiceDrill(
+                      'inline-preset-style',
+                      '标准体例',
+                      activePresetId,
+                      BOOK_STYLE_PRESETS.map((preset) => ({
+                        value: preset.id,
+                        label: preset.name,
+                        description: preset.description,
+                      })),
+                      (val) => handleSwitchPreset(val as BookStylePresetId),
+                      '一键切换全书传统或现代谱书体例',
+                    )
                   }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
-
-            <CompactOptionGroup
-              label="纸张尺寸"
-              testId="inline-preset-group-paper-size"
-            >
-              {allowedPaperSizes.map((opt) => (
-                <CompactPill
-                  key={opt.id}
-                  active={currentPaperSize === opt.id}
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="标准体例"
                   disabled={isDisabled}
-                  testId={`inline-preset-paper-${opt.id}`}
-                  onClick={() =>
-                    handlePatchPresetOption({ paperSize: opt.id })
+                  value={activePresetId}
+                  onValueChange={(val) =>
+                    handleSwitchPreset(val as BookStylePresetId)
                   }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={BOOK_STYLE_PRESETS.map((preset) => ({
+                    value: preset.id,
+                    label: preset.name,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
 
-            <CompactOptionGroup
-              label="页面边框"
-              testId="inline-preset-group-border"
-            >
-              {PAGE_BORDER_STYLE_OPTIONS.map((opt) => (
-                <CompactPill
-                  key={opt.value}
-                  active={currentBorder === opt.value}
-                  disabled={isDisabled}
-                  testId={`inline-preset-border-${opt.value}`}
-                  onClick={() =>
-                    handlePatchPresetOption({ borderStyle: opt.value })
-                  }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
+            <InspectorPropertyRow label="装订方式">
+              <InspectorSegmentedControl
+                testId="inline-preset-group-binding"
+                ariaLabel="装订方式"
+                disabled={isDisabled}
+                value={currentBinding}
+                options={BINDING_PILLS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  testId: `inline-preset-binding-${opt.value}`,
+                }))}
+                onChange={(val) =>
+                  handlePatchPresetOption({ bindingStyle: val })
+                }
+              />
+            </InspectorPropertyRow>
 
-            <CompactOptionGroup
-              label="页眉样式"
-              testId="inline-preset-group-header"
-            >
-              {HEADER_STYLE_OPTIONS.map((opt) => (
-                <CompactPill
-                  key={opt.value}
-                  active={currentHeader === opt.value}
+            <InspectorPropertyRow label="纸张尺寸">
+              {drill ? (
+                <InspectorDrillButton
+                  testId="inline-preset-group-paper-size"
+                  ariaLabel="纸张尺寸"
+                  value={currentPaperSizeLabel}
                   disabled={isDisabled}
-                  testId={`inline-preset-header-${opt.value}`}
                   onClick={() =>
-                    handlePatchPresetOption({ headerStyle: opt.value })
+                    openChoiceDrill(
+                      'inline-preset-paper-size',
+                      '纸张尺寸',
+                      currentPaperSize,
+                      allowedPaperSizes.map((opt) => ({
+                        value: opt.id,
+                        label: opt.label,
+                      })),
+                      (val) =>
+                        handlePatchPresetOption({
+                          paperSize: val as BookPaperSize,
+                        }),
+                    )
                   }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="纸张尺寸"
+                  disabled={isDisabled}
+                  value={currentPaperSize}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      paperSize: val as BookPaperSize,
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={allowedPaperSizes.map((opt) => ({
+                    value: opt.id,
+                    label: opt.label,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
 
-            <CompactOptionGroup
-              label="页码样式"
-              testId="inline-preset-group-page-num"
-            >
-              {PAGE_NUMBER_OPTIONS.map((opt) => (
-                <CompactPill
-                  key={opt.value}
-                  active={currentPageNum === opt.value}
+            <InspectorPropertyRow label="页面边框">
+              {drill ? (
+                <InspectorDrillButton
+                  testId="inline-preset-group-border"
+                  ariaLabel="页面边框"
+                  value={currentBorderLabel}
                   disabled={isDisabled}
-                  testId={`inline-preset-page-num-${opt.value}`}
                   onClick={() =>
-                    handlePatchPresetOption({ pageNumberStyle: opt.value })
+                    openChoiceDrill(
+                      'inline-preset-border',
+                      '页面边框',
+                      currentBorder,
+                      PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
+                        value: opt.value,
+                        label: opt.label,
+                        description: opt.desc,
+                      })),
+                      (val) =>
+                        handlePatchPresetOption({
+                          borderStyle: val as BookBorderStyle,
+                        }),
+                    )
                   }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
-          </div>
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="页面边框"
+                  disabled={isDisabled}
+                  value={currentBorder}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      borderStyle: val as BookBorderStyle,
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
+
+            <InspectorPropertyRow label="页眉样式">
+              {drill ? (
+                <InspectorDrillButton
+                  testId="inline-preset-group-header"
+                  ariaLabel="页眉样式"
+                  value={currentHeaderLabel}
+                  disabled={isDisabled}
+                  onClick={() =>
+                    openChoiceDrill(
+                      'inline-preset-header',
+                      '页眉样式',
+                      currentHeader,
+                      HEADER_STYLE_OPTIONS.map((opt) => ({
+                        value: opt.value,
+                        label: opt.label,
+                      })),
+                      (val) =>
+                        handlePatchPresetOption({
+                          headerStyle: val as BookLayoutConfig['headerStyle'],
+                        }),
+                    )
+                  }
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="页眉样式"
+                  disabled={isDisabled}
+                  value={currentHeader}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      headerStyle: val as BookLayoutConfig['headerStyle'],
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={HEADER_STYLE_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
+
+            <InspectorPropertyRow label="页码样式">
+              {drill ? (
+                <InspectorDrillButton
+                  testId="inline-preset-group-page-num"
+                  ariaLabel="页码样式"
+                  value={currentPageNumLabel}
+                  disabled={isDisabled}
+                  onClick={() =>
+                    openChoiceDrill(
+                      'inline-preset-page-num',
+                      '页码样式',
+                      currentPageNum,
+                      PAGE_NUMBER_OPTIONS.map((opt) => ({
+                        value: opt.value,
+                        label: opt.label,
+                      })),
+                      (val) =>
+                        handlePatchPresetOption({
+                          pageNumberStyle:
+                            val as BookLayoutConfig['pageNumberStyle'],
+                        }),
+                    )
+                  }
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="页码样式"
+                  disabled={isDisabled}
+                  value={currentPageNum}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      pageNumberStyle:
+                        val as BookLayoutConfig['pageNumberStyle'],
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={PAGE_NUMBER_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
+          </InspectorSection>
 
           <BookLayoutSettingsPanel
             embedded
@@ -591,181 +725,185 @@ export const BookInlineFamilyLayoutInspector: React.FC<
       )}
 
       {mode === 'toc' && (
-        <div className="space-y-4">
-          <div className="space-y-2.5 rounded-xl border border-border/70 bg-card p-3.5">
-            <div className="text-[12px] font-semibold text-foreground">
-              目录内容
-            </div>
-            <div
-              role="group"
-              aria-label="目录内容"
-              data-testid="inline-toc-group-visibility"
-              className="grid grid-cols-2 gap-1.5"
-            >
-              {TOC_VISIBILITY_PILLS.map((opt) => (
-                <CompactPill
-                  key={opt.key}
-                  active={currentShowToc === opt.value}
-                  disabled={isDisabled}
-                  testId={`inline-toc-visibility-${opt.key}`}
-                  onClick={() =>
-                    handleSharedLayoutPatch({ showToc: opt.value }, 0)
-                  }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </div>
-          </div>
+        <>
+          <InspectorSection title="目录内容">
+            <InspectorSegmentedControl
+              testId="inline-toc-group-visibility"
+              ariaLabel="目录内容"
+              disabled={isDisabled}
+              value={currentShowToc ? 'show' : 'hide'}
+              options={TOC_VISIBILITY_PILLS.map((opt) => ({
+                value: opt.key,
+                label: opt.label,
+                testId: `inline-toc-visibility-${opt.key}`,
+              }))}
+              onChange={(key) =>
+                handleSharedLayoutPatch({ showToc: key === 'show' }, 0)
+              }
+            />
+          </InspectorSection>
 
           <div
             data-testid="inline-toc-style-section"
             aria-disabled={!currentShowToc ? 'true' : undefined}
             className={cn(
-              'space-y-4 rounded-xl border border-border/70 bg-card p-3.5 transition-opacity',
-              !currentShowToc && 'opacity-60',
+              'flex flex-col gap-5 transition-opacity',
+              !currentShowToc && 'opacity-55',
             )}
           >
-            <div className="text-[12px] font-semibold text-foreground">
-              目录样式
-            </div>
-
-            <CompactOptionGroup
-              label="目录排向"
-              testId="inline-toc-group-direction"
-            >
-              {DIRECTION_PILLS.map((opt) => (
-                <CompactPill
-                  key={opt.value}
-                  active={currentTocStyle === opt.value}
+            <InspectorSection title="目录样式">
+              <InspectorPropertyRow label="目录排向">
+                <InspectorSegmentedControl
+                  testId="inline-toc-group-direction"
+                  ariaLabel="目录排向"
                   disabled={isDisabled || !currentShowToc}
-                  testId={`inline-toc-direction-${opt.value}`}
-                  onClick={() =>
-                    handleSharedLayoutPatch({ tocStyle: opt.value }, 0)
+                  value={currentTocStyle}
+                  options={DIRECTION_PILLS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                    testId: `inline-toc-direction-${opt.value}`,
+                  }))}
+                  onChange={(val) =>
+                    handleSharedLayoutPatch({ tocStyle: val }, 0)
                   }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
+                />
+              </InspectorPropertyRow>
 
-            <CompactOptionGroup
-              label="页码样式"
-              testId="inline-toc-group-page-num"
-            >
-              <div className="flex w-full flex-col gap-1.5">
-                {TOC_PAGE_NUMBER_STYLE_PILLS.map((opt) => (
-                  <CompactPill
-                    key={opt.value}
-                    active={currentTocPageNumStyle === opt.value}
+              <InspectorPropertyRow label="页码样式">
+                {drill ? (
+                  <InspectorDrillButton
+                    testId="inline-toc-group-page-num"
+                    ariaLabel="页码样式"
+                    value={currentTocPageNumLabel}
                     disabled={isDisabled || !currentShowToc}
-                    testId={`inline-toc-page-num-${opt.value}`}
                     onClick={() =>
+                      openChoiceDrill(
+                        'inline-toc-page-num',
+                        '目录页码样式',
+                        currentTocPageNumStyle,
+                        TOC_PAGE_NUMBER_STYLE_PILLS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        })),
+                        (val) =>
+                          handleSharedLayoutPatch(
+                            {
+                              tocPageNumberStyle:
+                                val as BookTocPageNumberStyle,
+                            },
+                            0,
+                          ),
+                      )
+                    }
+                  />
+                ) : (
+                  <FormSelect
+                    size="sm"
+                    aria-label="页码样式"
+                    disabled={isDisabled || !currentShowToc}
+                    value={currentTocPageNumStyle}
+                    onValueChange={(val) =>
                       handleSharedLayoutPatch(
-                        { tocPageNumberStyle: opt.value },
+                        { tocPageNumberStyle: val as BookTocPageNumberStyle },
                         0,
                       )
                     }
-                  >
-                    {opt.label}
-                  </CompactPill>
-                ))}
-              </div>
-            </CompactOptionGroup>
+                    className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                    options={TOC_PAGE_NUMBER_STYLE_PILLS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                  />
+                )}
+              </InspectorPropertyRow>
+            </InspectorSection>
 
-            <div
-              role="group"
-              aria-label="字体字号设置"
-              data-testid="inline-toc-group-typography"
-              className="space-y-2"
+            <InspectorSection
+              title="字体字号设置"
+              testId="inline-toc-group-typography"
             >
-              <div className="text-[11.5px] font-medium text-muted-foreground">
-                字体字号设置
-              </div>
-              <div className="space-y-2">
-                {TOC_TYPOGRAPHY_SLOTS.map((slot) => {
-                  const slotVal = resolvedTocTypo[slot.key];
-                  const sizeOptions = TOC_FONT_SIZE_OPTIONS.includes(
-                    slotVal.fontSizePt as (typeof TOC_FONT_SIZE_OPTIONS)[number],
-                  )
-                    ? [...TOC_FONT_SIZE_OPTIONS]
-                    : [...TOC_FONT_SIZE_OPTIONS, slotVal.fontSizePt].sort(
-                        (a, b) => a - b,
-                      );
-                  return (
-                    <div
-                      key={slot.key}
-                      data-testid={`inline-toc-typo-${slot.key}`}
-                      className="flex items-center gap-1.5"
+              {TOC_TYPOGRAPHY_SLOTS.map((slot) => {
+                const slotVal = resolvedTocTypo[slot.key];
+                const sizeOptions = TOC_FONT_SIZE_OPTIONS.includes(
+                  slotVal.fontSizePt as (typeof TOC_FONT_SIZE_OPTIONS)[number],
+                )
+                  ? [...TOC_FONT_SIZE_OPTIONS]
+                  : [...TOC_FONT_SIZE_OPTIONS, slotVal.fontSizePt].sort(
+                      (a, b) => a - b,
+                    );
+                return (
+                  <div
+                    key={slot.key}
+                    data-testid={`inline-toc-typo-${slot.key}`}
+                    className="flex items-center gap-2 min-h-[32px]"
+                  >
+                    <span className="w-10 shrink-0 text-[13px] font-medium text-[#374151] dark:text-muted-foreground">
+                      {slot.label}
+                    </span>
+                    <select
+                      aria-label={`目录${slot.label}字体`}
+                      data-testid={`inline-toc-typo-${slot.key}-font`}
+                      disabled={isDisabled || !currentShowToc}
+                      value={slotVal.fontFamily}
+                      onChange={(e) =>
+                        handlePatchTocTypography(slot.key, {
+                          fontFamily: e.target.value as BookFontFamily,
+                        })
+                      }
+                      className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2 text-[12.5px] font-medium text-[#1F293A] dark:text-foreground focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 disabled:opacity-50"
                     >
-                      <span className="w-8 shrink-0 text-[12px] text-muted-foreground">
-                        {slot.label}
-                      </span>
-                      <select
-                        aria-label={`目录${slot.label}字体`}
-                        data-testid={`inline-toc-typo-${slot.key}-font`}
-                        disabled={isDisabled || !currentShowToc}
-                        value={slotVal.fontFamily}
-                        onChange={(e) =>
-                          handlePatchTocTypography(slot.key, {
-                            fontFamily: e.target.value as BookFontFamily,
-                          })
-                        }
-                        className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                      >
-                        {FONT_OPTIONS.map((f) => (
-                          <option key={f.value} value={f.value}>
-                            {f.label}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label={`目录${slot.label}字号`}
-                        data-testid={`inline-toc-typo-${slot.key}-size`}
-                        disabled={isDisabled || !currentShowToc}
-                        value={slotVal.fontSizePt}
-                        onChange={(e) =>
-                          handlePatchTocTypography(slot.key, {
-                            fontSizePt: Number(e.target.value),
-                          })
-                        }
-                        className="h-7 w-[68px] shrink-0 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                      >
-                        {sizeOptions.map((pt) => (
-                          <option key={pt} value={pt}>
-                            {pt}pt
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                      {FONT_OPTIONS.map((f) => (
+                        <option key={f.value} value={f.value}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label={`目录${slot.label}字号`}
+                      data-testid={`inline-toc-typo-${slot.key}-size`}
+                      disabled={isDisabled || !currentShowToc}
+                      value={slotVal.fontSizePt}
+                      onChange={(e) =>
+                        handlePatchTocTypography(slot.key, {
+                          fontSizePt: Number(e.target.value),
+                        })
+                      }
+                      className="h-8 w-[70px] shrink-0 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-1.5 text-[12.5px] font-medium text-[#1F293A] dark:text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 disabled:opacity-50"
+                    >
+                      {sizeOptions.map((pt) => (
+                        <option key={pt} value={pt}>
+                          {pt}pt
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </InspectorSection>
           </div>
-        </div>
+        </>
       )}
 
       {mode === 'index' && (
         <>
-          <CompactOptionGroup
-            label="检索表排向"
-            testId="inline-index-group-direction"
-          >
-            {DIRECTION_PILLS.map((opt) => (
-              <CompactPill
-                key={opt.value}
-                active={currentIndexTableStyle === opt.value}
+          <InspectorSection title="排布方式">
+            <InspectorPropertyRow label="检索表排向">
+              <InspectorSegmentedControl
+                testId="inline-index-group-direction"
+                ariaLabel="检索表排向"
                 disabled={isDisabled}
-                testId={`inline-index-direction-${opt.value}`}
-                onClick={() =>
-                  handleSharedLayoutPatch({ indexTableStyle: opt.value }, 0)
+                value={currentIndexTableStyle}
+                options={DIRECTION_PILLS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  testId: `inline-index-direction-${opt.value}`,
+                }))}
+                onChange={(val) =>
+                  handleSharedLayoutPatch({ indexTableStyle: val }, 0)
                 }
-              >
-                {opt.label}
-              </CompactPill>
-            ))}
-          </CompactOptionGroup>
+              />
+            </InspectorPropertyRow>
+          </InspectorSection>
 
           <BookLayoutSettingsPanel
             embedded
@@ -780,43 +918,83 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
       {mode === 'lineage_tree' && (
         <>
-          <CompactOptionGroup
-            label="世系图世数"
-            testId="inline-preset-group-generations"
-          >
-            {variantSpec.allowedGenerations.map((g) => (
-              <CompactPill
-                key={g}
-                active={currentGenerations === g}
-                disabled={isDisabled}
-                testId={`inline-preset-gen-${g}`}
-                onClick={() =>
-                  handlePatchPresetOption({ lineageTreeGenerations: g })
-                }
-              >
-                {GEN_NUM_LABELS[g] ?? `${g}世`}
-              </CompactPill>
-            ))}
-          </CompactOptionGroup>
+          <InspectorSection title="图谱样式">
+            <InspectorPropertyRow label="每页世数">
+              {variantSpec.allowedGenerations.length <= 3 ? (
+                <InspectorSegmentedControl
+                  testId="inline-preset-group-generations"
+                  ariaLabel="世系图世数"
+                  disabled={isDisabled}
+                  value={String(currentGenerations)}
+                  options={variantSpec.allowedGenerations.map((g) => ({
+                    value: String(g),
+                    label: GEN_NUM_LABELS[g] ?? `${g}世`,
+                    testId: `inline-preset-gen-${g}`,
+                  }))}
+                  onChange={(val) =>
+                    handlePatchPresetOption({
+                      lineageTreeGenerations: Number(val),
+                    })
+                  }
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="世系图世数"
+                  disabled={isDisabled}
+                  value={String(currentGenerations)}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      lineageTreeGenerations: Number(val),
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={variantSpec.allowedGenerations.map((g) => ({
+                    value: String(g),
+                    label: GEN_NUM_LABELS[g] ?? `${g}世`,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
 
-          <CompactOptionGroup
-            label="图谱样式"
-            testId="inline-preset-group-tree-variant"
-          >
-            {variantList.map((item) => (
-              <CompactPill
-                key={item.value}
-                active={currentVariant === item.value}
-                disabled={isDisabled}
-                testId={`inline-preset-variant-${item.value}`}
-                onClick={() =>
-                  handlePatchPresetOption({ lineageTreeVariant: item.value })
-                }
-              >
-                {item.shortLabel}
-              </CompactPill>
-            ))}
-          </CompactOptionGroup>
+            <InspectorPropertyRow label="图谱样式">
+              {variantList.length <= 3 ? (
+                <InspectorSegmentedControl
+                  testId="inline-preset-group-tree-variant"
+                  ariaLabel="图谱样式"
+                  disabled={isDisabled}
+                  value={currentVariant}
+                  options={variantList.map((item) => ({
+                    value: item.value,
+                    label: item.shortLabel,
+                    testId: `inline-preset-variant-${item.value}`,
+                  }))}
+                  onChange={(val) =>
+                    handlePatchPresetOption({
+                      lineageTreeVariant: val as BookLineageTreeVariant,
+                    })
+                  }
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="图谱样式"
+                  disabled={isDisabled}
+                  value={currentVariant}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      lineageTreeVariant: val as BookLineageTreeVariant,
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={variantList.map((item) => ({
+                    value: item.value,
+                    label: item.shortLabel,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
+          </InspectorSection>
 
           <BookLayoutSettingsPanel
             embedded
@@ -831,101 +1009,121 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
       {mode === 'lineage_table' && (
         <>
-          <CompactOptionGroup
-            label="行传样式"
-            testId="inline-preset-group-register-style"
-          >
-            {REGISTER_STYLE_OPTIONS.map((opt) => (
-              <CompactPill
-                key={opt.value}
-                active={currentRegisterStyle === opt.value}
+          <InspectorSection title="行传体式">
+            <InspectorPropertyRow label="行传样式">
+              <InspectorSegmentedControl
+                testId="inline-preset-group-register-style"
+                ariaLabel="行传样式"
                 disabled={isDisabled}
-                testId={`inline-preset-register-${opt.value}`}
-                onClick={() =>
-                  handlePatchPresetOption({ registerStyle: opt.value })
+                value={currentRegisterStyle}
+                options={REGISTER_STYLE_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  testId: `inline-preset-register-${opt.value}`,
+                }))}
+                onChange={(val) =>
+                  handlePatchPresetOption({
+                    registerStyle: val as BookRegisterStyle,
+                  })
                 }
-              >
-                {opt.label}
-              </CompactPill>
-            ))}
-          </CompactOptionGroup>
+              />
+            </InspectorPropertyRow>
 
-          {currentRegisterStyle === 'euler_grid' && (
-            <CompactOptionGroup
-              label="图录形态"
-              testId="inline-preset-group-euler-mode"
-            >
-              {EULER_CHART_MODE_OPTIONS.map((opt) => (
-                <CompactPill
-                  key={opt.value}
-                  active={currentEulerChartMode === opt.value}
+            {currentRegisterStyle === 'euler_grid' && (
+              <InspectorPropertyRow label="图录形态">
+                <InspectorSegmentedControl
+                  testId="inline-preset-group-euler-mode"
+                  ariaLabel="图录形态"
                   disabled={isDisabled}
-                  testId={`inline-preset-euler-mode-${opt.value}`}
-                  onClick={() =>
-                    handlePatchPresetOption({ eulerChartMode: opt.value })
-                  }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
-          )}
-
-          <CompactOptionGroup
-            label="世数边框"
-            testId="inline-preset-group-gen-border"
-          >
-            {GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => {
-              const active = currentGenBorder === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={active}
-                  disabled={isDisabled}
-                  data-testid={`inline-preset-gen-border-${opt.value}`}
-                  onClick={() =>
+                  value={currentEulerChartMode}
+                  options={EULER_CHART_MODE_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                    testId: `inline-preset-euler-mode-${opt.value}`,
+                  }))}
+                  onChange={(val) =>
                     handlePatchPresetOption({
-                      generationTitleBorderStyle: opt.value,
+                      eulerChartMode: val as BookEulerChartMode,
                     })
                   }
-                  className={cn(
-                    'inline-flex h-8 items-center justify-center rounded-md border px-1.5 transition-colors cursor-pointer',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed',
-                    active
-                      ? 'border-primary bg-primary/8'
-                      : 'border-border bg-card hover:border-foreground/30 hover:bg-accent/50',
-                  )}
-                >
-                  <GenerationTitlePlaque
-                    styleId={opt.value}
-                    label={opt.label}
-                    orientation="horizontal"
-                    size="sm"
-                  />
-                </button>
-              );
-            })}
-          </CompactOptionGroup>
+                />
+              </InspectorPropertyRow>
+            )}
 
-          <CompactOptionGroup
-            label="显示照片"
-            testId="inline-preset-group-photo"
-          >
-            {PHOTO_DISPLAY_OPTIONS.map((opt) => (
-              <CompactPill
-                key={opt.value}
-                active={currentPhoto === opt.value}
+            <InspectorPropertyRow label="世数边框">
+              {drill ? (
+                <InspectorDrillButton
+                  testId="inline-preset-group-gen-border"
+                  ariaLabel="世数边框"
+                  value={currentGenBorderLabel}
+                  disabled={isDisabled}
+                  onClick={() =>
+                    openChoiceDrill(
+                      'inline-preset-gen-border',
+                      '世数边框',
+                      currentGenBorder,
+                      GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => ({
+                        value: opt.value,
+                        label: opt.label,
+                        preview: (
+                          <div className="w-[108px]">
+                            <GenerationTitlePlaque
+                              styleId={opt.value}
+                              label={opt.label}
+                              orientation="horizontal"
+                              size="picker"
+                            />
+                          </div>
+                        ),
+                      })),
+                      (val) =>
+                        handlePatchPresetOption({
+                          generationTitleBorderStyle:
+                            val as BookGenerationTitleBorderStyle,
+                        }),
+                    )
+                  }
+                />
+              ) : (
+                <FormSelect
+                  size="sm"
+                  aria-label="世数边框"
+                  disabled={isDisabled}
+                  value={currentGenBorder}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      generationTitleBorderStyle:
+                        val as BookGenerationTitleBorderStyle,
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
+              )}
+            </InspectorPropertyRow>
+
+            <InspectorPropertyRow label="显示照片">
+              <InspectorSegmentedControl
+                testId="inline-preset-group-photo"
+                ariaLabel="显示照片"
                 disabled={isDisabled}
-                testId={`inline-preset-photo-${opt.value}`}
-                onClick={() =>
-                  handlePatchPresetOption({ photoDisplayMode: opt.value })
+                value={currentPhoto}
+                options={PHOTO_DISPLAY_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: PHOTO_SHORT_LABELS[opt.value],
+                  testId: `inline-preset-photo-${opt.value}`,
+                }))}
+                onChange={(val) =>
+                  handlePatchPresetOption({
+                    photoDisplayMode: val as BookPhotoDisplayMode,
+                  })
                 }
-              >
-                {PHOTO_SHORT_LABELS[opt.value]}
-              </CompactPill>
-            ))}
-          </CompactOptionGroup>
+              />
+            </InspectorPropertyRow>
+          </InspectorSection>
 
           <BookLayoutSettingsPanel
             embedded
@@ -950,7 +1148,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
   return (
     <div
       data-testid="book-context-family-style-editor"
-      className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3.5"
+      className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background"
     >
       {content}
     </div>

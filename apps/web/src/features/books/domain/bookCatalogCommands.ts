@@ -1,4 +1,5 @@
 import { createEntityId } from '../../../lib/id';
+import { cloneCanvasPageNode } from './bookWidgetRegistry';
 import type {
   CatalogCanvasPageNode,
   CatalogChapterNode,
@@ -203,6 +204,17 @@ export type BookCatalogCommand =
       targetChapterId?: string;
       targetIndex: number;
     }
+  | {
+      type: 'duplicate_canvas_page';
+      nodeId: string;
+      newNodeId?: string;
+    }
+  | {
+      type: 'reorder_canvas_widgets';
+      nodeId: string;
+      activeWidgetId: string;
+      overWidgetId: string;
+    }
   | { type: 'remove_node'; nodeId: string };
 
 export interface BookCatalogCommandResult {
@@ -339,6 +351,62 @@ export function applyBookCatalogCommand(
         ),
         changed: true,
       };
+    }
+
+    case 'duplicate_canvas_page': {
+      let duplicated = false;
+      const insertDuplicateInItems = (items: CatalogNode[]): CatalogNode[] => {
+        const next: CatalogNode[] = [];
+        for (const item of items) {
+          if (item.nodeType === 'chapter') {
+            const nextChildren: CatalogLeafNode[] = [];
+            for (const child of item.children) {
+              nextChildren.push(child);
+              if (child.id === command.nodeId && child.nodeType === 'canvas_page') {
+                const clone = cloneCanvasPageNode(child);
+                if (command.newNodeId) clone.id = command.newNodeId;
+                nextChildren.push(clone);
+                duplicated = true;
+              }
+            }
+            next.push({ ...item, children: nextChildren });
+          } else {
+            next.push(item);
+            if (item.id === command.nodeId && item.nodeType === 'canvas_page') {
+              const clone = cloneCanvasPageNode(item);
+              if (command.newNodeId) clone.id = command.newNodeId;
+              next.push(clone);
+              duplicated = true;
+            }
+          }
+        }
+        return next;
+      };
+      const nextSections = mapVolumeItems(sections, insertDuplicateInItems);
+      return { sections: nextSections, changed: duplicated };
+    }
+
+    case 'reorder_canvas_widgets': {
+      const { nodeId, activeWidgetId, overWidgetId } = command;
+      if (activeWidgetId === overWidgetId) {
+        return { sections, changed: false };
+      }
+      let moved = false;
+      const nextSections = mapVolumeItems(sections, (items) =>
+        mapSectionLeafNodes(items, (node) => {
+          if (node.id !== nodeId || node.nodeType !== 'canvas_page') return node;
+          const list = [...(node.widgets ?? [])];
+          const fromIdx = list.findIndex((w) => w.id === activeWidgetId);
+          const toIdx = list.findIndex((w) => w.id === overWidgetId);
+          if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return node;
+          const [picked] = list.splice(fromIdx, 1);
+          if (!picked) return node;
+          list.splice(toIdx, 0, picked);
+          moved = true;
+          return { ...node, widgets: list };
+        }),
+      );
+      return { sections: nextSections, changed: moved };
     }
 
     case 'update_canvas_page': {

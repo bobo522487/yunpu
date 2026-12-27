@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { BookWidgetInstance } from '../types';
 
 export interface BookSidebarPublishStatus {
   publishedSeq: number | null;
@@ -24,6 +25,8 @@ interface BookSidebarSlotState {
   portalBookId: string | null;
   statusByBookId: Record<string, BookSidebarPublishStatus>;
   pendingAction: BookSidebarPendingAction | null;
+  copiedWidget: BookWidgetInstance | null;
+  setCopiedWidget: (widget: BookWidgetInstance | null) => void;
   setPortalHost: (bookId: string | null, host: HTMLElement | null) => void;
   setBookStatus: (bookId: string, status: BookSidebarPublishStatus) => void;
   dispatchBookAction: (bookId: string, type: BookSidebarActionType) => void;
@@ -42,6 +45,8 @@ export const useBookSidebarSlotStore = create<BookSidebarSlotState>((set) => ({
   portalBookId: null,
   statusByBookId: {},
   pendingAction: null,
+  copiedWidget: null,
+  setCopiedWidget: (widget) => set({ copiedWidget: widget }),
   setPortalHost: (bookId, host) =>
     set((state) => {
       if (state.portalHost === host && state.portalBookId === bookId) {

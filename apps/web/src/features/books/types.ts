@@ -235,6 +235,35 @@ export interface VerticalCrossPageBus {
   edgeLabel?: string;
 }
 
+export interface CanvasLineageExcerptEntry {
+  id: string;
+  name: string;
+  generation: number;
+  fatherName?: string;
+  spouseName?: string;
+  ziHao?: string;
+  lifespan?: string;
+}
+
+export interface CanvasPersonRosterEntry {
+  id: string;
+  name: string;
+  generation?: number;
+  ziHao?: string;
+  lifespan?: string;
+  spouseName?: string;
+  bio?: string;
+}
+
+export interface CanvasWidgetResolvedData {
+  chartName?: string;
+  startMemberName?: string;
+  lineageEntries?: CanvasLineageExcerptEntry[];
+  rosterEntries?: CanvasPersonRosterEntry[];
+  generationWords?: string[];
+  emptyReason?: string;
+}
+
 export type CompiledPage = SharedCompiledPage & {
   chapterTitle?: string;
   /** Persisted article/section title for banxin middle rail across continuation pages (ADR-0114) */
@@ -304,7 +333,7 @@ export type CompiledPage = SharedCompiledPage & {
   treeCrossPageBuses?: VerticalCrossPageBus[];
   /** 欧式竖排世系图右侧世数牌匾显隐（对页左页延续隐藏，ADR-0186 Q6） */
   showTierPlaques?: boolean;
-  /** 组件页（Canvas Page）编译载荷（ADR-0202） */
+  /** 组件页（Canvas Page）编译载荷（ADR-0202 / ADR-0203） */
   canvasPage?: {
     gridLayout: BookCanvasGridLayout;
     widgets: BookWidgetInstance[];
@@ -315,6 +344,7 @@ export type CompiledPage = SharedCompiledPage & {
       articles: number;
     };
     qrImageDataUrl?: string;
+    resolvedWidgets?: Record<string, CanvasWidgetResolvedData>;
   };
 };
 

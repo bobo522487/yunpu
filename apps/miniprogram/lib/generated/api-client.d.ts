@@ -378,7 +378,7 @@ export interface ApiComponents {
   };
   BookWidgetInstanceSchema: {
     id: string;
-    type: "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider";
+    type: "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider" | "lineage_excerpt" | "person_roster" | "generation_poem";
     hidden?: boolean;
     span?: 1 | 2;
     title?: string;
@@ -390,6 +390,16 @@ export interface ApiComponents {
     items?: Array<ApiComponents["BookWidgetTimelineItemSchema"]>;
     sealText?: string;
     caption?: string;
+    chartId?: string;
+    startMemberId?: string;
+    maxGenerations?: number;
+    personIds?: Array<string>;
+    generationStart?: number;
+    generationEnd?: number;
+    columns?: 2 | 3;
+    charsPerLine?: 4 | 5 | 7 | 8;
+    showLifespan?: boolean;
+    showSpouse?: boolean;
   };
   BookWidgetTimelineItemSchema: {
     id: string;

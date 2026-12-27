@@ -49,6 +49,7 @@ function wrapLines(
 
 function estimateWidgetHeight(
   widget: BookWidgetInstance,
+  scene: CanvasPageScene,
   baseFontPx: number,
 ): number {
   switch (widget.type) {
@@ -68,6 +69,27 @@ function estimateWidgetHeight(
       return Math.round(baseFontPx * 5.8);
     case 'seal_divider':
       return Math.round(baseFontPx * 3.8);
+    case 'lineage_excerpt': {
+      const entries = scene.resolvedWidgets?.[widget.id]?.lineageEntries ?? [];
+      if (entries.length === 0) return Math.round(baseFontPx * 4.5);
+      const gens = new Set(entries.map((e) => e.generation)).size;
+      return Math.round(baseFontPx * (2.6 + Math.min(gens, 5) * 3.2));
+    }
+    case 'person_roster': {
+      const entries = scene.resolvedWidgets?.[widget.id]?.rosterEntries ?? [];
+      if (entries.length === 0) return Math.round(baseFontPx * 4.5);
+      const cols = widget.columns === 3 ? 3 : 2;
+      const rows = Math.min(4, Math.ceil(entries.length / cols));
+      return Math.round(baseFontPx * (2.6 + rows * 4.4));
+    }
+    case 'generation_poem': {
+      const words = scene.resolvedWidgets?.[widget.id]?.generationWords ?? [];
+      if (words.length === 0) return Math.round(baseFontPx * 4.2);
+      if (widget.variant === 'plaque') return Math.round(baseFontPx * 5.2);
+      const perLine = widget.charsPerLine ?? 5;
+      const rows = Math.min(6, Math.ceil(words.length / perLine));
+      return Math.round(baseFontPx * (2.6 + rows * 2.9));
+    }
     default:
       return Math.round(baseFontPx * 3.5);
   }
@@ -292,6 +314,192 @@ function drawWidget(
       }
       break;
     }
+
+    case 'lineage_excerpt': {
+      const resolved = scene.resolvedWidgets?.[widget.id];
+      const entries = resolved?.lineageEntries ?? [];
+      ctx.fillStyle = '#faf8f4';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = ink;
+      ctx.font = `600 ${Math.round(baseFontPx * 1.02)}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.fillText(
+        `${widget.title || '支系源流切片'}${resolved?.chartName ? `（${resolved.chartName}）` : ''}`,
+        rect.x + pad,
+        rect.y + pad + baseFontPx,
+      );
+      if (entries.length === 0) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 ${Math.round(baseFontPx * 0.9)}px ${bodyFont}`;
+        ctx.fillText(
+          resolved?.emptyReason || '未绑定支系与起始先祖',
+          rect.x + pad,
+          rect.y + pad + baseFontPx * 2.8,
+        );
+        break;
+      }
+      const grouped = new Map<number, typeof entries>();
+      for (const e of entries) {
+        const list = grouped.get(e.generation) ?? [];
+        list.push(e);
+        grouped.set(e.generation, list);
+      }
+      const gens = Array.from(grouped.keys()).sort((a, b) => a - b).slice(0, 5);
+      let rowY = rect.y + pad + baseFontPx * 2.5;
+      for (const gen of gens) {
+        const list = grouped.get(gen) ?? [];
+        ctx.fillStyle = accent;
+        ctx.font = `600 ${Math.round(baseFontPx * 0.85)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.fillText(`第${gen}世`, rect.x + pad, rowY);
+        const summary = list
+          .slice(0, 6)
+          .map((item) =>
+            item.ziHao ? `${item.name}(${item.ziHao})` : item.name,
+          )
+          .join('、');
+        ctx.fillStyle = ink;
+        ctx.font = `400 ${Math.round(baseFontPx * 0.9)}px ${bodyFont}`;
+        const lines = wrapLines(
+          ctx,
+          summary,
+          Math.max(60, rect.w - pad * 2 - baseFontPx * 4),
+          2,
+        );
+        lines.forEach((line, idx) => {
+          ctx.fillText(
+            line,
+            rect.x + pad + baseFontPx * 3.8,
+            rowY + idx * baseFontPx * 1.35,
+          );
+        });
+        rowY += Math.max(1, lines.length) * baseFontPx * 1.45 + baseFontPx * 0.8;
+      }
+      break;
+    }
+
+    case 'person_roster': {
+      const resolved = scene.resolvedWidgets?.[widget.id];
+      const entries = resolved?.rosterEntries ?? [];
+      ctx.fillStyle = '#faf8f4';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = ink;
+      ctx.font = `600 ${Math.round(baseFontPx * 1.02)}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.fillText(
+        widget.title || '先贤人物志',
+        rect.x + pad,
+        rect.y + pad + baseFontPx,
+      );
+      if (entries.length === 0) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 ${Math.round(baseFontPx * 0.9)}px ${bodyFont}`;
+        ctx.fillText(
+          resolved?.emptyReason || '暂无匹配族人数据',
+          rect.x + pad,
+          rect.y + pad + baseFontPx * 2.8,
+        );
+        break;
+      }
+      const cols = widget.columns === 3 ? 3 : 2;
+      const cellGap = Math.round(baseFontPx * 0.6);
+      const cellW = (rect.w - pad * 2 - cellGap * (cols - 1)) / cols;
+      const cellH = Math.round(baseFontPx * 3.6);
+      const startY = rect.y + pad + baseFontPx * 1.7;
+      entries.slice(0, cols * 4).forEach((person, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const cx = rect.x + pad + col * (cellW + cellGap);
+        const cy = startY + row * (cellH + cellGap);
+        if (cy + cellH > rect.y + rect.h - pad * 0.4) return;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx, cy, cellW, cellH);
+        ctx.strokeStyle = border;
+        ctx.strokeRect(cx, cy, cellW, cellH);
+        ctx.fillStyle = ink;
+        ctx.font = `600 ${Math.round(baseFontPx * 0.95)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.fillText(
+          `${person.name}${person.generation != null ? ` · ${person.generation}世` : ''}`,
+          cx + pad * 0.6,
+          cy + baseFontPx * 1.3,
+        );
+        const meta = [person.ziHao, person.lifespan].filter(Boolean).join(' ');
+        if (meta) {
+          ctx.fillStyle = muted;
+          ctx.font = `400 ${Math.round(baseFontPx * 0.8)}px ${bodyFont}`;
+          ctx.fillText(meta.slice(0, 22), cx + pad * 0.6, cy + baseFontPx * 2.55);
+        }
+      });
+      break;
+    }
+
+    case 'generation_poem': {
+      const resolved = scene.resolvedWidgets?.[widget.id];
+      const words = resolved?.generationWords ?? [];
+      ctx.fillStyle = '#faf8f4';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = ink;
+      ctx.font = `600 ${Math.round(baseFontPx * 1.02)}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.fillText(
+        widget.title || '家族字辈派语',
+        rect.x + pad,
+        rect.y + pad + baseFontPx,
+      );
+      if (words.length === 0) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 ${Math.round(baseFontPx * 0.9)}px ${bodyFont}`;
+        ctx.fillText(
+          resolved?.emptyReason || '当前家族尚未设置字辈派语',
+          rect.x + pad,
+          rect.y + pad + baseFontPx * 2.8,
+        );
+        break;
+      }
+      if (widget.variant === 'plaque') {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ink;
+        ctx.font = `600 ${Math.round(baseFontPx * 1.25)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.fillText(
+          words.join(' '),
+          rect.x + rect.w / 2,
+          rect.y + pad + baseFontPx * 3.1,
+        );
+        break;
+      }
+      const perLine = widget.charsPerLine ?? 5;
+      const cellGap = Math.round(baseFontPx * 0.4);
+      const cellW = (rect.w - pad * 2 - cellGap * (perLine - 1)) / perLine;
+      const cellH = Math.round(baseFontPx * 2.3);
+      const startY = rect.y + pad + baseFontPx * 1.6;
+      words.slice(0, perLine * 6).forEach((word, i) => {
+        const col = i % perLine;
+        const row = Math.floor(i / perLine);
+        const cx = rect.x + pad + col * (cellW + cellGap);
+        const cy = startY + row * (cellH + cellGap);
+        if (cy + cellH > rect.y + rect.h - pad * 0.4) return;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx, cy, cellW, cellH);
+        ctx.strokeStyle = border;
+        ctx.strokeRect(cx, cy, cellW, cellH);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ink;
+        ctx.font = `600 ${Math.round(baseFontPx * 1.05)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.fillText(word, cx + cellW / 2, cy + baseFontPx * 1.25);
+        ctx.fillStyle = muted;
+        ctx.font = `400 ${Math.round(baseFontPx * 0.72)}px ${bodyFont}`;
+        ctx.fillText(`${i + 1}世`, cx + cellW / 2, cy + baseFontPx * 2.05);
+      });
+      break;
+    }
   }
   ctx.restore();
 }
@@ -323,7 +531,7 @@ export function drawCanvasPage(
   visible.forEach((widget, idx) => {
     const forceHero = scene.gridLayout === 'hero_two_col' && idx === 0;
     const isFullWidth = !isTwoCol || forceHero || widget.span === 2;
-    const wHeight = estimateWidgetHeight(widget, baseFontPx);
+    const wHeight = estimateWidgetHeight(widget, scene, baseFontPx);
 
     if (isFullWidth) {
       if (colIndex > 0) {

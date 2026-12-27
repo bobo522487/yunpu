@@ -743,6 +743,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onResetComponentStyle={(id) =>
               canvasActions.handleUpdateComponentStyle(id, null)
             }
+            onReorderCanvasWidgets={canvasActions.handleReorderCanvasWidgets}
+            onCopyCanvasWidget={canvasActions.handleCopyCanvasWidget}
           />
 
           <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4">
@@ -802,6 +804,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             compiledPages={liveEdition.pages ?? []}
             target={selectedTarget}
             articlesByKey={articlesByKey}
+            lineageTree={lineageTree}
+            personsByChart={personsByChart}
+            generationWords={activeProject?.generationWords ?? []}
             canWrite={canWrite}
             canEditFamilyLayout={capabilities.canEditFamilyLayout}
             dispatchCatalogCommand={dispatchCatalogCommand}

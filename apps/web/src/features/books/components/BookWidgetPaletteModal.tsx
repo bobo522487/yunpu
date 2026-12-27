@@ -3,10 +3,13 @@ import {
   BarChart3,
   Clock,
   FileText,
+  GitFork,
   Heading,
   LayoutGrid,
   QrCode,
+  ScrollText,
   Stamp,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -23,6 +26,9 @@ const WIDGET_ICON: Record<BookWidgetType, React.ReactNode> = {
   timeline: <Clock size={16} aria-hidden="true" />,
   qr_card: <QrCode size={16} aria-hidden="true" />,
   seal_divider: <Stamp size={16} aria-hidden="true" />,
+  lineage_excerpt: <GitFork size={16} aria-hidden="true" />,
+  person_roster: <Users size={16} aria-hidden="true" />,
+  generation_poem: <ScrollText size={16} aria-hidden="true" />,
 };
 
 export interface BookWidgetPaletteModalProps {
@@ -135,9 +141,16 @@ export const BookWidgetPaletteModal: React.FC<BookWidgetPaletteModalProps> = ({
                   }}
                   className="yp-touch-target flex cursor-pointer flex-col items-start rounded-lg border border-border bg-background p-3 text-left transition-[border-color,background-color] duration-150 hover:border-primary/50 hover:bg-primary/5"
                 >
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
-                    {WIDGET_ICON[def.type]}
-                  </span>
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      {WIDGET_ICON[def.type]}
+                    </span>
+                    {def.isDataBound && (
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[12px] font-medium text-primary">
+                        动态数据
+                      </span>
+                    )}
+                  </div>
                   <span className="mt-2 text-[13px] font-semibold text-foreground">
                     {def.label}
                   </span>

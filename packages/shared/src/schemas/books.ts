@@ -193,6 +193,9 @@ export const BOOK_WIDGET_TYPES = [
   "timeline",
   "qr_card",
   "seal_divider",
+  "lineage_excerpt",
+  "person_roster",
+  "generation_poem",
 ] as const;
 export type BookWidgetType = (typeof BOOK_WIDGET_TYPES)[number];
 
@@ -223,6 +226,18 @@ export const BookWidgetInstanceSchema = z.object({
   items: z.array(BookWidgetTimelineItemSchema).max(20).optional(),
   sealText: z.string().max(24).optional(),
   caption: z.string().max(200).optional(),
+  chartId: z.string().max(120).optional(),
+  startMemberId: z.string().max(120).optional(),
+  maxGenerations: z.coerce.number().int().min(1).max(6).optional(),
+  personIds: z.array(z.string().max(120)).max(24).optional(),
+  generationStart: z.coerce.number().int().min(1).max(99).optional(),
+  generationEnd: z.coerce.number().int().min(1).max(99).optional(),
+  columns: z.union([z.literal(2), z.literal(3)]).optional(),
+  charsPerLine: z
+    .union([z.literal(4), z.literal(5), z.literal(7), z.literal(8)])
+    .optional(),
+  showLifespan: z.boolean().optional(),
+  showSpouse: z.boolean().optional(),
 });
 export type BookWidgetInstance = z.infer<typeof BookWidgetInstanceSchema>;
 

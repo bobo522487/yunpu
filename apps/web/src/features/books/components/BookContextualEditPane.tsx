@@ -20,7 +20,9 @@ import {
   BookInspectorDrillProvider,
   useBookInspectorDrill,
 } from './BookInspectorDrillContext';
+import type { TreeItem } from '../../../components/common/Tree/types';
 import type { ArticleDocument } from '../../articles/types';
+import type { PersonDto } from '../../lineage/api';
 import { resolveCanvasComponentSpec } from '../domain/bookCanvasComponentRegistry';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
 import { resolveBookStylePreset } from '../domain/bookLayoutPresets';
@@ -56,6 +58,9 @@ export interface BookContextualEditPaneProps {
   compiledPages?: readonly CompiledPage[];
   target: BookWorkspaceTarget;
   articlesByKey: Record<string, ArticleDocument>;
+  lineageTree?: readonly TreeItem[];
+  personsByChart?: Record<string, PersonDto[]>;
+  generationWords?: readonly string[];
   canWrite: boolean;
   canEditFamilyLayout?: boolean;
   dispatchCatalogCommand: (
@@ -560,6 +565,9 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   compiledPages = [],
   target,
   articlesByKey,
+  lineageTree = [],
+  personsByChart = {},
+  generationWords = [],
   canWrite,
   canEditFamilyLayout = false,
   dispatchCatalogCommand,
@@ -628,6 +636,9 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           node={canvasNode}
           selectedWidgetId={target.widgetId ?? null}
           canWrite={canWrite}
+          lineageTree={lineageTree}
+          personsByChart={personsByChart}
+          generationWords={generationWords}
           onSelectWidget={(widgetId) =>
             onSelectTarget({
               kind: 'canvas_page',

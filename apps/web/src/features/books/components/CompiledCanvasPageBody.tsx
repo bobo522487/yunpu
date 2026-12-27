@@ -1,7 +1,33 @@
-import React from 'react';
-import { QrCode } from 'lucide-react';
+import React, { createContext, useContext } from 'react';
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  rectSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GitFork, GripVertical, QrCode, ScrollText, Users } from 'lucide-react';
 import type { CanvasPageScene } from '../domain/bookPageScene';
 import type { BookWidgetInstance } from '../types';
+
+export interface BookCanvasWidgetDndContextValue {
+  enabled: boolean;
+  onReorderWidgets?: (
+    nodeId: string,
+    activeWidgetId: string,
+    overWidgetId: string,
+  ) => void;
+}
+
+export const BookCanvasWidgetDndContext =
+  createContext<BookCanvasWidgetDndContextValue>({ enabled: false });
 
 export interface CompiledCanvasPageBodyProps {
   body: CanvasPageScene;
@@ -220,6 +246,223 @@ function renderWidgetContent(
       );
     }
 
+    case 'lineage_excerpt': {
+      const resolved = body.resolvedWidgets?.[widget.id];
+      const entries = resolved?.lineageEntries ?? [];
+      if (entries.length === 0) {
+        return (
+          <div className="rounded-sm border border-dashed border-[#d7cfc2] bg-[#faf8f4] p-3">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#5c544d]">
+              <GitFork size={13} aria-hidden="true" />
+              <span>{widget.title || '支系源流切片'}</span>
+            </div>
+            <p className="mt-1.5 text-[12px] text-[#7a7167]">
+              {resolved?.emptyReason || '请在右侧检查器绑定支系与起始先祖'}
+            </p>
+          </div>
+        );
+      }
+      const grouped = new Map<number, typeof entries>();
+      for (const entry of entries) {
+        const list = grouped.get(entry.generation) ?? [];
+        list.push(entry);
+        grouped.set(entry.generation, list);
+      }
+      const sortedGens = Array.from(grouped.keys()).sort((a, b) => a - b);
+      return (
+        <div className="rounded-sm border border-[#e5dfd4] bg-[#faf8f4] p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="text-[13px] font-semibold text-[#1c1815]">
+              {widget.title || '支系源流切片'}
+            </div>
+            {resolved?.chartName && (
+              <span className="rounded-sm bg-[#8c221c]/10 px-1.5 py-0.5 text-[12px] font-medium text-[#8c221c]">
+                {resolved.chartName}
+              </span>
+            )}
+          </div>
+          <div className="space-y-2">
+            {sortedGens.map((gen) => {
+              const genEntries = grouped.get(gen) ?? [];
+              return (
+                <div
+                  key={gen}
+                  className="flex items-start gap-2 border-l-2 border-[#8c221c]/35 pl-2.5"
+                >
+                  <span className="mt-0.5 shrink-0 rounded-sm border border-[#d7cfc2] bg-white px-1.5 py-0.5 text-[12px] font-semibold text-[#8c221c]">
+                    第{gen}世
+                  </span>
+                  <div className="flex flex-1 flex-wrap gap-1.5">
+                    {genEntries.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-sm border border-[#e5dfd4] bg-white px-2 py-1"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[12px] font-semibold text-[#1c1815]">
+                            {item.name}
+                          </span>
+                          {item.ziHao && (
+                            <span className="text-[12px] text-[#6d6359]">
+                              {item.ziHao}
+                            </span>
+                          )}
+                        </div>
+                        {(item.fatherName || item.spouseName || item.lifespan) && (
+                          <div className="mt-0.5 text-[12px] text-[#7a7167]">
+                            {[
+                              item.fatherName ? `${item.fatherName}之子` : null,
+                              item.spouseName ? `配${item.spouseName}` : null,
+                              item.lifespan ?? null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    case 'person_roster': {
+      const resolved = body.resolvedWidgets?.[widget.id];
+      const entries = resolved?.rosterEntries ?? [];
+      if (entries.length === 0) {
+        return (
+          <div className="rounded-sm border border-dashed border-[#d7cfc2] bg-[#faf8f4] p-3">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#5c544d]">
+              <Users size={13} aria-hidden="true" />
+              <span>{widget.title || '先贤人物志'}</span>
+            </div>
+            <p className="mt-1.5 text-[12px] text-[#7a7167]">
+              {resolved?.emptyReason || '请在右侧检查器选择支系、世代或勾选族人'}
+            </p>
+          </div>
+        );
+      }
+      const cols = widget.columns === 3 ? 3 : 2;
+      return (
+        <div className="rounded-sm border border-[#e5dfd4] bg-[#faf8f4] p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="text-[13px] font-semibold text-[#1c1815]">
+              {widget.title || '先贤人物志'}
+            </div>
+            {resolved?.chartName && (
+              <span className="text-[12px] text-[#7a7167]">
+                {resolved.chartName}
+              </span>
+            )}
+          </div>
+          <div
+            className="grid gap-2"
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+          >
+            {entries.map((person) => (
+              <div
+                key={person.id}
+                className="rounded-sm border border-[#e5dfd4] bg-white px-2.5 py-2"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[13px] font-semibold text-[#1c1815] truncate">
+                    {person.name}
+                  </span>
+                  {person.generation != null && (
+                    <span className="shrink-0 text-[12px] font-medium text-[#8c221c]">
+                      {person.generation}世
+                    </span>
+                  )}
+                </div>
+                {(person.ziHao || person.lifespan) && (
+                  <div className="mt-0.5 text-[12px] text-[#6d6359]">
+                    {[person.ziHao, person.lifespan].filter(Boolean).join(' · ')}
+                  </div>
+                )}
+                {person.spouseName && (
+                  <div className="mt-0.5 text-[12px] text-[#7a7167]">
+                    配：{person.spouseName}
+                  </div>
+                )}
+                {person.bio && (
+                  <p className="mt-1 text-[12px] leading-relaxed text-[#4f473f] line-clamp-2">
+                    {person.bio}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    case 'generation_poem': {
+      const resolved = body.resolvedWidgets?.[widget.id];
+      const words = resolved?.generationWords ?? [];
+      if (words.length === 0) {
+        return (
+          <div className="rounded-sm border border-dashed border-[#d7cfc2] bg-[#faf8f4] p-3">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#5c544d]">
+              <ScrollText size={13} aria-hidden="true" />
+              <span>{widget.title || '家族字辈派语'}</span>
+            </div>
+            <p className="mt-1.5 text-[12px] text-[#7a7167]">
+              {resolved?.emptyReason || '当前家族尚未维护字辈派语'}
+            </p>
+          </div>
+        );
+      }
+      const perLine = widget.charsPerLine ?? 5;
+      const isPlaque = widget.variant === 'plaque';
+      if (isPlaque) {
+        return (
+          <div className="rounded-sm border border-[#e5dfd4] bg-[#faf8f4] p-3 text-center">
+            {widget.title && (
+              <div className="mb-2 text-[12px] font-semibold tracking-[0.14em] text-[#8c221c]">
+                {widget.title}
+              </div>
+            )}
+            <div className="text-[16px] font-semibold tracking-[0.28em] leading-[2] text-[#1c1815]">
+              {words.join('')}
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div className="rounded-sm border border-[#e5dfd4] bg-[#faf8f4] p-3">
+          {widget.title && (
+            <div className="mb-2 text-[12px] font-semibold tracking-wide text-[#5c544d]">
+              {widget.title}
+            </div>
+          )}
+          <div
+            className="grid gap-1.5"
+            style={{
+              gridTemplateColumns: `repeat(${perLine}, minmax(0, 1fr))`,
+            }}
+          >
+            {words.map((word, idx) => (
+              <div
+                key={`${word}-${idx}`}
+                className="flex flex-col items-center justify-center rounded-sm border border-[#e5dfd4] bg-white py-1.5"
+              >
+                <span className="text-[15px] font-semibold text-[#1c1815]">
+                  {word}
+                </span>
+                <span className="mt-0.5 text-[12px] text-[#8c7b6b]">
+                  {idx + 1}世
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
     default:
       return null;
   }
@@ -230,9 +473,65 @@ function renderWidgetContent(
  * - 按约束式栅格（single / two_col / hero_two_col）与组件列跨度（span: 1 | 2）排布；
  * - 每个可见组件挂载 `data-canvas-widget={widget.id}` 供编辑态画布点选联动。
  */
+interface SortableCanvasWidgetItemProps {
+  widget: BookWidgetInstance;
+  spanClass: string;
+  body: CanvasPageScene;
+}
+
+const SortableCanvasWidgetItem: React.FC<SortableCanvasWidgetItemProps> = ({
+  widget,
+  spanClass,
+  body,
+}) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: widget.id });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.65 : 1,
+    zIndex: isDragging ? 20 : undefined,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      data-canvas-widget={widget.id}
+      data-canvas-widget-type={widget.type}
+      className={`${spanClass} group/cwidget relative min-w-0`}
+    >
+      <button
+        type="button"
+        {...attributes}
+        {...listeners}
+        data-canvas-drag-handle={widget.id}
+        aria-label="拖拽调整组件顺序"
+        title="按住拖拽调整组件顺序"
+        onClick={(e) => e.stopPropagation()}
+        className="yp-touch-target absolute right-1.5 top-1.5 z-10 inline-flex h-6 w-6 items-center justify-center rounded border border-[#d7cfc2] bg-white/95 text-[#7a7167] shadow-xs opacity-0 transition-opacity group-hover/cwidget:opacity-100 focus-visible:opacity-100 hover:text-[#1c1815] cursor-grab active:cursor-grabbing"
+      >
+        <GripVertical size={13} aria-hidden="true" />
+      </button>
+      {renderWidgetContent(widget, body)}
+    </div>
+  );
+};
+
 export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
   body,
 }) => {
+  const dndCtx = useContext(BookCanvasWidgetDndContext);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
   const visibleWidgets = body.widgets.filter((w) => !w.hidden);
   const isTwoCol =
     body.gridLayout === 'two_col' || body.gridLayout === 'hero_two_col';
@@ -250,6 +549,61 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
           可在左侧大纲或右侧检查器点击「添加组件」自由拼装版面
         </div>
       </div>
+    );
+  }
+
+  const canDragOnCanvas =
+    dndCtx.enabled &&
+    Boolean(dndCtx.onReorderWidgets) &&
+    Boolean(body.sourceNodeId) &&
+    visibleWidgets.length > 1;
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id || !body.sourceNodeId) return;
+    dndCtx.onReorderWidgets?.(
+      body.sourceNodeId,
+      String(active.id),
+      String(over.id),
+    );
+  };
+
+  if (canDragOnCanvas) {
+    return (
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext
+          items={visibleWidgets.map((w) => w.id)}
+          strategy={rectSortingStrategy}
+        >
+          <div
+            data-testid="compiled-canvas-page-body"
+            className={`grid gap-3 content-start ${
+              isTwoCol ? 'grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
+            {visibleWidgets.map((widget, idx) => {
+              const forceHeroSpan =
+                body.gridLayout === 'hero_two_col' && idx === 0;
+              const spanClass =
+                isTwoCol && (forceHeroSpan || widget.span === 2)
+                  ? 'col-span-2'
+                  : 'col-span-1';
+              return (
+                <SortableCanvasWidgetItem
+                  key={widget.id}
+                  widget={widget}
+                  spanClass={spanClass}
+                  body={body}
+                />
+              );
+            })}
+          </div>
+        </SortableContext>
+      </DndContext>
     );
   }
 

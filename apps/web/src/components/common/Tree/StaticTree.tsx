@@ -27,7 +27,7 @@ export interface StaticTreeProps {
   hideCollapseButton?: boolean;
 }
 
-const indentationWidth = 20;
+const indentationWidth = 22;
 
 /** 只读树：不挂 DnD / Sortable，供素材选择器等场景使用。 */
 export function StaticTree({

@@ -1,6 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { FileText, Folder, FolderOpen, FolderPlus, Plus } from 'lucide-react';
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Plus,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Tree } from '../../../components/common/Tree/Tree';
 import {
   diffTreeCollapseState,
@@ -46,8 +60,7 @@ export const ArticleTreePanel: React.FC = () => {
     project: activeProject,
     articleSeedContext: seedContext,
     canWrite,
-  } =
-    useActiveProject();
+  } = useActiveProject();
 
   const selectedNodeIdByProject = useArticleStore(
     (s) => s.selectedNodeIdByProject,
@@ -96,6 +109,20 @@ export const ArticleTreePanel: React.FC = () => {
       setFolderCollapsed(activeProjectId, String(item.id), !item.collapsed);
     }
     selectNode(activeProjectId, String(item.id));
+  };
+
+  const handleExpandAllFolders = () => {
+    if (!activeProjectId) return;
+    setCollapsedFolders(activeProjectId, {});
+  };
+
+  const handleCollapseAllFolders = () => {
+    if (!activeProjectId) return;
+    const next: Record<string, boolean> = {};
+    for (const folderId of foldersById.keys()) {
+      next[folderId] = true;
+    }
+    setCollapsedFolders(activeProjectId, next);
   };
 
   const openCreateModal = (parentId?: string) => {
@@ -198,15 +225,18 @@ export const ArticleTreePanel: React.FC = () => {
   const renderIcon = (item: FlattenedItem) => {
     if (item.type === 'folder') {
       return item.collapsed ? (
-        <Folder size={15} className="text-primary/85" />
+        <Folder size={15} className="text-foreground/75" />
       ) : (
-        <FolderOpen size={15} className="text-primary/85" />
+        <FolderOpen size={15} className="text-foreground/75" />
       );
     }
-    return <FileText size={14} className="text-primary/80" />;
+    return (
+      <FileText
+        size={15}
+        className="text-muted-foreground group-data-[active=true]:text-primary"
+      />
+    );
   };
-
-  const articleCount = articlesById.size;
 
   const folderLabel = useMemo(
     () => (isLoading && treeItems.length === 0 ? '正在加载谱文目录...' : '暂无谱文目录'),
@@ -216,49 +246,54 @@ export const ArticleTreePanel: React.FC = () => {
   return (
     <>
       <div
-        className="flex-1 min-h-0 flex flex-col overflow-hidden select-none bg-[var(--surface-rail)]"
+        className="flex-1 min-h-0 flex flex-col overflow-hidden select-none"
         data-testid="article-tree-panel"
       >
-        {/* Compact Action Strip (avoids duplicating the top '谱文目录' header) */}
-        <div className="px-3 pt-2 pb-1.5 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-            共 {articleCount} 篇谱文
-          </span>
-          {canWrite && (
-            <div className="flex items-center gap-0.5 rounded-md border border-border/70 bg-background/60 p-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setActionError(null);
-                  void addFolder().catch((err) => setActionError(errorMessage(err)));
-                }}
-                title="新建卷目"
-                aria-label="新建卷目"
-                className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-              >
-                <FolderPlus size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => openCreateModal()}
-                title="新建谱文"
-                aria-label="新建谱文"
-                className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-              >
-                <Plus size={14} />
-              </button>
-            </div>
-          )}
-        </div>
+        {/* NocoDB-aligned full-width "+ 新建" action dropdown */}
+        {canWrite && (
+          <div className="px-2.5 pt-2.5 pb-1.5 shrink-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-testid="article-tree-create-btn"
+                  className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg border border-border/70 bg-background/80 px-2.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <Plus size={16} className="shrink-0 text-primary" />
+                  <span>新建</span>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                <DropdownMenuItem
+                  onClick={() => openCreateModal()}
+                  className="cursor-pointer gap-2 text-[13px]"
+                >
+                  <FileText size={14} className="text-muted-foreground" />
+                  <span>新建谱文</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setActionError(null);
+                    void addFolder().catch((err) => setActionError(errorMessage(err)));
+                  }}
+                  className="cursor-pointer gap-2 text-[13px]"
+                >
+                  <FolderPlus size={14} className="text-muted-foreground" />
+                  <span>新建文件夹</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
 
         {actionError && (
-          <div className="mx-3 mb-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+          <div className="mx-2.5 mb-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
             {actionError}
           </div>
         )}
 
         {/* Draggable Tree */}
-        <div className="flex-1 overflow-y-auto px-1.5 pb-3">
+        <div className={`flex-1 overflow-y-auto px-2 pb-3 ${canWrite ? '' : 'pt-2'}`}>
           {treeItems.length > 0 ? (
             <Tree
               items={treeItems}
@@ -302,6 +337,23 @@ export const ArticleTreePanel: React.FC = () => {
                   setActionError(errorMessage(err)),
                 );
               } : undefined}
+              getExtraMenuItems={(item) => {
+                if (item.type !== 'folder') return [];
+                return [
+                  {
+                    key: 'expand-all',
+                    label: '展开全部',
+                    icon: <ChevronsUpDown size={13} className="text-muted-foreground" />,
+                    onClick: handleExpandAllFolders,
+                  },
+                  {
+                    key: 'collapse-all',
+                    label: '收起全部',
+                    icon: <ChevronsDownUp size={13} className="text-muted-foreground" />,
+                    onClick: handleCollapseAllFolders,
+                  },
+                ];
+              }}
               renderIcon={renderIcon}
               collapsible
               removable={canWrite}

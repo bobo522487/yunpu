@@ -79,4 +79,49 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
     expect(frameSrc).toContain('h-10 shrink-0')
     expect(frameSrc).toContain('h-8 shrink-0')
   })
+
+  it('共享树组件与谱文/世系目录遵循 NocoDB 数据目录规范并统一使用文件夹与 LineageTreeIcon', () => {
+    const treeSrc = readFileSync(
+      resolve(layoutDir, '../common/Tree/Tree.tsx'),
+      'utf8'
+    )
+    const treeItemSrc = readFileSync(
+      resolve(layoutDir, '../common/Tree/components/TreeItem.tsx'),
+      'utf8'
+    )
+    const articlePanelSrc = readFileSync(
+      resolve(layoutDir, '../../features/project/components/ArticleTreePanel.tsx'),
+      'utf8'
+    )
+    const lineagePanelSrc = readFileSync(
+      resolve(layoutDir, '../../features/project/components/LineageTreePanel.tsx'),
+      'utf8'
+    )
+    const railItemsSrc = readFileSync(
+      resolve(layoutDir, 'project-mini-rail-items.ts'),
+      'utf8'
+    )
+
+    expect(treeSrc).toContain('const indentationWidth = 22;')
+    expect(treeItemSrc).toContain('h-7 pl-2 pr-1 rounded-md')
+    expect(treeItemSrc).toContain('data-slot="tree-folder-chevron"')
+    expect(treeItemSrc).toContain('MoreHorizontal')
+
+    expect(articlePanelSrc).toContain('data-testid="article-tree-create-btn"')
+    expect(articlePanelSrc).toContain('新建文件夹')
+    expect(articlePanelSrc).toContain('展开全部')
+    expect(articlePanelSrc).toContain('收起全部')
+    expect(articlePanelSrc).not.toContain('新建卷目')
+
+    expect(lineagePanelSrc).toContain('data-testid="lineage-tree-create-btn"')
+    expect(lineagePanelSrc).toContain('LineageTreeIcon')
+    expect(lineagePanelSrc).toContain('新建文件夹')
+    expect(lineagePanelSrc).toContain('展开全部')
+    expect(lineagePanelSrc).toContain('收起全部')
+    expect(lineagePanelSrc).not.toContain('新建分组')
+    expect(lineagePanelSrc).not.toContain('GitFork')
+
+    expect(railItemsSrc).toContain('LineageTreeIcon')
+    expect(railItemsSrc).not.toContain('GitBranch')
+  })
 })

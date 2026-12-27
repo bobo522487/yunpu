@@ -187,7 +187,7 @@ function readArticleFromCache(
 
 function nextDefaultArticleFolderName(existing: FolderDto[]): string {
   const taken = new Set(existing.map((f) => f.name));
-  const base = '新建谱文卷目';
+  const base = '新建文件夹';
   if (!taken.has(base)) return base;
   let seq = 2;
   while (taken.has(`${base} ${seq}`)) {

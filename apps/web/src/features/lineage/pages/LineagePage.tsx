@@ -87,9 +87,9 @@ const LineagePage: React.FC = () => {
   >({});
 
   const { width: inspectorWidth, startResizing } = useResizable({
-    initialWidth: 360,
-    minWidth: 340,
-    maxWidth: 480,
+    initialWidth: 320,
+    minWidth: 312,
+    maxWidth: 440,
     edge: 'right',
   });
 

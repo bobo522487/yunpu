@@ -9,7 +9,7 @@ import {
   ModalShell,
 } from '@/components/ui/modal';
 import { projectMediaUrl, type PersonMediaLinkItem } from '../api';
-import { PersonSectionCard } from './PersonSectionCard';
+import { InspectorSection } from './PersonInspectorPrimitives';
 
 interface PersonGallerySectionProps {
   projectId: string;
@@ -19,8 +19,6 @@ interface PersonGallerySectionProps {
   errorMessage?: string | null;
   actionError?: string | null;
   onRetry?: () => void;
-  collapsed: boolean;
-  onToggleCollapse: () => void;
   onUploadFile: (file: File) => Promise<unknown>;
   onSetAsAvatar: (item: PersonMediaLinkItem) => Promise<unknown>;
   onDeleteLink: (linkId: string) => Promise<{ ok: boolean } | boolean | unknown>;
@@ -36,8 +34,6 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   errorMessage = null,
   actionError = null,
   onRetry,
-  collapsed,
-  onToggleCollapse,
   onUploadFile,
   onSetAsAvatar,
   onDeleteLink,
@@ -140,7 +136,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
     <button
       type="button"
       onClick={() => openUploadModal()}
-      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[13px] font-medium text-primary hover:bg-[var(--surface-active)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] text-[12px] font-medium text-primary hover:bg-primary/8 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ImagePlus size={13} aria-hidden="true" />
       <span>上传</span>
@@ -149,13 +145,10 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
 
   return (
     <>
-      <PersonSectionCard
-        testId="section-card-gallery"
+      <InspectorSection
+        testId="section-gallery"
         title="照片"
-        collapsed={collapsed}
-        onToggleCollapse={onToggleCollapse}
-        collapsedCount={items.length}
-        actions={uploadAction}
+        action={uploadAction}
         onDragEnter={
           readOnly
             ? undefined
@@ -197,8 +190,8 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
       >
         <div className="relative">
           {dragging && (
-            <div className="absolute inset-0 z-10 rounded-lg border-2 border-dashed border-primary bg-card/90 backdrop-blur-[1px] flex items-center justify-center gap-1.5 text-[13px] font-medium text-primary pointer-events-none">
-              <Upload size={15} aria-hidden="true" />
+            <div className="absolute inset-0 z-10 rounded-[8px] border-2 border-dashed border-primary bg-white/90 dark:bg-card/90 backdrop-blur-[1px] flex items-center justify-center gap-1.5 text-[12px] font-medium text-primary pointer-events-none">
+              <Upload size={14} aria-hidden="true" />
               <span>松开上传</span>
             </div>
           )}
@@ -206,7 +199,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
           {errorMessage && (
             <div
               role="alert"
-              className="mb-2.5 rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[12px] text-destructive flex items-center justify-between gap-2"
+              className="mb-2 rounded-[8px] border border-destructive/25 bg-destructive/10 px-2.5 py-1.5 text-[12px] text-destructive flex items-center justify-between gap-2"
             >
               <span>照片加载失败：{errorMessage}</span>
               {onRetry && (
@@ -224,23 +217,23 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
 
           {items.length === 0 ? (
             loading ? (
-              <div className="grid grid-cols-4 gap-2" aria-label="正在加载照片">
-                <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
-                <div className="aspect-square rounded-md bg-[var(--surface-subtle)] animate-pulse" />
+              <div className="grid grid-cols-4 gap-1.5" aria-label="正在加载照片">
+                <div className="aspect-square rounded-[6px] bg-[#F3F4F6] animate-pulse" />
+                <div className="aspect-square rounded-[6px] bg-[#F3F4F6] animate-pulse" />
               </div>
             ) : errorMessage ? null : readOnly ? (
-              <div className="text-[14px] text-placeholder py-0.5">暂无照片</div>
+              <div className="text-[12.5px] text-[#9CA3AF] py-0.5">暂无照片</div>
             ) : (
               <button
                 type="button"
                 onClick={() => openUploadModal()}
-                className="w-full py-4 px-3 rounded-lg border border-dashed border-border/80 hover:border-primary/60 hover:bg-[var(--surface-subtle)] text-[13px] text-muted-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-full py-3 px-3 rounded-[8px] border border-dashed border-[#E7E7E9] dark:border-border hover:border-primary/60 hover:text-primary text-[12px] text-[#6A7184] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 拖拽或点击上传图片
               </button>
             )
           ) : (
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-1.5">
               {items.map((item) => {
                 const src = resolveSrc(item);
                 return (
@@ -249,7 +242,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                     type="button"
                     onClick={() => openLightbox(item)}
                     aria-label="预览照片"
-                    className="group relative aspect-square rounded-md overflow-hidden border border-border bg-[var(--surface-subtle)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="group relative aspect-square rounded-[6px] overflow-hidden border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <img
                       src={src}
@@ -258,7 +251,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                       className="w-full h-full object-cover"
                     />
                     {item.link.role === 'avatar' && (
-                      <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[12px] leading-none">
+                      <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/65 text-white text-[10px] leading-none">
                         肖像
                       </span>
                     )}
@@ -268,7 +261,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
             </div>
           )}
         </div>
-      </PersonSectionCard>
+      </InspectorSection>
 
       <ImageUploadModal
         open={uploadModalOpen}

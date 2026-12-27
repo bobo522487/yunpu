@@ -1,10 +1,10 @@
-import { Textarea } from '@/components/ui/textarea';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
+  ChevronRight,
   Crosshair,
   Lock,
-  MoreHorizontal,
+  MoreVertical,
   RefreshCw,
   ShieldAlert,
   Trash2,
@@ -18,48 +18,39 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
+import { usePersonDetailController } from '../hooks/usePersonDetailController';
+import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
+import { resolveEventDisplayTitle } from '../utils/personEvents';
+import { ChildrenRankModal } from './ChildrenRankModal';
+import {
+  PersonAttributeSubView,
+  resolveAttributeSubViewTitle,
+} from './PersonAttributeSubView';
+import { PersonAvatarPortrait } from './PersonAvatarPortrait';
+import { PersonBasicInfoSection } from './PersonBasicInfoSection';
+import {
+  PersonEventSubView,
+  resolveEventSubViewTitle,
+} from './PersonEventSubView';
+import { PersonEventsSection } from './PersonEventsSection';
+import { PersonFamilySection } from './PersonFamilySection';
+import { PersonGallerySection } from './PersonGallerySection';
+import {
+  InspectorDrillButton,
+  InspectorPropertyRow,
+  InspectorSection,
+} from './PersonInspectorPrimitives';
+import { PersonPortraitModal } from './PersonPortraitModal';
+import { PersonVitalsSection } from './PersonVitalsSection';
+
 export interface PersonSelfBindingBadge {
   isSelfBound: boolean;
   kinshipTitle: string | null;
-}
-import { usePersonDetailController } from '../hooks/usePersonDetailController';
-import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
-import { getGenderBarClass } from '../utils/lineageTheme';
-import { ChildrenRankModal } from './ChildrenRankModal';
-import { PersonAttributeModal } from './PersonAttributeModal';
-import { PersonAvatarPortrait } from './PersonAvatarPortrait';
-import {
-  PersonEditableItem,
-  PersonInlineAddButton,
-} from './PersonEditableItem';
-import { PersonEventModal } from './PersonEventModal';
-import { PersonFamilySection } from './PersonFamilySection';
-import { resolveEventDisplayTitle } from '../utils/personEvents';
-import { PersonGallerySection } from './PersonGallerySection';
-import { PersonBasicInfoSection } from './PersonBasicInfoSection';
-import { PersonEventsSection } from './PersonEventsSection';
-import { PersonPortraitModal } from './PersonPortraitModal';
-import { PersonSectionCard } from './PersonSectionCard';
-import { PersonVitalEditModal } from './PersonVitalEditModal';
-import { PersonVitalsSection } from './PersonVitalsSection';
-
-type SectionKey = 'vitals' | 'basicInfo' | 'events' | 'family' | 'biography' | 'gallery';
-
-const COLLAPSE_STORAGE_KEY = 'yunpu:person-drawer:collapsed:v5';
-
-function loadCollapsedSections(): Partial<Record<SectionKey, boolean>> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(COLLAPSE_STORAGE_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Partial<Record<SectionKey, boolean>>;
-  } catch {
-    return {};
-  }
 }
 
 interface PersonDetailPanelProps {
@@ -100,10 +91,12 @@ interface PersonDetailPanelProps {
 }
 
 /**
- * 人物详情抽屉（ADR-0091 6 段式分区卡片）：
- * 头部 2 行高密度布局 + 条件「···」更多菜单；
- * 纯白底面上依次渲染 6 张圆角细边框分区卡：
- * ① [基本资料] → ② [详细资料]（空态默认折叠）→ ③ [事件]（空态默认折叠）→ ④ [家庭成员]（默认折叠）→ ⑤ [传记] → ⑥ [照片]。
+ * NocoDB 风格扁平人物属性检查器（ADR-0198）：
+ * - 固定 40px 单行面包屑顶栏（一级人名 / 二级下钻路径 + 定位 / ⋮ 更多 / 关闭）；
+ * - 顶部随内容滚动的无标题身份摘要块（1px 底部分割线，无性别彩条）；
+ * - 纯白底面上以 gap-5（20px）平铺 6 个无框无折叠分组：
+ *   基本资料 → 详细资料 → 事件 → 家庭成员（下钻入口）→ 传记 → 照片；
+ * - 出生/死亡/安葬、详细资料、事件、家庭成员均在面板内以面包屑方式下钻编辑。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -160,433 +153,276 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const [rankReorderTarget, setRankReorderTarget] = useState<
     'children' | 'siblings' | null
   >(null);
+  const [familySubViewOpen, setFamilySubViewOpen] = useState(false);
+
   const relationTitlesByPersonId = useMemo(
     () => new Map(allPersons.map((p) => [p.id, p.relationTitle])),
     [allPersons],
   );
-  const [collapsedMap, setCollapsedMap] = useState<
-    Partial<Record<SectionKey, boolean>>
-  >(loadCollapsedSections);
-  const [basicInfoCollapseOverride, setBasicInfoCollapseOverride] = useState<{
-    personId: string;
-    collapsed: boolean;
-  } | null>(null);
-  const [eventsCollapseOverride, setEventsCollapseOverride] = useState<{
-    personId: string;
-    collapsed: boolean;
-  } | null>(null);
 
-  const isSectionCollapsed = (key: SectionKey): boolean => {
-    if (key in collapsedMap) return Boolean(collapsedMap[key]);
-    return key === 'family';
-  };
-
-  const toggleSection = (key: SectionKey) => {
-    setCollapsedMap((prev) => {
-      const current = key in prev ? Boolean(prev[key]) : key === 'family';
-      const next = { ...prev, [key]: !current };
-      try {
-        window.localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage quota errors
-      }
-      return next;
-    });
-  };
+  useEffect(() => {
+    setFamilySubViewOpen(false);
+  }, [person?.id]);
 
   if (!person) return null;
 
   const { gender, avatarUrl, lifespanText, generation } = header;
-  const genderStripeClass = getGenderBarClass(gender);
-
-  const handleStartEditBio = () => {
-    biography.startEdit();
-    if (isSectionCollapsed('biography')) {
-      toggleSection('biography');
-    }
-  };
-
-  const vitalsCollapsed = isSectionCollapsed('vitals');
-  const basicInfoCount = detailSections.basicInfoCount;
-  const basicInfoCollapsed =
-    basicInfoCollapseOverride && basicInfoCollapseOverride.personId === person.id
-      ? basicInfoCollapseOverride.collapsed
-      : basicInfoCount === 0;
-  const eventsCollapsed =
-    eventsCollapseOverride && eventsCollapseOverride.personId === person.id
-      ? eventsCollapseOverride.collapsed
-      : detailSections.events.length === 0;
-  const familyCollapsed = isSectionCollapsed('family');
-  const bioCollapsed = isSectionCollapsed('biography');
-  const galleryCollapsed = isSectionCollapsed('gallery');
-
   const topErrorMessage = mutationError || personDetail.actionError;
-
   const isSelfBound = Boolean(selfBinding?.isSelfBound);
   const hasMoreMenuActions = !readOnly || Boolean(onAdminBindMember);
+
+  const activeSubViewLabel: string | null = events.editContext
+    ? resolveEventSubViewTitle(events.editContext)
+    : attributes.modalContext
+      ? resolveAttributeSubViewTitle(attributes.modalContext)
+      : familySubViewOpen
+        ? '家庭成员'
+        : null;
+
+  const handleReturnToRoot = () => {
+    setFamilySubViewOpen(false);
+    events.closeEdit();
+    attributes.closeModal();
+  };
+
+  const openFamilySubView = () => {
+    events.closeEdit();
+    attributes.closeModal();
+    setFamilySubViewOpen(true);
+  };
+
+  const familyCount = family.model?.totalMemberCount ?? 0;
+  const showFamilySection = Boolean(
+    family.model && (!readOnly || family.model.hasAnyFamily),
+  );
 
   return (
     <aside
       style={{ width }}
       aria-label="人物详情抽屉"
-      className="h-full max-w-[calc(100vw-20px)] bg-card text-foreground border-l border-border flex flex-col overflow-hidden shrink-0 relative z-20"
+      className="h-full max-w-[calc(100vw-20px)] bg-white dark:bg-card text-[#1F293A] dark:text-foreground border-l border-[#E7E7E9] dark:border-border flex flex-col overflow-hidden shrink-0 relative z-20"
     >
-      {/* 紧凑 2 行头部：3px 性别色条 + 44px 肖像 + 姓名/徽章/生卒摘要 + 右上角定位/更多/关闭 */}
-      <div className="shrink-0 bg-card border-b border-border relative">
-        <div
-          aria-hidden="true"
-          className={cn('h-[3px] w-full', genderStripeClass)}
-        />
-        <div className="px-4 py-3 relative">
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-0.5">
-            {onFocusPerson && (
+      {/* NocoDB 风格 40px 固定单行面包屑顶栏 */}
+      <div
+        data-testid="person-inspector-header"
+        className="h-[40px] shrink-0 px-4 bg-white dark:bg-card border-b border-[#E7E7E9] dark:border-border flex items-center justify-between gap-2"
+      >
+        <nav
+          aria-label="属性面板导航"
+          data-testid="person-inspector-breadcrumb"
+          className="flex items-center gap-1 min-w-0 text-[13px] leading-[18px]"
+        >
+          {activeSubViewLabel ? (
+            <>
               <button
                 type="button"
-                aria-label="画布定位此人"
-                title="画布定位"
-                onClick={() => onFocusPerson(person.id)}
-                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                data-testid="person-inspector-breadcrumb-root"
+                onClick={handleReturnToRoot}
+                className="font-medium text-[#4A5268] dark:text-muted-foreground hover:text-[#1F293A] dark:hover:text-foreground truncate cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
               >
-                <Crosshair size={15} aria-hidden="true" />
+                {header.displayName}
               </button>
-            )}
+              <ChevronRight
+                size={13}
+                aria-hidden="true"
+                className="shrink-0 text-[#9CA3AF]"
+              />
+              <span className="font-[550] text-[#1F293A] dark:text-foreground shrink-0 truncate">
+                {activeSubViewLabel}
+              </span>
+            </>
+          ) : (
+            <span className="font-[550] text-[#1F293A] dark:text-foreground truncate">
+              {header.displayName}
+            </span>
+          )}
+        </nav>
 
-            {hasMoreMenuActions && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    data-testid="person-drawer-more-trigger"
-                    aria-label="更多操作"
-                    title="更多操作"
-                    className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <MoreHorizontal size={16} aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-40">
-                  {onAdminBindMember && (
-                    <>
-                      <DropdownMenuItem
-                        data-testid="person-drawer-admin-bind-item"
-                        onSelect={() => onAdminBindMember(person.id)}
-                      >
-                        绑定成员
-                      </DropdownMenuItem>
-                      {!readOnly && <DropdownMenuSeparator />}
-                    </>
-                  )}
-                  {!readOnly && (
-                    <>
-                      {onAddSpouse && (
-                        <DropdownMenuItem
-                          data-testid="person-drawer-add-spouse-item"
-                          onSelect={() => onAddSpouse(person.id)}
-                        >
-                          添加配偶
-                        </DropdownMenuItem>
-                      )}
-                      {onAddChild && (
-                        <DropdownMenuItem
-                          data-testid="person-drawer-add-child-item"
-                          onSelect={() => onAddChild(person.id)}
-                        >
-                          添加子女
-                        </DropdownMenuItem>
-                      )}
-                      {onAddParent && (
-                        <DropdownMenuItem
-                          data-testid="person-drawer-add-parent-item"
-                          onSelect={() => onAddParent(person.id)}
-                        >
-                          添加父母
-                        </DropdownMenuItem>
-                      )}
-                      {(onAddSpouse || onAddChild || onAddParent) && (
-                        <DropdownMenuSeparator />
-                      )}
-                      <DropdownMenuItem
-                        variant="destructive"
-                        disabled={header.isRoot}
-                        onSelect={() => deleteDialog.setOpen(true)}
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                        <span>
-                          {header.isRoot ? '始祖不可删除' : '删除此人'}
-                        </span>
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+        <div className="flex items-center gap-0.5 shrink-0">
+          {onFocusPerson && (
+            <button
+              type="button"
+              aria-label="画布定位此人"
+              title="画布定位"
+              onClick={() => onFocusPerson(person.id)}
+              className="w-[26px] h-[26px] rounded-[6px] flex items-center justify-center text-[#6A7184] hover:bg-[#F3F4F6] hover:text-[#1F293A] dark:hover:bg-[var(--surface-hover)] dark:hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Crosshair size={14} aria-hidden="true" />
+            </button>
+          )}
 
-            {onClose && (
-              <button
-                type="button"
-                aria-label="关闭人物抽屉"
-                onClick={onClose}
-                className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <X size={16} strokeWidth={2} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 pr-24">
-            {readOnly ? (
-              <div className="relative rounded-full shrink-0">
-                <PersonAvatarPortrait
-                  avatarUrl={avatarUrl}
-                  displayName={header.displayName}
-                  gender={gender}
-                  sizeClass="w-11 h-11"
-                  textClass="text-[17px]"
-                />
-              </div>
-            ) : (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => portrait.setOpen(true)}
-                aria-label="管理肖像"
-                className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <PersonAvatarPortrait
-                  avatarUrl={avatarUrl}
-                  displayName={header.displayName}
-                  gender={gender}
-                  sizeClass="w-11 h-11"
-                  textClass="text-[17px]"
-                />
-                <span
-                  className={cn(
-                    'absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-card border border-border text-muted-foreground group-hover:text-primary flex items-center justify-center transition-opacity',
-                    avatarUrl
-                      ? 'opacity-0 group-hover:opacity-100'
-                      : 'opacity-100',
-                  )}
+          {hasMoreMenuActions && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-testid="person-drawer-more-trigger"
+                  aria-label="更多操作"
+                  title="更多操作"
+                  className="w-[26px] h-[26px] rounded-[6px] flex items-center justify-center text-[#6A7184] hover:bg-[#F3F4F6] hover:text-[#1F293A] dark:hover:bg-[var(--surface-hover)] dark:hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <Camera size={10} aria-hidden="true" />
-                </span>
-              </button>
-            )}
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                {readOnly ? (
-                  <span className="yp-h2 truncate text-left px-0.5 -mx-0.5">
-                    {header.displayName}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={() => vitals.openEdit('name')}
-                    className="yp-h2 truncate text-left rounded px-0.5 -mx-0.5 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {header.displayName}
-                  </button>
+                  <MoreVertical size={15} aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                {onAdminBindMember && (
+                  <>
+                    <DropdownMenuItem
+                      data-testid="person-drawer-admin-bind-item"
+                      onSelect={() => onAdminBindMember(person.id)}
+                    >
+                      绑定成员
+                    </DropdownMenuItem>
+                    {!readOnly && <DropdownMenuSeparator />}
+                  </>
                 )}
-                {generation !== null && (
-                  <span
-                    data-testid="header-generation-badge"
-                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[11px] font-medium text-muted-foreground leading-none tabular-nums shrink-0"
-                  >
-                    {generation}世
-                  </span>
-                )}
-                {header.rankBadge && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-muted text-[11px] font-medium text-muted-foreground leading-none shrink-0">
-                    {header.rankBadge}
-                  </span>
-                )}
-                {isSelfBound ? (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
-                    我
-                  </span>
-                ) : selfBinding?.kinshipTitle ? (
-                  <span
-                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium leading-none shrink-0"
-                    title={`相对于我的亲属称谓：${selfBinding.kinshipTitle}`}
-                  >
-                    {selfBinding.kinshipTitle}
-                  </span>
-                ) : null}
-              </div>
-
-              <div className="mt-1 flex items-center gap-2 flex-wrap">
-                <span className="text-[12px] text-muted-foreground tabular-nums leading-none">
-                  {lifespanText}
-                </span>
-                {pendingBindRequest?.isThisPerson ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] leading-none">
-                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                      审批中
-                    </span>
-                    {onWithdrawBindRequest && (
-                      <button
-                        type="button"
-                        disabled={bindingBusy}
-                        data-testid="person-drawer-withdraw-bind-btn"
-                        onClick={() =>
-                          onWithdrawBindRequest(pendingBindRequest.id)
-                        }
-                        className="text-muted-foreground hover:text-destructive underline-offset-2 hover:underline cursor-pointer disabled:opacity-50"
+                {!readOnly && (
+                  <>
+                    {onAddSpouse && (
+                      <DropdownMenuItem
+                        data-testid="person-drawer-add-spouse-item"
+                        onSelect={() => onAddSpouse(person.id)}
                       >
-                        撤回
-                      </button>
+                        添加配偶
+                      </DropdownMenuItem>
                     )}
-                  </span>
-                ) : canSelfBindDirect && onSelfBind ? (
-                  <button
-                    type="button"
-                    disabled={bindingBusy}
-                    data-testid="person-drawer-self-bind-btn"
-                    onClick={() => onSelfBind(person.id)}
-                    className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
-                  >
-                    绑定为我
-                  </button>
-                ) : canRequestBind && onRequestBind ? (
-                  <button
-                    type="button"
-                    disabled={bindingBusy}
-                    data-testid="person-drawer-request-bind-btn"
-                    onClick={() => onRequestBind(person.id)}
-                    className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
-                  >
-                    申请绑定
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
+                    {onAddChild && (
+                      <DropdownMenuItem
+                        data-testid="person-drawer-add-child-item"
+                        onSelect={() => onAddChild(person.id)}
+                      >
+                        添加子女
+                      </DropdownMenuItem>
+                    )}
+                    {onAddParent && (
+                      <DropdownMenuItem
+                        data-testid="person-drawer-add-parent-item"
+                        onSelect={() => onAddParent(person.id)}
+                      >
+                        添加父母
+                      </DropdownMenuItem>
+                    )}
+                    {(onAddSpouse || onAddChild || onAddParent) && (
+                      <DropdownMenuSeparator />
+                    )}
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={header.isRoot}
+                      onSelect={() => deleteDialog.setOpen(true)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      <span>{header.isRoot ? '始祖不可删除' : '删除此人'}</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          {onClose && (
+            <button
+              type="button"
+              aria-label="关闭人物抽屉"
+              onClick={onClose}
+              className="w-[26px] h-[26px] rounded-[6px] flex items-center justify-center text-[#6A7184] hover:bg-[#F3F4F6] hover:text-[#1F293A] dark:hover:bg-[var(--surface-hover)] dark:hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X size={15} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 纯白底面与头部协调一致 + 6 张圆角细边框分区卡：基本资料 → 详细资料 → 事件 → 家庭成员 → 传记 → 照片 */}
-      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card p-3 space-y-2.5">
+      {/* 纯白可滚动主体（底部 64px 留白，无固定保存栏） */}
+      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-white dark:bg-card pb-16">
         {personDetail.detailError && (
-          <div
-            role="alert"
-            className="rounded-lg border border-destructive/25 bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
-          >
-            <span>完整档案加载失败：{personDetail.detailError}</span>
-            <button
-              type="button"
-              disabled={personDetail.detailStatus === 'loading'}
-              onClick={() => void personDetail.retryDetail()}
-              className="shrink-0 font-medium underline hover:no-underline cursor-pointer disabled:opacity-50"
+          <div className="px-3 pt-3">
+            <div
+              role="alert"
+              className="rounded-[8px] border border-destructive/25 bg-destructive/10 text-destructive px-3 py-2 text-[12px] flex items-center justify-between gap-2"
             >
-              {personDetail.detailStatus === 'loading' ? '重试中…' : '重试'}
-            </button>
+              <span>完整档案加载失败：{personDetail.detailError}</span>
+              <button
+                type="button"
+                disabled={personDetail.detailStatus === 'loading'}
+                onClick={() => void personDetail.retryDetail()}
+                className="shrink-0 font-medium underline hover:no-underline cursor-pointer disabled:opacity-50"
+              >
+                {personDetail.detailStatus === 'loading' ? '重试中…' : '重试'}
+              </button>
+            </div>
           </div>
         )}
 
         {topErrorMessage && (
-          <div
-            role="alert"
-            className="rounded-lg border border-destructive/25 bg-destructive/10 text-destructive px-3 py-2 text-[13px] flex items-center justify-between gap-2"
-          >
-            <span>{topErrorMessage}</span>
-            <button
-              type="button"
-              aria-label="关闭"
-              onClick={() => {
-                if (mutationError) onClearMutationError?.();
-                if (personDetail.actionError) personDetail.clearActionError();
-              }}
-              className="shrink-0 cursor-pointer"
+          <div className="px-3 pt-3">
+            <div
+              role="alert"
+              className="rounded-[8px] border border-destructive/25 bg-destructive/10 text-destructive px-3 py-2 text-[12px] flex items-center justify-between gap-2"
             >
-              <X size={14} aria-hidden="true" />
-            </button>
+              <span>{topErrorMessage}</span>
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={() => {
+                  if (mutationError) onClearMutationError?.();
+                  if (personDetail.actionError) personDetail.clearActionError();
+                }}
+                className="shrink-0 cursor-pointer"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
 
         {person.privacyRestricted === 'private' ? (
-          <div
-            data-testid="person-privacy-private-notice"
-            className="rounded-xl border border-border bg-muted/30 px-5 py-10 text-center space-y-2.5"
-          >
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Lock className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <p className="text-[14px] font-medium text-foreground">
-              该用户已设置隐私，隐藏了个人信息
-            </p>
-            <p className="text-[12px] text-muted-foreground">
-              仅本人与管理员可查看完整资料
-            </p>
-          </div>
-        ) : (
-          <>
-            {person.privacyRestricted === 'partial' && (
-              <div
-                data-testid="person-privacy-partial-notice"
-                className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300"
-              >
-                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>已设置部分可见，敏感信息已隐藏</span>
+          <div className="p-3">
+            <div
+              data-testid="person-privacy-private-notice"
+              className="rounded-[8px] border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] dark:bg-muted/30 px-5 py-10 text-center space-y-2.5"
+            >
+              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Lock className="h-5 w-5" aria-hidden="true" />
               </div>
-            )}
-
-        {/* 1. 基本资料 */}
-        <PersonVitalsSection
-          readOnly={readOnly}
-          person={person}
-          displayName={header.displayName}
-          collapsed={vitalsCollapsed}
-          onToggleCollapse={() => toggleSection('vitals')}
-          onEditName={() => vitals.openEdit('name')}
-          onEditGender={() => vitals.openEdit('gender')}
-          onEditBirth={vitals.openBirthEvent}
-          onEditDeath={vitals.openDeathEvent}
-          onEditBurial={vitals.openBurialEvent}
-        />
-
-        {/* 2. 详细资料（名号 + 属性平铺展示；空态默认折叠） */}
-        <PersonBasicInfoSection
-          readOnly={readOnly}
-          aliases={detailSections.aliases}
-          attributes={detailSections.attributes}
-          collapsed={basicInfoCollapsed}
-          onToggleCollapse={() =>
-            setBasicInfoCollapseOverride({
-              personId: person.id,
-              collapsed: !basicInfoCollapsed,
-            })
-          }
-          onCreateBasicInfo={attributes.openCreate}
-          onEditAlias={attributes.openEditAlias}
-          onEditAttribute={attributes.openEdit}
-        />
-
-        {/* 3. 事件（非生卒葬个人事件 + 夫妻事件；空态默认折叠） */}
-        <PersonEventsSection
-          readOnly={readOnly}
-          events={detailSections.events}
-          collapsed={eventsCollapsed}
-          onToggleCollapse={() =>
-            setEventsCollapseOverride({
-              personId: person.id,
-              collapsed: !eventsCollapsed,
-            })
-          }
-          onCreateEvent={events.openCreate}
-          onEditPersonalEvent={events.openEditPersonal}
-          onEditCoupleEvent={events.openEditCouple}
-        />
-
-        {/* 4. 家庭成员（默认折叠） */}
-        {family.model && (!readOnly || family.model.hasAnyFamily) && (
-          <PersonSectionCard
-            testId="section-card-family"
-            title="家庭成员"
-            collapsed={familyCollapsed}
-            onToggleCollapse={() => toggleSection('family')}
-            collapsedCount={family.model.totalMemberCount}
-          >
+              <p className="text-[13px] font-medium text-[#1F293A] dark:text-foreground">
+                该用户已设置隐私，隐藏了个人信息
+              </p>
+              <p className="text-[12px] text-[#6A7184]">
+                仅本人与管理员可查看完整资料
+              </p>
+            </div>
+          </div>
+        ) : events.editContext ? (
+          <div className="p-3">
+            <PersonEventSubView
+              projectId={projectId}
+              context={events.editContext}
+              personDisplayName={events.targetDisplayName}
+              allPersons={allPersons}
+              spouseOptions={events.spouseOptions}
+              personMediaItems={personDetail.mediaItems}
+              onPersonMediaChanged={() => void personDetail.retryMedia()}
+              errorMessage={mutationError}
+              onClose={events.closeEdit}
+              onSubmit={events.submit}
+              onDelete={events.remove}
+            />
+          </div>
+        ) : attributes.modalContext ? (
+          <div className="p-3">
+            <PersonAttributeSubView
+              context={attributes.modalContext}
+              actionError={mutationError}
+              onClose={attributes.closeModal}
+              onSaveAlias={aliases.save}
+              onDeleteAlias={aliases.remove}
+              onCreateAttribute={attributes.create}
+              onUpdateAttribute={attributes.update}
+              onDeleteAttribute={attributes.remove}
+            />
+          </div>
+        ) : familySubViewOpen && family.model ? (
+          <div data-testid="person-family-subview" className="p-3">
             <PersonFamilySection
               key={person.id}
               model={family.model}
@@ -607,131 +443,282 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   : undefined
               }
             />
-          </PersonSectionCard>
-        )}
+          </div>
+        ) : (
+          <>
+            {/* 顶部无标题身份摘要块（NocoDB 同款单条 1px 底部分割线） */}
+            <div
+              data-testid="person-identity-summary"
+              className="p-3 border-b border-[#E7E7E9] dark:border-border"
+            >
+              <div className="flex items-center gap-3">
+                {readOnly ? (
+                  <div className="relative rounded-full shrink-0">
+                    <PersonAvatarPortrait
+                      avatarUrl={avatarUrl}
+                      displayName={header.displayName}
+                      gender={gender}
+                      sizeClass="w-10 h-10"
+                      textClass="text-[15px]"
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => portrait.setOpen(true)}
+                    aria-label="管理肖像"
+                    className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <PersonAvatarPortrait
+                      avatarUrl={avatarUrl}
+                      displayName={header.displayName}
+                      gender={gender}
+                      sizeClass="w-10 h-10"
+                      textClass="text-[15px]"
+                    />
+                    <span
+                      className={cn(
+                        'absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white dark:bg-card border border-[#E7E7E9] dark:border-border text-[#6A7184] group-hover:text-primary flex items-center justify-center transition-opacity',
+                        avatarUrl
+                          ? 'opacity-0 group-hover:opacity-100'
+                          : 'opacity-100',
+                      )}
+                    >
+                      <Camera size={9} aria-hidden="true" />
+                    </span>
+                  </button>
+                )}
 
-        {/* 4. 传记（纯净全文 + 统一悬停编辑交互） */}
-        <PersonSectionCard
-          testId="section-card-biography"
-          title="传记"
-          collapsed={bioCollapsed}
-          onToggleCollapse={() => toggleSection('biography')}
-        >
-          {!readOnly && biography.editing ? (
-            <div className="space-y-2">
-              <Textarea
-                autoFocus
-                rows={4}
-                value={biography.draft}
-                onChange={(e) => biography.setDraft(e.target.value)}
-                disabled={biography.saving}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                    void biography.commit();
-                  }
-                  if (e.key === 'Escape') {
-                    biography.cancel();
-                  }
-                }}
-                className="w-full rounded-md border border-border bg-card px-3 py-2 text-[14px] text-foreground leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y disabled:opacity-60"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  disabled={biography.saving || !biography.auto}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={biography.regenerateDraft}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-card text-[12px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw size={12} aria-hidden="true" />
-                  <span>重新自动生成</span>
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={biography.saving}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={biography.cancel}
-                    className="px-2.5 py-1 rounded-md border border-border bg-card text-[12px] text-foreground hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    disabled={biography.saving}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => void biography.commit()}
-                    className="px-2.5 py-1 rounded-md bg-primary text-primary-foreground text-[12px] font-medium cursor-pointer disabled:opacity-50"
-                  >
-                    {biography.saving ? '保存中…' : '保存'}
-                  </button>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span className="text-[14px] font-semibold text-[#1F293A] dark:text-foreground truncate">
+                      {header.displayName}
+                    </span>
+                    {generation !== null && (
+                      <span
+                        data-testid="header-generation-badge"
+                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F3F4F6] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground leading-none tabular-nums shrink-0"
+                      >
+                        {generation}世
+                      </span>
+                    )}
+                    {header.rankBadge && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F3F4F6] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground leading-none shrink-0">
+                        {header.rankBadge}
+                      </span>
+                    )}
+                    {isSelfBound ? (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
+                        我
+                      </span>
+                    ) : selfBinding?.kinshipTitle ? (
+                      <span
+                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium leading-none shrink-0"
+                        title={`相对于我的亲属称谓：${selfBinding.kinshipTitle}`}
+                      >
+                        {selfBinding.kinshipTitle}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-1 flex items-center gap-2 flex-wrap">
+                    <span className="text-[12px] text-[#6A7184] dark:text-muted-foreground tabular-nums leading-none">
+                      {lifespanText}
+                    </span>
+                    {pendingBindRequest?.isThisPerson ? (
+                      <span className="inline-flex items-center gap-1.5 text-[11.5px] leading-none">
+                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                          审批中
+                        </span>
+                        {onWithdrawBindRequest && (
+                          <button
+                            type="button"
+                            disabled={bindingBusy}
+                            data-testid="person-drawer-withdraw-bind-btn"
+                            onClick={() =>
+                              onWithdrawBindRequest(pendingBindRequest.id)
+                            }
+                            className="text-[#6A7184] hover:text-destructive underline-offset-2 hover:underline cursor-pointer disabled:opacity-50"
+                          >
+                            撤回
+                          </button>
+                        )}
+                      </span>
+                    ) : canSelfBindDirect && onSelfBind ? (
+                      <button
+                        type="button"
+                        disabled={bindingBusy}
+                        data-testid="person-drawer-self-bind-btn"
+                        onClick={() => onSelfBind(person.id)}
+                        className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
+                      >
+                        绑定为我
+                      </button>
+                    ) : canRequestBind && onRequestBind ? (
+                      <button
+                        type="button"
+                        disabled={bindingBusy}
+                        data-testid="person-drawer-request-bind-btn"
+                        onClick={() => onRequestBind(person.id)}
+                        className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
+                      >
+                        申请绑定
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </div>
-          ) : biography.displayed ? (
-            <PersonEditableItem
-              testId="biography-editable-content"
-              readOnly={readOnly}
-              ariaHasPopup={undefined}
-              ariaLabel="编辑传记"
-              onClick={handleStartEditBio}
-            >
-              <p className="text-[14px] text-foreground leading-6 whitespace-pre-wrap break-words">
-                {biography.displayed}
-              </p>
-            </PersonEditableItem>
-          ) : readOnly ? (
-            <div className="px-2 py-1 text-[13px] text-muted-foreground">
-              暂无传记
-            </div>
-          ) : (
-            <div className="px-2 py-1">
-              <PersonInlineAddButton
-                label="添加传记"
-                testId="biography-add-button"
-                onClick={handleStartEditBio}
-              />
-            </div>
-          )}
-        </PersonSectionCard>
 
-        {/* 5. 照片 */}
-        {projectId && (
-          <PersonGallerySection
-            readOnly={readOnly}
-            projectId={projectId}
-            personName={header.displayName}
-            items={personDetail.mediaItems}
-            eventLabelById={
-              new Map<string, string>([
-                ...(person.events ?? []).map(
-                  (ev): [string, string] => [
-                    ev.id,
-                    resolveEventDisplayTitle(ev.type, ev.subType),
-                  ],
-                ),
-                ...detailSections.events.map(
-                  (ev): [string, string] => [ev.id, ev.title],
-                ),
-              ])
-            }
-            loading={personDetail.mediaStatus === 'loading'}
-            errorMessage={personDetail.mediaError}
-            actionError={personDetail.actionError}
-            onRetry={() => void personDetail.retryMedia()}
-            collapsed={galleryCollapsed}
-            onToggleCollapse={() => toggleSection('gallery')}
-            onUploadFile={async (file) => {
-              const result = await personDetail.uploadGalleryImage(file);
-              if (!result.item) {
-                throw new Error(result.error || '上传图片失败，请重试');
-              }
-              return result.item;
-            }}
-            onSetAsAvatar={personDetail.setGalleryItemAsAvatar}
-            onDeleteLink={personDetail.deleteMediaLink}
-          />
-        )}
+            {/* 扁平无框分组流（gap-5 = 20px，零组间分割线） */}
+            <div className="p-3 flex flex-col gap-5">
+              {person.privacyRestricted === 'partial' && (
+                <div
+                  data-testid="person-privacy-partial-notice"
+                  className="flex items-start gap-2 rounded-[8px] border border-amber-500/30 bg-amber-500/8 px-2.5 py-2 text-[12px] text-amber-800 dark:text-amber-300"
+                >
+                  <ShieldAlert
+                    className="h-4 w-4 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>已设置部分可见，敏感信息已隐藏</span>
+                </div>
+              )}
+
+              {/* 1. 基本资料（行内直编 + 分段控件 + 生卒葬下钻） */}
+              <PersonVitalsSection
+                readOnly={readOnly}
+                person={person}
+                clanSurname={clanSurname}
+                graphIndex={effectiveGraphIndex}
+                onSaveVitalMutation={(mutation) =>
+                  onUpdatePersonAggregate(person.id, mutation)
+                }
+                onEditBirth={vitals.openBirthEvent}
+                onEditDeath={vitals.openDeathEvent}
+                onEditBurial={vitals.openBurialEvent}
+              />
+
+              {/* 2. 详细资料（称谓 + 属性，点击下钻） */}
+              <PersonBasicInfoSection
+                readOnly={readOnly}
+                aliases={detailSections.aliases}
+                attributes={detailSections.attributes}
+                onCreateBasicInfo={attributes.openCreate}
+                onEditAlias={attributes.openEditAlias}
+                onEditAttribute={attributes.openEdit}
+              />
+
+              {/* 3. 事件（点击下钻） */}
+              <PersonEventsSection
+                readOnly={readOnly}
+                events={detailSections.events}
+                onCreateEvent={events.openCreate}
+                onEditPersonalEvent={events.openEditPersonal}
+                onEditCoupleEvent={events.openEditCouple}
+              />
+
+              {/* 4. 家庭成员（一级摘要计数入口，点击下钻） */}
+              {showFamilySection && (
+                <InspectorSection testId="section-family" title="家庭成员">
+                  <InspectorPropertyRow label="成员">
+                    <InspectorDrillButton
+                      testId="family-drill-trigger"
+                      value={
+                        familyCount > 0 ? `共 ${familyCount} 位` : '暂无家庭成员'
+                      }
+                      ariaLabel="查看与编辑家庭成员"
+                      onClick={openFamilySubView}
+                    />
+                  </InspectorPropertyRow>
+                </InspectorSection>
+              )}
+
+              {/* 5. 传记（一级扁平直编，失焦自动保存） */}
+              <InspectorSection
+                testId="section-biography"
+                title="传记"
+                action={
+                  !readOnly && biography.auto ? (
+                    <button
+                      type="button"
+                      disabled={biography.saving}
+                      onClick={() => void biography.regenerateDraft()}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] text-[12px] font-medium text-[#6A7184] hover:text-primary hover:bg-primary/8 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw size={11.5} aria-hidden="true" />
+                      <span>自动生成</span>
+                    </button>
+                  ) : undefined
+                }
+              >
+                {readOnly ? (
+                  biography.displayed ? (
+                    <p
+                      data-testid="biography-readonly-content"
+                      className="text-[13px] text-[#374151] dark:text-foreground leading-[20px] whitespace-pre-wrap break-words"
+                    >
+                      {biography.displayed}
+                    </p>
+                  ) : (
+                    <div className="text-[12.5px] text-[#9CA3AF]">暂无传记</div>
+                  )
+                ) : (
+                  <Textarea
+                    data-testid="biography-inline-textarea"
+                    rows={4}
+                    value={biography.draft}
+                    placeholder="填写人物传记，失焦自动保存…"
+                    disabled={biography.saving}
+                    onChange={(e) => biography.setDraft(e.target.value)}
+                    onBlur={() => void biography.commit()}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="w-full rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 py-2 text-[13px] text-[#1F293A] dark:text-foreground leading-[20px] placeholder:text-[#9CA3AF] focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 resize-y disabled:opacity-60"
+                  />
+                )}
+              </InspectorSection>
+
+              {/* 6. 照片 */}
+              {projectId && (
+                <PersonGallerySection
+                  readOnly={readOnly}
+                  projectId={projectId}
+                  personName={header.displayName}
+                  items={personDetail.mediaItems}
+                  eventLabelById={
+                    new Map<string, string>([
+                      ...(person.events ?? []).map(
+                        (ev): [string, string] => [
+                          ev.id,
+                          resolveEventDisplayTitle(ev.type, ev.subType),
+                        ],
+                      ),
+                      ...detailSections.events.map(
+                        (ev): [string, string] => [ev.id, ev.title],
+                      ),
+                    ])
+                  }
+                  loading={personDetail.mediaStatus === 'loading'}
+                  errorMessage={personDetail.mediaError}
+                  actionError={personDetail.actionError}
+                  onRetry={() => void personDetail.retryMedia()}
+                  onUploadFile={async (file) => {
+                    const result = await personDetail.uploadGalleryImage(file);
+                    if (!result.item) {
+                      throw new Error(result.error || '上传图片失败，请重试');
+                    }
+                    return result.item;
+                  }}
+                  onSetAsAvatar={personDetail.setGalleryItemAsAvatar}
+                  onDeleteLink={personDetail.deleteMediaLink}
+                />
+              )}
+            </div>
           </>
         )}
       </div>
@@ -765,95 +752,52 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onDeleteMediaLink={personDetail.deleteMediaLink}
           />
 
-          <PersonEventModal
-            projectId={projectId}
-            context={events.editContext}
-            personDisplayName={events.targetDisplayName}
-            allPersons={allPersons}
-            spouseOptions={events.spouseOptions}
-            personMediaItems={personDetail.mediaItems}
-            onPersonMediaChanged={() => void personDetail.retryMedia()}
-            errorMessage={mutationError}
-            onClose={events.closeEdit}
-            onSubmit={async (ctx, payload) => {
-              await events.submit(ctx, payload);
-              if (
-                payload.type !== 'birth' &&
-                payload.type !== 'death' &&
-                (payload.type !== 'burial' || ctx.mode === 'create')
-              ) {
-                setEventsCollapseOverride({ personId: person.id, collapsed: false });
-              }
-            }}
-            onDelete={events.remove}
-          />
-
-          <PersonVitalEditModal
-            field={vitals.quickEditField}
-            person={person}
-            clanSurname={clanSurname}
-            graphIndex={effectiveGraphIndex}
-            errorMessage={mutationError}
-            onClose={vitals.closeEdit}
-            onSave={(mutation) => onUpdatePersonAggregate(person.id, mutation)}
-          />
-
-          {family.model && onReorderChildren && (
-            <ChildrenRankModal
-              open={
-                rankReorderTarget === 'children' ||
-                (rankReorderTarget === 'siblings' &&
-                  Boolean(family.model.siblingReorder))
-              }
-              parentName={
-                rankReorderTarget === 'siblings' && family.model.siblingReorder
-                  ? family.model.siblingReorder.anchorParentName
-                  : header.displayName
-              }
-              childrenRows={
-                rankReorderTarget === 'siblings' && family.model.siblingReorder
-                  ? family.model.siblingReorder.rows
-                  : family.model.children
-              }
-              currentPersonId={
-                rankReorderTarget === 'siblings' ? person.id : undefined
-              }
-              relationTitlesByPersonId={relationTitlesByPersonId}
-              errorMessage={mutationError}
-              onClose={() => setRankReorderTarget(null)}
-              onSave={(childIds) => {
-                const targetParentId =
-                  rankReorderTarget === 'siblings' &&
-                  family.model?.siblingReorder
-                    ? family.model.siblingReorder.anchorParentId
-                    : person.id;
-                return onReorderChildren(targetParentId, childIds);
-              }}
-            />
-          )}
-
-          <PersonAttributeModal
-            context={attributes.modalContext}
-            actionError={topErrorMessage}
-            onClose={attributes.closeModal}
-            onSaveAlias={async (ctx, nextAlias) => {
-              const ok = await aliases.save(ctx, nextAlias);
-              if (ok) {
-                setBasicInfoCollapseOverride({ personId: person.id, collapsed: false });
-              }
-              return ok;
-            }}
-            onDeleteAlias={aliases.remove}
-            onCreateAttribute={async (payload) => {
-              const ok = await attributes.create(payload);
-              if (ok) {
-                setBasicInfoCollapseOverride({ personId: person.id, collapsed: false });
-              }
-              return ok;
-            }}
-            onUpdateAttribute={attributes.update}
-            onDeleteAttribute={attributes.remove}
-          />
+          {onReorderChildren &&
+            rankReorderTarget &&
+            (() => {
+              const target =
+                rankReorderTarget === 'children'
+                  ? family.model
+                    ? {
+                        parentId: person.id,
+                        rows: family.model.children,
+                        title: `调整${header.displayName}的儿女排行`,
+                      }
+                    : null
+                  : family.model?.siblingReorder
+                    ? {
+                        parentId: family.model.siblingReorder.parentId,
+                        rows: family.model.siblingReorder.rows,
+                        title: `调整${header.displayName}的兄妹排行`,
+                      }
+                    : null;
+              if (!target) return null;
+              return (
+                <ChildrenRankModal
+                  open
+                  onClose={() => setRankReorderTarget(null)}
+                  title={target.title}
+                  childrenRows={target.rows.map((row) => ({
+                    id: row.personId,
+                    displayName: row.displayName,
+                    gender: row.gender,
+                    birthYear: row.birthYear,
+                    birthOrder: row.birthOrder,
+                    relationTitle:
+                      relationTitlesByPersonId.get(row.personId) ?? null,
+                  }))}
+                  onSave={async (orderedIds) => {
+                    const ok = await onReorderChildren(
+                      target.parentId,
+                      orderedIds,
+                    );
+                    if (ok !== false) {
+                      setRankReorderTarget(null);
+                    }
+                  }}
+                />
+              );
+            })()}
         </>
       )}
     </aside>

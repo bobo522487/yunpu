@@ -8,6 +8,7 @@ export interface BookSidebarPublishStatus {
 export type BookSidebarActionType =
   | 'add_article'
   | 'add_lineage'
+  | 'add_canvas_page'
   | 'add_folder'
   | 'sync_all'
   | 'unpublish';

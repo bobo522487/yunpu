@@ -131,6 +131,9 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
         />
       );
     }
+    if (node.nodeType === 'canvas_page') {
+      return null;
+    }
     return (
       <CatalogLineageCard
         key={node.id}

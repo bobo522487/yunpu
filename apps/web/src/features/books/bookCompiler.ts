@@ -37,6 +37,7 @@ import type {
   BookEdition,
   BookLayoutConfig,
   BookRecord,
+  CatalogCanvasPageNode,
   CatalogLeafNode,
   CatalogSectionCode,
   CatalogSystemNode,
@@ -107,6 +108,64 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       pageNo: pages.length + 1,
     });
   }
+
+  const familyStatsSummary = (() => {
+    const memberIds = new Set<string>();
+    const generations = new Set<number>();
+    const chartKeys = Object.keys(personsByChart);
+    for (const list of Object.values(personsByChart)) {
+      for (const p of list ?? []) {
+        memberIds.add(p.id);
+        if (typeof p.generation === 'number' && p.generation > 0) {
+          generations.add(p.generation);
+        }
+      }
+    }
+    return {
+      members: memberIds.size,
+      generations: generations.size,
+      charts: chartKeys.length,
+      articles: Object.keys(articlesByKey).length,
+    };
+  })();
+
+  const appendCanvasPageNode = (
+    sectionCode: CatalogSectionCode,
+    volumeTitle: string,
+    leaf: CatalogCanvasPageNode,
+    chapterTitle?: string,
+  ) => {
+    const pageNo = pages.length + 1;
+    pages.push({
+      pageNo,
+      sourceNodeId: leaf.id,
+      type: 'canvas_page',
+      sectionCode,
+      headerTitle: leaf.displayTitle,
+      eyebrowTitle: chapterTitle || volumeTitle,
+      hallName: resolvedHall,
+      title: leaf.displayTitle,
+      canvasPage: {
+        gridLayout: leaf.gridLayout ?? 'single',
+        widgets: leaf.widgets ?? [],
+        stats: familyStatsSummary,
+        qrImageDataUrl,
+      },
+    });
+    if (leaf.inToc !== false) {
+      const entry = {
+        title: leaf.displayTitle,
+        sectionLabel: volumeTitle,
+        pageNo,
+        level: chapterTitle ? 3 : 2,
+      };
+      if (sectionCode === 'preface') {
+        prefaceTocEntries.push(entry);
+      } else {
+        tocEntries.push(entry);
+      }
+    }
+  };
 
   const appendSystemNode = (
     sectionCode: CatalogSectionCode,
@@ -225,6 +284,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
             appendArticleNode(sectionCode, vol.title, child, node.title);
           } else if (child.nodeType === 'system') {
             appendSystemNode(sectionCode, vol.title, child, node.title);
+          } else if (child.nodeType === 'canvas_page') {
+            appendCanvasPageNode(sectionCode, vol.title, child, node.title);
           } else {
             appendLineageNode(sectionCode, vol.title, child, node.title);
           }
@@ -241,6 +302,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         appendArticleNode(sectionCode, vol.title, node);
       } else if (node.nodeType === 'system') {
         appendSystemNode(sectionCode, vol.title, node);
+      } else if (node.nodeType === 'canvas_page') {
+        appendCanvasPageNode(sectionCode, vol.title, node);
       } else {
         appendLineageNode(sectionCode, vol.title, node);
       }

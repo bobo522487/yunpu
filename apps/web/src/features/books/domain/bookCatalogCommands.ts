@@ -1,5 +1,6 @@
 import { createEntityId } from '../../../lib/id';
 import type {
+  CatalogCanvasPageNode,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogLineageNode,
@@ -130,6 +131,23 @@ export type BookCatalogCommand =
       nodeId: string;
       updates: Partial<
         Pick<CatalogSystemNode, 'displayTitle' | 'inToc' | 'pageBreakBefore'>
+      >;
+    }
+  | {
+      type: 'add_canvas_page';
+      volumeId?: string;
+      sectionCode?: CatalogSectionCode;
+      chapterId?: string;
+      node: CatalogCanvasPageNode;
+    }
+  | {
+      type: 'update_canvas_page';
+      nodeId: string;
+      updates: Partial<
+        Pick<
+          CatalogCanvasPageNode,
+          'displayTitle' | 'inToc' | 'pageBreakBefore' | 'gridLayout' | 'widgets'
+        >
       >;
     }
   | {
@@ -307,6 +325,38 @@ export function applyBookCatalogCommand(
           ),
         ),
         changed: true,
+      };
+    }
+
+    case 'add_canvas_page': {
+      const volumeId = command.volumeId ?? command.sectionCode ?? 'preface';
+      return {
+        sections: buildUpdatedSections(
+          sections,
+          insertLeafNodes(volumes, volumeId, [command.node], command.chapterId),
+        ),
+      };
+    }
+
+    case 'update_canvas_page': {
+      const { nodeId, updates } = command;
+      return {
+        sections: buildUpdatedSections(
+          sections,
+          mapLeafNodes(volumes, (node) => {
+            if (node.id === nodeId && node.nodeType === 'canvas_page') {
+              return {
+                ...node,
+                ...updates,
+                displayTitle:
+                  updates.displayTitle !== undefined
+                    ? updates.displayTitle.trim() || node.displayTitle
+                    : node.displayTitle,
+              };
+            }
+            return node;
+          }),
+        ),
       };
     }
 

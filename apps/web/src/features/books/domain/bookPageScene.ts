@@ -13,7 +13,9 @@ import {
 } from '@yunpu/genealogy-core';
 import { formatPageNumberLabel } from '@/lib/banxinTypography';
 import type {
+  BookCanvasGridLayout,
   BookLayoutConfig,
+  BookWidgetInstance,
   BookLineageTreeVariant,
   BookRecord,
   CompiledLineageEntry,
@@ -245,12 +247,28 @@ export interface LineageTablePageScene {
   eulerGridPage?: EulerRegisterPageData;
 }
 
+export interface CanvasPageScene {
+  kind: 'canvas_page';
+  title: string;
+  sourceNodeId?: string;
+  gridLayout: BookCanvasGridLayout;
+  widgets: BookWidgetInstance[];
+  stats?: {
+    members: number;
+    generations: number;
+    charts: number;
+    articles: number;
+  };
+  qrImageDataUrl?: string;
+}
+
 export type PageBodyRenderScene =
   | TocPageScene
   | ArticlePageScene
   | LineageIndexPageScene
   | LineageTreePageScene
-  | LineageTablePageScene;
+  | LineageTablePageScene
+  | CanvasPageScene;
 
 export interface PageRenderScene {
   chrome: PageChromeSpec;
@@ -458,6 +476,16 @@ export function buildPageRenderScene(options: {
           showSectionPrefix: false,
         };
       }),
+    };
+  } else if (vm.type === 'canvas_page') {
+    body = {
+      kind: 'canvas_page',
+      title: page.title || page.headerTitle || '组件页',
+      sourceNodeId: page.sourceNodeId,
+      gridLayout: page.canvasPage?.gridLayout ?? 'single',
+      widgets: page.canvasPage?.widgets ?? [],
+      stats: page.canvasPage?.stats,
+      qrImageDataUrl: page.canvasPage?.qrImageDataUrl,
     };
   } else if (vm.type === 'lineage_index') {
     const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;

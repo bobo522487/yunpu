@@ -42,6 +42,7 @@ import type {
   LineageSubTableConfig,
 } from '../types';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
+import { BookCanvasPageInspector } from './BookCanvasPageInspector';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
 
@@ -63,6 +64,7 @@ export interface BookContextualEditPaneProps {
   ) => { blockedReason?: string };
   onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
   onRequestAddArticle: (volumeId: string, chapter?: CatalogChapterNode) => void;
+  onRequestAddCanvasWidget?: (nodeId: string) => void;
   selectedComponentId?: string | null;
   onClearComponentSelection?: () => void;
   onCommitComponentText?: (componentId: string, nextValue: string) => void;
@@ -563,6 +565,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   dispatchCatalogCommand,
   onSelectTarget,
   onRequestAddArticle,
+  onRequestAddCanvasWidget,
   selectedComponentId = null,
   onClearComponentSelection,
   onCommitComponentText,
@@ -600,6 +603,53 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           onCommitText={onCommitComponentText}
           onToggleVisibility={onToggleComponentVisibility}
           onUpdateStyle={onUpdateComponentStyle}
+        />
+      );
+    }
+
+    if (target.kind === 'canvas_page') {
+      const found = findCatalogNode(book, target.nodeId);
+      const canvasNode =
+        found?.leaf?.nodeType === 'canvas_page' ? found.leaf : null;
+      if (!canvasNode) {
+        return (
+          <InspectorPaneShell
+            section={breadcrumb.section}
+            title={breadcrumb.title}
+          >
+            <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
+              未找到该组件页
+            </div>
+          </InspectorPaneShell>
+        );
+      }
+      return (
+        <BookCanvasPageInspector
+          node={canvasNode}
+          selectedWidgetId={target.widgetId ?? null}
+          canWrite={canWrite}
+          onSelectWidget={(widgetId) =>
+            onSelectTarget({
+              kind: 'canvas_page',
+              nodeId: canvasNode.id,
+              widgetId: widgetId ?? undefined,
+            })
+          }
+          onUpdateNode={(updates) =>
+            dispatchCatalogCommand(book.id, {
+              type: 'update_canvas_page',
+              nodeId: canvasNode.id,
+              updates,
+            })
+          }
+          onRequestAddWidget={() => onRequestAddCanvasWidget?.(canvasNode.id)}
+          onRemovePage={() => {
+            dispatchCatalogCommand(book.id, {
+              type: 'remove_node',
+              nodeId: canvasNode.id,
+            });
+            onSelectTarget({ kind: 'global' });
+          }}
         />
       );
     }

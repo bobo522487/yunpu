@@ -11,6 +11,7 @@ import {
   FilePlus,
   FolderPlus,
   GitFork,
+  LayoutGrid,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -554,6 +555,17 @@ export const BookListPanel: React.FC = () => {
                             >
                               <GitFork size={13} aria-hidden="true" />
                               <span>添加世系页面</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              data-testid="book-sidebar-add-canvas-page-btn"
+                              onSelect={() => {
+                                setActiveBookCollapsed(false);
+                                dispatchBookAction(book.id, 'add_canvas_page');
+                              }}
+                              className="gap-2 text-[12px]"
+                            >
+                              <LayoutGrid size={13} aria-hidden="true" />
+                              <span>新建组件页（自由拼装）</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onSelect={() => {

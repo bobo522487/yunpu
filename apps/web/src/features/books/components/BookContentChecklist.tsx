@@ -78,7 +78,7 @@ import { BookContentChecklistVolume } from './BookContentChecklistVolume';
 
 export interface BookChecklistExternalAction {
   id: number;
-  type: 'add_article' | 'add_lineage' | 'add_folder';
+  type: 'add_article' | 'add_lineage' | 'add_canvas_page' | 'add_folder';
 }
 
 export interface BookContentChecklistProps {
@@ -120,6 +120,10 @@ export interface BookContentChecklistProps {
   variant?: 'standalone' | 'sidebar-tree';
   /** 来自左侧谱书节点 `+` 菜单的外部快捷指令 */
   externalAction?: BookChecklistExternalAction | null;
+  selectedCanvasWidgetId?: string | null;
+  onSelectCanvasWidget?: (nodeId: string, widgetId: string | null) => void;
+  onRequestAddCanvasPage?: (volumeId: string) => void;
+  onRequestAddCanvasWidget?: (nodeId: string) => void;
 }
 
 interface ArticleModalTarget {
@@ -165,6 +169,10 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   hideGlobalActions = false,
   variant = 'standalone',
   externalAction = null,
+  selectedCanvasWidgetId = null,
+  onSelectCanvasWidget,
+  onRequestAddCanvasPage,
+  onRequestAddCanvasWidget,
 }) => {
   const isFlatTree = variant === 'sidebar-tree';
   const volumes = useMemo(
@@ -410,6 +418,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       setArticleModalTarget({ volume: defaultBodyVolume });
     } else if (externalAction.type === 'add_lineage' && defaultLineageVolume) {
       setLineageModalTarget(defaultLineageVolume);
+    } else if (
+      externalAction.type === 'add_canvas_page' &&
+      defaultBodyVolume
+    ) {
+      onRequestAddCanvasPage?.(defaultBodyVolume.id);
     } else if (externalAction.type === 'add_folder' && defaultBodyVolume) {
       setCollapsedSections((prev) => ({
         ...prev,
@@ -417,7 +430,12 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       }));
       setAddFolderTriggerSeq((seq) => seq + 1);
     }
-  }, [externalAction, defaultBodyVolume, defaultLineageVolume]);
+  }, [
+    externalAction,
+    defaultBodyVolume,
+    defaultLineageVolume,
+    onRequestAddCanvasPage,
+  ]);
 
   const selectAndJump = (itemKey: string, pageNo: number) => {
     setSelectedItemState({ bookId: book.id, key: itemKey });
@@ -878,6 +896,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     })
                   }
                   onRequestDelete={setPendingDelete}
+                  selectedCanvasWidgetId={selectedCanvasWidgetId}
+                  onSelectCanvasWidget={onSelectCanvasWidget}
+                  onRequestAddCanvasWidget={onRequestAddCanvasWidget}
                 />
               );
               const indexPageLabel = formatCatalogPageRange(

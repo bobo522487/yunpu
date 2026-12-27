@@ -6,7 +6,8 @@ import {
   readCanvasComponentText,
   resolveCanvasComponentSpec,
 } from '../domain/bookCanvasComponentRegistry';
-import type { BookLayoutConfig, BookRecord } from '../types';
+import { getBookWidgetDefinition } from '../domain/bookWidgetRegistry';
+import type { BookLayoutConfig, BookRecord, BookWidgetType } from '../types';
 
 interface OverlayRect {
   left: number;
@@ -35,6 +36,13 @@ function findCanvasTargetElement(
   root: HTMLElement | null,
 ): { element: HTMLElement; componentId: string } | null {
   if (!(eventTarget instanceof HTMLElement) || !root) return null;
+  const widgetEl = eventTarget.closest<HTMLElement>('[data-canvas-widget]');
+  if (widgetEl && root.contains(widgetEl)) {
+    const widgetId = widgetEl.getAttribute('data-canvas-widget');
+    if (widgetId) {
+      return { element: widgetEl, componentId: `widget:${widgetId}` };
+    }
+  }
   const fieldEl = eventTarget.closest<HTMLElement>('[data-field]');
   if (fieldEl && root.contains(fieldEl)) {
     const id = fieldEl.getAttribute('data-field');
@@ -71,11 +79,32 @@ function queryComponentElement(
   container: HTMLElement,
   componentId: string,
 ): HTMLElement | null {
+  if (componentId.startsWith('widget:')) {
+    const widgetId = componentId.slice('widget:'.length).replace(/"/g, '\\"');
+    return container.querySelector<HTMLElement>(
+      `[data-canvas-widget="${widgetId}"]`,
+    );
+  }
   const safeId = componentId.replace(/"/g, '\\"');
   return (
     container.querySelector<HTMLElement>(`[data-field="${safeId}"]`) ??
     container.querySelector<HTMLElement>(`[data-canvas-block="${safeId}"]`)
   );
+}
+
+function resolveCanvasWidgetLabel(
+  container: HTMLElement | null,
+  componentId: string | null,
+): string | null {
+  if (!container || !componentId || !componentId.startsWith('widget:')) {
+    return null;
+  }
+  const el = queryComponentElement(container, componentId);
+  const wType = el?.getAttribute('data-canvas-widget-type') as BookWidgetType | null;
+  if (wType) {
+    return getBookWidgetDefinition(wType).label;
+  }
+  return '画布组件';
 }
 
 /**
@@ -194,6 +223,14 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
   const hoveredSpec = resolveCanvasComponentSpec(hoveredId);
   const selectedSpec = resolveCanvasComponentSpec(selectedComponentId);
   const editingSpec = resolveCanvasComponentSpec(editingId);
+  const hoveredWidgetLabel = hoveredSpec
+    ? null
+    : resolveCanvasWidgetLabel(containerRef.current, hoveredId);
+  const selectedWidgetLabel = selectedSpec
+    ? null
+    : resolveCanvasWidgetLabel(containerRef.current, selectedComponentId);
+  const hoveredLabel = hoveredSpec?.label ?? hoveredWidgetLabel;
+  const selectedLabel = selectedSpec?.label ?? selectedWidgetLabel;
   const toolbarBelow = selectedRect ? selectedRect.top < 44 : false;
 
   return (
@@ -254,10 +291,10 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
       {children}
 
       {/* Hover dashed frame + component label */}
-      {hoveredSpec && hoverRect && (
+      {hoveredLabel && hoveredId && hoverRect && (
         <div
           aria-hidden="true"
-          data-testid={`canvas-hover-frame-${hoveredSpec.id}`}
+          data-testid={`canvas-hover-frame-${hoveredId}`}
           className="pointer-events-none absolute z-20 rounded-[2px] border border-dashed border-primary/75"
           style={{
             left: `${hoverRect.left - 2}px`,
@@ -267,17 +304,17 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
           }}
         >
           <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-primary px-1.5 py-0.5 text-[12px] leading-none font-medium text-primary-foreground shadow-xs">
-            {hoveredSpec.label}
+            {hoveredLabel}
           </span>
         </div>
       )}
 
       {/* Selected solid frame + floating micro-toolbar */}
-      {selectedSpec && selectedRect && (
+      {selectedLabel && selectedComponentId && selectedRect && (
         <>
           <div
             aria-hidden="true"
-            data-testid={`canvas-selected-frame-${selectedSpec.id}`}
+            data-testid={`canvas-selected-frame-${selectedComponentId}`}
             className="pointer-events-none absolute z-20 rounded-[2px] border-[1.5px] border-primary shadow-[0_0_0_2px_rgba(37,99,235,0.12)]"
             style={{
               left: `${selectedRect.left - 2}px`,
@@ -299,10 +336,10 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
             }}
           >
             <span className="px-1 font-medium text-primary whitespace-nowrap">
-              {selectedSpec.label}
+              {selectedLabel}
             </span>
 
-            {canWrite && selectedSpec.textBinding && onCommitText && (
+            {canWrite && selectedSpec?.textBinding && onCommitText && (
               <button
                 type="button"
                 data-testid="canvas-toolbar-inline-edit-btn"
@@ -314,7 +351,7 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
               </button>
             )}
 
-            {canWrite && isCanvasComponentHideable(selectedSpec) && onHideComponent && (
+            {canWrite && selectedSpec && isCanvasComponentHideable(selectedSpec) && onHideComponent && (
               <button
                 type="button"
                 data-testid="canvas-toolbar-hide-btn"
@@ -328,6 +365,7 @@ export const BookCanvasDesignOverlay: React.FC<BookCanvasDesignOverlayProps> = (
             )}
 
             {canWrite &&
+              selectedSpec &&
               hasCanvasComponentStyleOverride(selectedSpec, layout) &&
               onResetStyle && (
                 <button

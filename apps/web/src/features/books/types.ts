@@ -6,6 +6,10 @@ import type {
 } from '@yunpu/genealogy-core';
 import type {
   BookBindingStyle,
+  BookCanvasGridLayout,
+  BookWidgetInstance,
+  BookWidgetTimelineItem,
+  BookWidgetType,
   BookFrontMatterStyle,
   BookPageTemplates,
   BookBorderStyle,
@@ -29,6 +33,7 @@ import type {
   FrontMatterFieldTypography,
   FrontMatterFontFamily,
   CatalogArticleNode,
+  CatalogCanvasPageNode,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogLineageNode,
@@ -47,6 +52,10 @@ export type BookStep = 'catalog' | 'layout' | 'editions';
 
 export type {
   BookBindingStyle,
+  BookCanvasGridLayout,
+  BookWidgetInstance,
+  BookWidgetTimelineItem,
+  BookWidgetType,
   BookFrontMatterStyle,
   BookPageTemplates,
   CoreFrontMatterFieldTypography,
@@ -71,6 +80,7 @@ export type {
   FrontMatterFieldTypography,
   FrontMatterFontFamily,
   CatalogArticleNode,
+  CatalogCanvasPageNode,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogLineageNode,
@@ -294,6 +304,18 @@ export type CompiledPage = SharedCompiledPage & {
   treeCrossPageBuses?: VerticalCrossPageBus[];
   /** 欧式竖排世系图右侧世数牌匾显隐（对页左页延续隐藏，ADR-0186 Q6） */
   showTierPlaques?: boolean;
+  /** 组件页（Canvas Page）编译载荷（ADR-0202） */
+  canvasPage?: {
+    gridLayout: BookCanvasGridLayout;
+    widgets: BookWidgetInstance[];
+    stats?: {
+      members: number;
+      generations: number;
+      charts: number;
+      articles: number;
+    };
+    qrImageDataUrl?: string;
+  };
 };
 
 export type BookEdition = Omit<

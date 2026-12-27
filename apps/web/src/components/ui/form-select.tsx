@@ -15,6 +15,7 @@ import { FIELD_CONTROL_CLASS } from './field-styles';
 export interface FormSelectOption {
   value: string;
   label: string;
+  shortLabel?: string;
   disabled?: boolean;
 }
 
@@ -345,7 +346,9 @@ export const FormSelect: React.FC<FormSelectProps> = ({
         )}
       >
         <span className="truncate">
-          {selectedOption ? selectedOption.label : placeholder}
+          {selectedOption
+            ? (selectedOption.shortLabel ?? selectedOption.label)
+            : placeholder}
         </span>
         <ChevronDown
           size={size === 'xs' ? 12 : 14}

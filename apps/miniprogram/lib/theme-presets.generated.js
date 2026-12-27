@@ -23,7 +23,7 @@ const CHROME_PALETTES = {
     "tabBg": "#ffffff",
     "tabBorder": "black",
     "tabColor": "#5e6b75",
-    "tabSelectedColor": "#007b9d"
+    "tabSelectedColor": "#3366ff"
   },
   "default:dark": {
     "bg": "#111315",
@@ -32,7 +32,7 @@ const CHROME_PALETTES = {
     "tabBg": "#141619",
     "tabBorder": "white",
     "tabColor": "#949ba4",
-    "tabSelectedColor": "#4fa3c7"
+    "tabSelectedColor": "#779eff"
   },
   "solar-dusk:light": {
     "bg": "#f8f4ec",

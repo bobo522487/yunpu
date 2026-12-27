@@ -107,3 +107,17 @@
 2. **细线网格表格密度原语（`Table`）**：
    - `Table` 外框统一为 `rounded-lg border border-border bg-card`，表头 `32px`（`h-8 bg-[var(--surface-subtle)]`）、数据行 `36px`（`h-9`），单元格启用 `1px` 细线纵横网格分隔（`border-r border-border/60 last:border-r-0`）与 `--surface-hover` / `--surface-active` 交互态。
    - `ProjectMembersDirectorySection` 成员名录表切换至统一 `Table` 细线网格原语。
+
+## 2026-12-27 修订（默认主题色完全对齐 NocoDB 品牌蓝 `#3366FF`）
+
+从 NocoDB 实测 `:root` 样式表提取完整品牌色阶（`--color-brand-500: #3366ff`、`--color-brand-600: #2952cc`、`--color-brand-50: #f0f3ff`），更新单一设计令牌源 `packages/design-tokens/tokens.json` 并同步 4 份派生产物：
+
+- **浅色默认主题（`default-light`）**：
+  - `--primary` / `--ring`：`oklch(0.5726 0.2338 265.28)`（精确 `#3366ff`，与纯白对比度 `4.68:1`，满足 WCAG AA）。
+  - `--primary-foreground`：`oklch(1.0000 0 0)`（纯白 `#ffffff`）。
+  - `--surface-active`：`oklch(0.9654 0.0164 274.82)`（精确 `#f0f3ff`，NocoDB `--nc-bg-brand` 选中浅蓝底）。
+  - `--accent` / `--accent-foreground`：`#e4ecff` / `#2952cc`（NocoDB `--color-brand-600`，在 `#f0f3ff` 与纯白底上对比度 `5.98:1` / `6.62:1`）。
+  - `--shadow-focus-halo` / `--shadow-field-focus`：`0 0 0 2px rgb(51 102 255 / 0.18)`。
+- **深色默认主题（`default-dark`）**：
+  - `--primary` / `--ring`：`oklch(0.7150 0.1550 267.00)`（`#779eff`）、`--accent` `#1f2d50`、`--accent-foreground` `#bdd2ff`、`--surface-active` `#202e53`，全项通过 WCAG AA（≥ `6.29:1`）。
+- **小程序同步**：`tokens.wxss`、`theme.json`、`theme-presets.generated.js` 同步切换至 `#3366ff`（浅色）与 `#779eff`（深色）。

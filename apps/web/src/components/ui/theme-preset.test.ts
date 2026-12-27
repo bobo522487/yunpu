@@ -105,7 +105,7 @@ function expectCoolSlateHueRange(
     expect(color.h, `${mode} ${token} hue=${color.h}`).toBeGreaterThanOrEqual(
       215
     );
-    expect(color.h, `${mode} ${token} hue=${color.h}`).toBeLessThanOrEqual(268);
+    expect(color.h, `${mode} ${token} hue=${color.h}`).toBeLessThanOrEqual(276);
   }
 }
 
@@ -121,7 +121,7 @@ describe('青灰（default）主题令牌与对比度契约（ADR-0023 / ADR-015
     /\.dark,\s*\.dark\[data-preset='default'\]\s*\{/
   );
 
-  it('浅色主色维持青蓝色相（218°–232°），与 --lineage-male 保持区分且通过 WCAG AA ≥ 4.7:1', () => {
+  it('浅色主色对齐 NocoDB 品牌蓝 #3366FF（260°–270°），与 --lineage-male 色相区分且通过 WCAG AA ≥ 4.5:1', () => {
     const primary = readOklchToken(defaultLight, '--primary');
     const primaryFg = readOklchToken(defaultLight, '--primary-foreground');
     const card = readOklchToken(defaultLight, '--card');
@@ -131,15 +131,15 @@ describe('青灰（default）主题令牌与对比度契约（ADR-0023 / ADR-015
     const accent = readOklchToken(defaultLight, '--accent');
     const accentFg = readOklchToken(defaultLight, '--accent-foreground');
 
-    expect(primary.h).toBeGreaterThanOrEqual(218);
-    expect(primary.h).toBeLessThanOrEqual(232);
+    expect(primary.h).toBeGreaterThanOrEqual(260);
+    expect(primary.h).toBeLessThanOrEqual(270);
     expect(male.h).toBe(220);
-    // --primary 比 --lineage-male 明确更深，保证选中框/按钮与男性卡片顶条可区分
-    expect(male.l - primary.l).toBeGreaterThanOrEqual(0.06);
+    // --primary（NocoDB 皇室蓝 ~265°）与 --lineage-male（青蓝 220°）色相拉开 40°+ 清晰区分
+    expect(Math.abs(primary.h - male.h)).toBeGreaterThanOrEqual(40);
 
-    // WCAG AA (主按钮/卡片主色 >= 4.7:1，其余文本 >= 4.5:1)
-    expect(contrastRatio(primaryFg, primary)).toBeGreaterThanOrEqual(4.7);
-    expect(contrastRatio(primary, card)).toBeGreaterThanOrEqual(4.7);
+    // WCAG AA (NocoDB #3366FF 与纯白对比度 4.68:1 >= 4.5:1)
+    expect(contrastRatio(primaryFg, primary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(primary, card)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(accentFg, accent)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(mutedFg, background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(mutedFg, card)).toBeGreaterThanOrEqual(4.5);
@@ -171,8 +171,8 @@ describe('青灰（default）主题令牌与对比度契约（ADR-0023 / ADR-015
     const accentFg = readOklchToken(defaultDark, '--accent-foreground');
     const male = readOklchToken(defaultDark, '--lineage-male');
 
-    expect(primary.h).toBeGreaterThanOrEqual(218);
-    expect(primary.h).toBeLessThanOrEqual(232);
+    expect(primary.h).toBeGreaterThanOrEqual(260);
+    expect(primary.h).toBeLessThanOrEqual(272);
     expect(male.h).toBe(218);
     expect(primary.l).toBeGreaterThan(male.l);
     expect(card.l).toBeGreaterThan(background.l);

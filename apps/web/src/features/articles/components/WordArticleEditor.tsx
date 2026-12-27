@@ -6,17 +6,12 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useEditor } from '@tiptap/react';
-import { ChevronDown } from 'lucide-react';
+import { toast } from 'sonner';
 import '../styles/puwen-prose.css';
 import {
-  BINDING_LABELS,
-  PAPER_SIZE_SHORT_LABELS,
-} from '../../books/bookFormat';
-import { ArticleStatusBar } from './ArticleStatusBar';
-import {
   extractArticleWritingModeOverride,
-  resolveArticleWritingDirection,
   resolveBookProseTypography,
   resolveDefaultArticleDirection,
   type ArticleWritingModeOverride,
@@ -34,15 +29,13 @@ import {
   type ChineseScriptTarget,
 } from '../domain/chineseScript';
 import { WordToolbar } from './WordToolbar';
-import { WordEditorStage } from './WordEditorStage';
-import { useWordPaginationSync } from './useWordPaginationSync';
-import { useWordArticleViewport } from './useWordArticleViewport';
+import {
+  ArticleHeaderControls,
+  type FlowEditorFontPreset,
+} from './ArticleHeaderControls';
+import { FlowArticleStage } from './FlowArticleStage';
 import type { ArticleDocument } from '../types';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
-import {
-  ARTICLE_INJECTED_HEADER_REFRESH_META,
-  type ArticleInjectedHeaderState,
-} from '../extensions/ArticleInjectedHeader';
 import { createPersonMentionView } from './personMentionViewRegistry';
 import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
@@ -50,19 +43,19 @@ import { useArticleStore } from '../../../store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
-import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
+import {
+  extractArticleMetrics,
+  persistableContentJson,
+} from '../domain/articleContentCodec';
+import {
+  downloadArticleHtml,
+  downloadArticleMarkdown,
+} from '../domain/articleExport';
 import {
   ensureArticleWebfontsLoaded,
   stripInlineTypographyStyles,
 } from '../domain/articleFormatting';
-import { toast } from 'sonner';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
-import type { BanxinSide } from '@/lib/banxinTypography';
-import {
-  EDITOR_CSS_PX_PER_MM,
-  PDF_TYPOGRAPHY_PT,
-  ptToPx,
-} from '../../books/domain/bookTypesettingSpec';
 import { resolveBookHeaderMeta } from '../../books/domain/bookResolution';
 import {
   buildSyntheticDefaultBook,
@@ -70,16 +63,23 @@ import {
   downloadTypesetSlicePdf,
 } from '../../books/domain/typesetSliceCompiler';
 import { openTypesetSliceInNewTab } from '../../../store/useTypesetSlicePreviewStore';
-import {
-  getArticleSheetSpecKey,
-  resolveArticlePageBanxinSide,
-  resolveArticleSheetSpec,
-} from '../domain/articleBookLayout';
-import type { ZoomFitMode } from '../domain/articleZoom';
+import { resolveArticleSheetSpec } from '../domain/articleBookLayout';
 import {
   isEditorComposing,
   shouldSyncExternalArticleContent,
 } from '../domain/imeGuard';
+
+const TOOLBAR_COLLAPSED_KEY = 'yunpu:article-toolbar-collapsed';
+const FULL_WIDTH_KEY = 'yunpu:article-editor-full-width';
+const FONT_PRESET_KEY = 'yunpu:article-editor-font-preset';
+
+function formatReadableTimestamp(raw?: string): string {
+  if (!raw) return '';
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 interface WordArticleEditorProps {
   article: ArticleDocument;
@@ -97,25 +97,34 @@ interface WordArticleEditorProps {
     paperSizeLabel: string;
   }>;
   onSelectReferenceBook?: (bookId: string) => void;
-  defaultFitMode?: ZoomFitMode;
-  startPageNo?: number;
-  initialBanxinSide?: BanxinSide;
   toolbarTrailingSlot?: React.ReactNode;
+  headerActionsHost?: HTMLDivElement | null;
   readOnly?: boolean;
+  onCommitMeta?: (updates: {
+    title?: string;
+    subtitle?: string;
+    author?: string;
+  }) => void;
+  onEditMeta?: () => void;
+  onDuplicateArticle?: () => void;
+  onDeleteArticle?: () => void;
   onUpdateArticle?: (
     updates: Partial<
       Pick<
         ArticleDocument,
         'title' | 'subtitle' | 'author' | 'contentJson' | 'citations' | 'status'
       >
-    >
+    >,
   ) => void;
 }
 
 function flattenMentionCandidates(
   projectId: string | undefined,
   personsByChart: Record<string, Array<{ id: string; displayName: string }>>,
-  graphIndexByChart: Record<string, { projectionByPerson: ReadonlyMap<string, { generation: number }> }>,
+  graphIndexByChart: Record<
+    string,
+    { projectionByPerson: ReadonlyMap<string, { generation: number }> }
+  >,
 ): MentionCandidate[] {
   if (!projectId) return [];
   const prefix = `${projectId}::`;
@@ -149,17 +158,18 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   activeBookId,
   switchableBooks,
   onSelectReferenceBook,
-  defaultFitMode,
-  startPageNo = 1,
-  initialBanxinSide,
   toolbarTrailingSlot,
+  headerActionsHost,
   readOnly = false,
+  onCommitMeta,
+  onEditMeta,
+  onDuplicateArticle,
+  onDeleteArticle,
 }) => {
-  const [currentPage, setCurrentPage] = useState<number>(1);
-
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
   const isPreview = readOnly || viewMode === 'preview';
+
   const [writingModeOverride, setWritingModeOverride] =
     useState<ArticleWritingModeOverride>(() =>
       extractArticleWritingModeOverride(article.contentJson),
@@ -167,38 +177,79 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const writingModeOverrideRef =
     useRef<ArticleWritingModeOverride>(writingModeOverride);
   writingModeOverrideRef.current = writingModeOverride;
-  const inheritedWritingMode: ArticleWritingMode = resolveDefaultArticleDirection(
-    bookLayout,
-  );
-  const writingMode: ArticleWritingMode = resolveArticleWritingDirection(
-    bookLayout,
-    writingModeOverride,
-  );
-  const [paginatedPageCount, setPaginatedPageCount] = useState(1);
-  const [selectionTick, setSelectionTick] = useState(0);
 
-  const editorRootRef = useRef<HTMLDivElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(null);
+  const inheritedWritingMode: ArticleWritingMode =
+    resolveDefaultArticleDirection(bookLayout);
+
+  const [selectionTick, setSelectionTick] = useState(0);
+  const [isSaving, setIsSaving] = useState(false);
+  const [contextMenu, setContextMenu] =
+    useState<ArticleContextMenuState | null>(null);
   const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
+
+  // Collapsed by default (NocoDB pure-white flow mode); expand trigger exposes data-testid="word-toolbar-expand-btn"
   const [toolbarCollapsed, setToolbarCollapsed] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem('yunpu:article-toolbar-collapsed') === '1';
+      return window.localStorage.getItem(TOOLBAR_COLLAPSED_KEY) !== '0';
     } catch {
-      return false;
+      return true;
     }
   });
+
   const handleToggleToolbarCollapsed = useCallback((collapsed: boolean) => {
     setToolbarCollapsed(collapsed);
     try {
-      window.localStorage.setItem('yunpu:article-toolbar-collapsed', collapsed ? '1' : '0');
+      window.localStorage.setItem(
+        TOOLBAR_COLLAPSED_KEY,
+        collapsed ? '1' : '0',
+      );
     } catch {
       // ignore storage errors in restricted environments
     }
   }, []);
-  const hasPendingSaveRef = useRef(false);
 
+  const [fullWidth, setFullWidth] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(FULL_WIDTH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleFullWidth = useCallback(() => {
+    setFullWidth((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(FULL_WIDTH_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const [fontPreset, setFontPreset] = useState<FlowEditorFontPreset>(() => {
+    try {
+      const saved = window.localStorage.getItem(FONT_PRESET_KEY);
+      if (saved === 'serif' || saved === 'kai' || saved === 'default') {
+        return saved;
+      }
+      return 'default';
+    } catch {
+      return 'default';
+    }
+  });
+
+  const handleChangeFontPreset = useCallback((preset: FlowEditorFontPreset) => {
+    setFontPreset(preset);
+    try {
+      window.localStorage.setItem(FONT_PRESET_KEY, preset);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const hasPendingSaveRef = useRef(false);
   const activeProjectId = useProjectId();
   const activeProjectIdRef = useRef(activeProjectId ?? '');
   activeProjectIdRef.current = activeProjectId ?? '';
@@ -230,58 +281,18 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     graphIndexByChart,
   );
 
-  const baseSheetSpec = useMemo(
+  const sheetSpec = useMemo(
     () => resolveArticleSheetSpec(bookLayout),
     [bookLayout],
   );
-  const sheetSpec = useMemo(() => {
-    if (!initialBanxinSide) return baseSheetSpec;
-    const defaultOddSide = resolveArticlePageBanxinSide(
-      1,
-      baseSheetSpec.bindingStyle,
-    );
-    if (initialBanxinSide === defaultOddSide) return baseSheetSpec;
-    return {
-      ...baseSheetSpec,
-      oddExtraMarginLeft: baseSheetSpec.evenExtraMarginLeft,
-      oddExtraMarginRight: baseSheetSpec.evenExtraMarginRight,
-      evenExtraMarginLeft: baseSheetSpec.oddExtraMarginLeft,
-      evenExtraMarginRight: baseSheetSpec.oddExtraMarginRight,
-    };
-  }, [baseSheetSpec, initialBanxinSide]);
-  const sheetSpecKey = `${getArticleSheetSpecKey(sheetSpec)}|${initialBanxinSide ?? ''}`;
-  const sheetSpecRef = useRef(sheetSpec);
-  sheetSpecRef.current = sheetSpec;
-
-  const docAuthor = article.author?.trim() || '';
-  const bookEditor = activeBook?.editor?.trim() || '';
-  const displayedAuthor =
-    docAuthor && docAuthor !== bookEditor ? docAuthor : '';
-  const isModernCenter = sheetSpec.layoutConfig.lineageStyle === 'modern_double';
-  const injectedHeaderState = useMemo<ArticleInjectedHeaderState>(
-    () => ({
-      title: article.title,
-      author: displayedAuthor,
-      writingMode,
-      isModernCenter,
-      authorFontPx: ptToPx(PDF_TYPOGRAPHY_PT.article.author, EDITOR_CSS_PX_PER_MM),
-    }),
-    [article.title, displayedAuthor, writingMode, isModernCenter],
-  );
-  const injectedHeaderRef = useRef<ArticleInjectedHeaderState | null>(
-    injectedHeaderState,
-  );
-  injectedHeaderRef.current = injectedHeaderState;
 
   const extensions = useMemo(() => {
-    void sheetSpecKey;
     return createArticleExtensions({
       withFigureView: true,
-      withPagination: true,
-      sheetSpec: sheetSpecRef.current,
+      withPagination: false,
       getProjectId: () => activeProjectIdRef.current,
       getPeople: () => mentionPeopleRef.current,
-      getInjectedHeader: () => injectedHeaderRef.current,
+      onOpenImageLibrary: () => setImageLibraryOpen(true),
       mentionView: createPersonMentionView(() =>
         mentionPeopleRef.current.map((p) => ({
           id: p.personId,
@@ -289,7 +300,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         })),
       ),
     });
-  }, [sheetSpecKey]);
+  }, []);
 
   const initialEditorContent =
     editorInstanceRef.current &&
@@ -308,7 +319,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       editable: !isPreview,
       editorProps: {
         attributes: {
-          class: 'article-word-prose min-h-[820px]',
+          class: 'min-h-[52vh] outline-none',
         },
         transformPastedHTML: (html) => stripInlineTypographyStyles(html),
         handleDOMEvents: {
@@ -325,11 +336,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
                 pendingUpdateAfterCompositionRef.current = false;
                 if (!isSyncingContentRef.current) {
                   hasPendingSaveRef.current = true;
+                  setIsSaving(true);
                   noteArticleEditRef.current(
                     activeArticleIdRef.current,
                     () => ed.getJSON(),
                     () => {
                       hasPendingSaveRef.current = false;
+                      setIsSaving(false);
                     },
                   );
                 }
@@ -348,11 +361,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           return;
         }
         hasPendingSaveRef.current = true;
+        setIsSaving(true);
         noteArticleEditRef.current(
           activeArticleIdRef.current,
           () => ed.getJSON(),
           () => {
             hasPendingSaveRef.current = false;
+            setIsSaving(false);
           },
         );
       },
@@ -384,7 +399,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       editor.commands.setContent(content, false);
       isSyncingContentRef.current = false;
       hasPendingSaveRef.current = false;
-      setCurrentPage(1);
+      setIsSaving(false);
     }
   }, [activeScopeKey, article.id, article.contentJson, editor]);
 
@@ -410,24 +425,20 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     editor.commands.setContent(article.contentJson, false);
     isSyncingContentRef.current = false;
     hasPendingSaveRef.current = false;
-  }, [activeScopeKey, article.contentJson, article.id, editor, hasPendingArticleEdit]);
+    setIsSaving(false);
+  }, [
+    activeScopeKey,
+    article.contentJson,
+    article.id,
+    editor,
+    hasPendingArticleEdit,
+  ]);
 
   // Keep editable flag synced with preview mode
   useEffect(() => {
     if (!editor) return;
     editor.setEditable(!isPreview);
   }, [editor, isPreview]);
-
-  useEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    if (isEditorComposing(editor, isEditorComposingRef.current)) return;
-    const tr = editor.state.tr.setMeta(
-      ARTICLE_INJECTED_HEADER_REFRESH_META,
-      Date.now(),
-    );
-    tr.setMeta('addToHistory', false);
-    editor.view.dispatch(tr);
-  }, [editor, injectedHeaderState]);
 
   useEffect(() => {
     if (!editor) return;
@@ -457,11 +468,12 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     };
   }, []);
 
-  const {
-    bookName: resolvedBookName,
-    volumeNo: resolvedVolumeNo,
-    hallName: resolvedHallName,
-  } = resolveBookHeaderMeta({ bookName, volumeNo, familyName, hallName });
+  const { hallName: resolvedHallName } = resolveBookHeaderMeta({
+    bookName,
+    volumeNo,
+    familyName,
+    hallName,
+  });
 
   const [pdfExporting, setPdfExporting] = useState(false);
 
@@ -538,7 +550,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     }
   }, [pdfExporting, buildArticleSlice]);
 
-  // Register print action in AppHeader (same row as 编辑 / 预览)
   useEffect(() => {
     if (readOnly) {
       setPrintHandler(null);
@@ -563,34 +574,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     article.contentJson?.attrs?.writingModeOverride,
   ]);
 
-  useWordPaginationSync({
-    editor,
-    articleId: article.id,
-    writingMode,
-    setPaginatedPageCount,
-    setCurrentPage,
-    sheetSpec,
-  });
-
-  const {
-    zoomPercent,
-    zoom,
-    fitMode,
-    fallbackFullscreen,
-    effectiveFullscreen,
-    handleToggleFullscreen,
-    handleChangeZoomPercent,
-    handleSelectFitMode,
-    handleCanvasScroll,
-  } = useWordArticleViewport({
-    editorRootRef,
-    scrollContainerRef,
-    paginatedPageCount,
-    setCurrentPage,
-    sheetSpec,
-    defaultFitMode,
-  });
-
   const liveWordCount = useMemo(() => {
     void selectionTick;
     if (editor) {
@@ -598,6 +581,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     }
     return article.wordCount;
   }, [editor, article.wordCount, selectionTick]);
+
+  const formattedUpdatedAt = useMemo(
+    () => formatReadableTimestamp(article.updatedAt),
+    [article.updatedAt],
+  );
 
   const handleChangeWritingModeOverride = useCallback(
     (nextOverride: ArticleWritingModeOverride) => {
@@ -621,7 +609,12 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const handleInsertLibraryAssets = useCallback(
     (selectedAssets: MediaAssetDto[]) => {
-      if (!activeProjectId || !editor || isPreview || selectedAssets.length === 0) {
+      if (
+        !activeProjectId ||
+        !editor ||
+        isPreview ||
+        selectedAssets.length === 0
+      ) {
         return;
       }
       const imageNodes = selectedAssets.map((asset) => {
@@ -639,9 +632,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           },
         };
       });
-      // Append a trailing paragraph when inserting near the end of the doc so
-      // `.image-plus-wrapper` is never a bare lastElementOfEditor node (ADR-0133).
-      const atDocEnd = editor.state.selection.to >= editor.state.doc.content.size - 2;
+      const atDocEnd =
+        editor.state.selection.to >= editor.state.doc.content.size - 2;
       const nodesToInsert = atDocEnd
         ? [...imageNodes, { type: 'paragraph' }]
         : imageNodes;
@@ -650,120 +642,137 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [activeProjectId, editor, isPreview],
   );
 
+  const handleExportMarkdown = useCallback(() => {
+    downloadArticleMarkdown({
+      title: article.title || '未命名谱文',
+      subtitle: article.subtitle,
+      author: article.author,
+      contentJson: editor ? editor.getJSON() : article.contentJson,
+    });
+    toast.success('已导出 Markdown 文档');
+  }, [article.title, article.subtitle, article.author, article.contentJson, editor]);
+
+  const handleExportHtml = useCallback(() => {
+    downloadArticleHtml({
+      title: article.title || '未命名谱文',
+      subtitle: article.subtitle,
+      author: article.author,
+      bodyHtml: editor ? editor.getHTML() : '',
+    });
+    toast.success('已导出 HTML 文档');
+  }, [article.title, article.subtitle, article.author, editor]);
+
+  const defaultLineHeight = resolveBookProseTypography(
+    sheetSpec?.layoutConfig,
+  ).lineHeight;
+
+  const headerControls = (
+    <ArticleHeaderControls
+      editor={editor}
+      articleId={article.id}
+      wordCount={liveWordCount}
+      updatedAt={formattedUpdatedAt}
+      readOnly={readOnly}
+      defaultLineHeight={defaultLineHeight}
+      writingModeOverride={writingModeOverride}
+      inheritedWritingMode={inheritedWritingMode}
+      onChangeWritingModeOverride={handleChangeWritingModeOverride}
+      onConvertScript={handleConvertScript}
+      onOpenImageLibrary={() => setImageLibraryOpen(true)}
+      toolbarExpanded={!toolbarCollapsed}
+      onToggleToolbarExpanded={() =>
+        handleToggleToolbarCollapsed(!toolbarCollapsed)
+      }
+      fontPreset={fontPreset}
+      onChangeFontPreset={handleChangeFontPreset}
+      fullWidth={fullWidth}
+      onToggleFullWidth={handleToggleFullWidth}
+      activeBookId={activeBookId}
+      switchableBooks={switchableBooks}
+      onSelectReferenceBook={onSelectReferenceBook}
+      onPreviewTypeset={handleOpenSlicePreview}
+      onPrintPdf={() => void handlePrint()}
+      pdfExporting={pdfExporting}
+      onExportMarkdown={handleExportMarkdown}
+      onExportHtml={handleExportHtml}
+      onEditMeta={onEditMeta}
+      onDuplicate={onDuplicateArticle}
+      onDelete={onDeleteArticle}
+      trailingSlot={toolbarTrailingSlot}
+    />
+  );
+
   return (
     <div
-      ref={editorRootRef}
-      className={
-        fallbackFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-background'
-          : 'flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background'
-      }
+      className="flex flex-1 flex-col h-full min-w-0 overflow-hidden bg-card"
       data-testid="word-article-editor"
     >
-{/* Top Word Formatting Toolbar (Edit mode only, collapsible for distraction-free writing) */}
-      {!readOnly && !toolbarCollapsed && (
-      <WordToolbar
-        editor={editor}
-        isPreview={isPreview}
-        defaultLineHeight={resolveBookProseTypography(sheetSpec?.layoutConfig).lineHeight}
-        writingModeOverride={writingModeOverride}
-        inheritedWritingMode={inheritedWritingMode}
-        onChangeWritingModeOverride={handleChangeWritingModeOverride}
-        onConvertScript={handleConvertScript}
-        onOpenImageLibrary={() => setImageLibraryOpen(true)}
-        onPreviewTypeset={handleOpenSlicePreview}
-        onPrint={handlePrint}
-        toolbarTrailingSlot={toolbarTrailingSlot}
-        onCollapseToolbar={() => handleToggleToolbarCollapsed(true)}
-        pdfExporting={pdfExporting}
-      />
+      {/* Portal controls into WorkspaceFrame top bar when host is mounted; fallback inline bar otherwise */}
+      {headerActionsHost ? (
+        createPortal(headerControls, headerActionsHost)
+      ) : (
+        <div
+          data-no-print="true"
+          className="flex h-11 shrink-0 items-center justify-end border-b border-border bg-card px-3"
+        >
+          {headerControls}
+        </div>
       )}
 
-      {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
-      <div className="relative flex-1 min-h-0 flex overflow-hidden">
-        {!readOnly && !isPreview && toolbarCollapsed && (
-          <div className="absolute top-2.5 right-4 z-20 flex items-center gap-1.5 select-none">
-            {toolbarTrailingSlot}
-            <button
-              type="button"
-              data-no-print="true"
-              data-testid="word-toolbar-expand-btn"
-              title="展开工具栏"
-              aria-label="展开工具栏"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleToggleToolbarCollapsed(false)}
-              className="h-7 px-2.5 rounded-full border border-border/90 bg-card/90 backdrop-blur-sm text-foreground/85 hover:text-foreground hover:bg-card shadow-sm flex items-center gap-1 text-[12px] font-medium transition-colors cursor-pointer"
-            >
-              <ChevronDown size={14} />
-              <span>展开工具栏</span>
-            </button>
-          </div>
-        )}
-        <WordEditorStage
+      {/* Optional classic formatting ribbon (collapsed by default for NocoDB pure-white flow writing) */}
+      {!readOnly && !toolbarCollapsed && (
+        <WordToolbar
           editor={editor}
-          scrollContainerRef={scrollContainerRef}
-          stageRef={stageRef}
-          zoom={zoom}
-          writingMode={writingMode}
-          paginatedPageCount={paginatedPageCount}
           isPreview={isPreview}
-          readOnly={readOnly}
-          bookName={resolvedBookName}
-          volumeNo={resolvedVolumeNo}
-          hallName={resolvedHallName}
-          articleTitle={article.title}
-          sheetSpec={sheetSpec}
-          startPageNo={startPageNo}
-          initialBanxinSide={initialBanxinSide}
-          contextMenu={contextMenu}
-          onDismissContextMenu={() => setContextMenu(null)}
-          onOpenContextMenu={setContextMenu}
-          onCanvasScroll={handleCanvasScroll}
+          defaultLineHeight={defaultLineHeight}
+          writingModeOverride={writingModeOverride}
+          inheritedWritingMode={inheritedWritingMode}
+          onChangeWritingModeOverride={handleChangeWritingModeOverride}
+          onConvertScript={handleConvertScript}
+          onOpenImageLibrary={() => setImageLibraryOpen(true)}
+          onPreviewTypeset={handleOpenSlicePreview}
+          onPrint={handlePrint}
+          toolbarTrailingSlot={toolbarTrailingSlot}
+          onCollapseToolbar={() => handleToggleToolbarCollapsed(true)}
+          pdfExporting={pdfExporting}
         />
-      </div>
+      )}
 
-      {/* Word / WPS-Style Bottom Status & Zoom Bar */}
-      <ArticleStatusBar
-        currentPage={currentPage}
-        pageCount={paginatedPageCount}
-        wordCount={liveWordCount}
-        zoomPercent={zoomPercent}
-        fitMode={fitMode}
-        isFullscreen={effectiveFullscreen}
-        layoutBadge={{
-          bookName: resolvedBookName,
-          paperSizeLabel:
-            PAPER_SIZE_SHORT_LABELS[sheetSpec.paperSize] ?? sheetSpec.paperSize,
-          paperWidthMm: sheetSpec.paperWidthMm,
-          paperHeightMm: sheetSpec.paperHeightMm,
-          bindingLabel:
-            BINDING_LABELS[sheetSpec.bindingStyle] ?? sheetSpec.bindingStyle,
-          marginsMm: sheetSpec.marginsMm,
-          activeBookId,
-          switchableBooks,
-          onSelectBook: onSelectReferenceBook,
-        }}
-        onChangeZoomPercent={handleChangeZoomPercent}
-        onSelectFitMode={handleSelectFitMode}
-        onToggleFullscreen={() => void handleToggleFullscreen()}
-      />
-
-{!readOnly && (<>
-      <ArticleContextMenu
+      {/* Pure-White NocoDB Flow Writing Stage */}
+      <FlowArticleStage
         editor={editor}
+        title={article.title}
+        subtitle={article.subtitle}
+        author={article.author}
+        updatedAt={formattedUpdatedAt}
+        isSaving={isSaving}
+        readOnly={readOnly}
         isPreview={isPreview}
-        position={contextMenu}
-        onClose={() => setContextMenu(null)}
+        fullWidth={fullWidth}
+        fontPreset={fontPreset}
+        contextMenu={contextMenu}
+        onDismissContextMenu={() => setContextMenu(null)}
+        onOpenContextMenu={setContextMenu}
+        onCommitMeta={onCommitMeta}
       />
 
-      <ArticleImageLibraryModal
-        open={imageLibraryOpen}
-        projectId={activeProjectId ?? ''}
-        onClose={() => setImageLibraryOpen(false)}
-        onInsertAssets={handleInsertLibraryAssets}
-      />
-      </>)}
+      {!readOnly && (
+        <>
+          <ArticleContextMenu
+            editor={editor}
+            isPreview={isPreview}
+            position={contextMenu}
+            onClose={() => setContextMenu(null)}
+          />
 
+          <ArticleImageLibraryModal
+            open={imageLibraryOpen}
+            projectId={activeProjectId ?? ''}
+            onClose={() => setImageLibraryOpen(false)}
+            onInsertAssets={handleInsertLibraryAssets}
+          />
+        </>
+      )}
     </div>
   );
 };

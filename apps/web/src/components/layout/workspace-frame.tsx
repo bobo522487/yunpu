@@ -10,6 +10,8 @@ export interface WorkspaceBreadcrumbItem {
   params?: Record<string, string>
   onClick?: () => void
   icon?: ReactNode
+  /** 自定义渲染内容（例如末级文档快切下拉菜单） */
+  render?: ReactNode
 }
 
 export interface WorkspaceFrameProps {
@@ -136,7 +138,9 @@ export function WorkspaceFrame({
                           aria-hidden='true'
                         />
                       )}
-                      {item.to && !isLast ? (
+                      {item.render ? (
+                        item.render
+                      ) : item.to && !isLast ? (
                         <Link
                           to={
                             item.params

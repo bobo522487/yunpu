@@ -21,6 +21,9 @@ function slashCommandMenuProps(props: SuggestionProps<SlashCommandItem>) {
     items: props.items.map((item) => ({
       id: item.id,
       title: item.title,
+      group: item.group,
+      icon: item.icon,
+      shortcut: item.shortcut,
     })),
     onSelect: (id: string) => {
       const item = props.items.find((candidate) => candidate.id === id);
@@ -46,8 +49,16 @@ function personMentionMenuProps(props: SuggestionProps<MentionCandidate>) {
   };
 }
 
-export const SlashCommand = Extension.create({
+export const SlashCommand = Extension.create<{
+  onOpenImageLibrary?: () => void;
+}>({
   name: 'slashCommand',
+
+  addOptions() {
+    return {
+      onOpenImageLibrary: undefined,
+    };
+  },
 
   addProseMirrorPlugins() {
     return [
@@ -58,7 +69,9 @@ export const SlashCommand = Extension.create({
         items: ({ query }) => filterSlashCommands(query),
         command: ({ editor, range, props }) => {
           editor.chain().focus().deleteRange(range).run();
-          props.run(editor);
+          props.run(editor, {
+            onOpenImageLibrary: this.options.onOpenImageLibrary,
+          });
         },
         render: createSuggestionRender(slashCommandMenuProps),
       }),

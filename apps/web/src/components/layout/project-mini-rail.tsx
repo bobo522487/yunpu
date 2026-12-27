@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { Fragment, useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { resolveProjectCapabilities } from '@yunpu/shared'
 import { cn } from '@/lib/utils'
@@ -80,43 +80,37 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
     const Icon = item.icon
     const active = activeKey === item.key
     const disabled = item.requiresProject && !projectId
+    const showSettingsDivider = item.key === 'settings'
 
-    if (disabled) {
-      return (
-        <Tooltip key={item.key}>
-          <TooltipTrigger asChild>
-            <button
-              type='button'
-              disabled
-              aria-label={item.accessibleLabel}
-              data-nav-key={item.key}
-              data-testid={`nc-mini-sidebar-${item.key}`}
-              className='flex w-[48px] shrink-0 cursor-not-allowed flex-col items-center justify-center gap-1 py-0.5 text-muted-foreground/40'
+    const content = disabled ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type='button'
+            disabled
+            aria-label={item.accessibleLabel}
+            data-nav-key={item.key}
+            data-testid={`nc-mini-sidebar-${item.key}`}
+            className='flex w-[48px] shrink-0 cursor-not-allowed flex-col items-center justify-center gap-1 py-0.5 text-muted-foreground/40'
+          >
+            <span
+              data-slot='rail-icon'
+              className='flex h-8 w-8 items-center justify-center rounded-lg'
             >
-              <span
-                data-slot='rail-icon'
-                className='flex h-8 w-8 items-center justify-center rounded-lg'
-              >
-                <Icon className='h-[18px] w-[18px]' strokeWidth={1.7} aria-hidden='true' />
-              </span>
-              <span data-slot='rail-label' className='text-[12px] leading-none font-medium'>
-                {item.label}
-              </span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side='right' sideOffset={8}>
-            请先创建或加入家族
-          </TooltipContent>
-        </Tooltip>
-      )
-    }
-
-    const url = item.to.replace(':projectId', projectId)
-
-    return (
+              <Icon className='h-[18px] w-[18px]' strokeWidth={1.7} aria-hidden='true' />
+            </span>
+            <span data-slot='rail-label' className='text-[12px] leading-none font-medium'>
+              {item.label}
+            </span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side='right' sideOffset={8}>
+          请先创建或加入家族
+        </TooltipContent>
+      </Tooltip>
+    ) : (
       <Link
-        key={item.key}
-        to={url}
+        to={item.to.replace(':projectId', projectId)}
         activeOptions={{ exact: item.key === 'home' }}
         title={item.accessibleLabel}
         aria-label={item.accessibleLabel}
@@ -153,6 +147,19 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         </span>
       </Link>
     )
+
+    return (
+      <Fragment key={item.key}>
+        {showSettingsDivider && (
+          <div
+            role='separator'
+            data-testid='nc-mini-rail-settings-divider'
+            className='my-0.5 h-px w-8 shrink-0 bg-border'
+          />
+        )}
+        {content}
+      </Fragment>
+    )
   }
 
   return (
@@ -168,6 +175,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
               to={projectId ? '/projects/$projectId' : '/projects'}
               params={projectId ? { projectId } : undefined}
               activeOptions={{ exact: true }}
+              activeProps={{ 'aria-current': undefined }}
               aria-label='云谱 · 返回工作台首页'
               data-testid='nc-mini-sidebar-current-family'
               className='flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
@@ -192,7 +200,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
             aria-hidden='true'
             data-testid='nc-mini-rail-indicator'
             data-animated={indicator.animated}
-            className='pointer-events-none absolute top-0 left-0 z-10 w-[2.5px] rounded-r-sm'
+            className='pointer-events-none absolute top-0 left-0 z-10 w-[4px] rounded-r-[3px]'
             style={{
               height: `${indicator.height}px`,
               transform: `translateY(${indicator.y}px)`,

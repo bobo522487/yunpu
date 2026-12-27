@@ -12,6 +12,7 @@ import {
 
 const LINEAGE_TOKENS = [
   '--lineage-canvas-bg',
+  '--lineage-canvas-dot',
   '--lineage-edge',
   '--lineage-minimap-node',
   '--lineage-progenitor-bg',
@@ -72,7 +73,7 @@ describe('lineageTheme 辅助函数与 CSS 令牌契约', () => {
   });
 
 
-  it('theme.css 四套预设与 @theme inline 完整定义并映射全部 13 个 --lineage-* 令牌', () => {
+  it('theme.css 四套预设与 @theme inline 完整定义并映射全部 14 个 --lineage-* 令牌', () => {
     const themeCssPath = path.resolve(
       import.meta.dirname,
       '../../../styles/theme.css'

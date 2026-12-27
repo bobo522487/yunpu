@@ -511,23 +511,6 @@ export interface OpenApiComponents {
     chapter?: OpenApiComponents["BookProseTextStyleSchema"];
     entry?: OpenApiComponents["BookProseTextStyleSchema"];
   };
-  BoundPersonSummarySchema: {
-    personId: OpenApiComponents["Uuid"];
-    lineageId: OpenApiComponents["Uuid"];
-    lineageName?: string | null;
-    displayName: string;
-    verificationMethod?: "direct" | "sms_phone";
-  };
-  CalendarDatePointSchema: {
-    calendar: "gregorian";
-    precision: OpenApiComponents["DatePrecisionSchema"];
-    date: OpenApiComponents["GregorianIsoDateSchema"];
-  } | {
-    calendar: "lunar";
-    precision: OpenApiComponents["DatePrecisionSchema"];
-    date?: OpenApiComponents["GregorianIsoDateSchema"] | null;
-    lunar: OpenApiComponents["LunarPartsSchema"];
-  };
   BookWidgetInstanceSchema: {
     id: string;
     type: "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider";
@@ -548,6 +531,23 @@ export interface OpenApiComponents {
     year: string;
     title: string;
     description?: string;
+  };
+  BoundPersonSummarySchema: {
+    personId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName?: string | null;
+    displayName: string;
+    verificationMethod?: "direct" | "sms_phone";
+  };
+  CalendarDatePointSchema: {
+    calendar: "gregorian";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    date: OpenApiComponents["GregorianIsoDateSchema"];
+  } | {
+    calendar: "lunar";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    date?: OpenApiComponents["GregorianIsoDateSchema"] | null;
+    lunar: OpenApiComponents["LunarPartsSchema"];
   };
   CalendarTypeSchema: "gregorian" | "lunar";
   CatalogArticleNodeSchema: {

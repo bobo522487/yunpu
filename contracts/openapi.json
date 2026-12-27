@@ -5654,8 +5654,6 @@
   },
   "components": {
     "schemas": {
-      "Uuid": {"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},
-      "IsoDateTime": {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"},
       "AcceptInvitePayloadSchema": {
         "type": "object",
         "properties": {
@@ -5668,6 +5666,7 @@
         "required": ["status","projectId"]
       },
       "AcceptInviteSchema": {"type":"object","properties":{"token":{"type":"string","minLength":1}},"required":["token"]},
+      "Account": {"$ref":"#/components/schemas/AccountSchema"},
       "AccountProfileSchema": {
         "type": "object",
         "properties": {
@@ -5758,6 +5757,7 @@
           "relativeRole": {"type":"string","enum":["father","mother","spouse"]}
         }
       },
+      "Article": {"$ref":"#/components/schemas/ArticleSchema"},
       "ArticleCitationSchema": {
         "type": "object",
         "properties": {
@@ -5788,6 +5788,8 @@
         },
         "required": ["folders","assets"]
       },
+      "ArticleParams": {"$ref":"#/components/schemas/ArticleIdParamsSchema"},
+      "ArticleRevision": {"$ref":"#/components/schemas/ArticleRevisionSchema"},
       "ArticleRevisionIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -5797,6 +5799,7 @@
         },
         "required": ["projectId","articleId","revisionId"]
       },
+      "ArticleRevisionParams": {"$ref":"#/components/schemas/ArticleRevisionIdParamsSchema"},
       "ArticleRevisionSchema": {
         "type": "object",
         "properties": {
@@ -5877,6 +5880,7 @@
         "properties": {"ticket":{"type":"string","minLength":8,"maxLength":128}},
         "required": ["ticket"]
       },
+      "Book": {"$ref":"#/components/schemas/BookSchema"},
       "BookBiographyItemConfigSchema": {
         "type": "object",
         "properties": {
@@ -5919,6 +5923,7 @@
       },
       "BookCoverPatternSchema": {"type":"string","enum":["none","pattern_1","pattern_2","pattern_3","pattern_4"]},
       "BookCoverTitleSlipStyleSchema": {"type":"string","enum":["white","gold"]},
+      "BookEdition": {"$ref":"#/components/schemas/BookEditionSchema"},
       "BookEditionIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -5928,6 +5933,7 @@
         },
         "required": ["projectId","bookId","editionId"]
       },
+      "BookEditionParams": {"$ref":"#/components/schemas/BookEditionIdParamsSchema"},
       "BookEditionSchema": {
         "type": "object",
         "properties": {
@@ -6137,6 +6143,7 @@
           "title": {"$ref":"#/components/schemas/BookFrontMatterStyleSchema"}
         }
       },
+      "BookParams": {"$ref":"#/components/schemas/BookIdParamsSchema"},
       "BookPdfExportProfileSchema": {"type":"string","enum":["print","digital"]},
       "BookPresetProfileSchema": {
         "type": "object",
@@ -6343,6 +6350,39 @@
           "entry": {"$ref":"#/components/schemas/BookProseTextStyleSchema"}
         }
       },
+      "BookWidgetInstanceSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120},
+          "type": {"type":"string","enum":["heading_plaque","rich_text","family_stats","timeline","qr_card","seal_divider"]},
+          "hidden": {"type":"boolean"},
+          "span": {"anyOf":[{"type":"number","const":1},{"type":"number","const":2}]},
+          "title": {"type":"string","maxLength":120},
+          "subtitle": {"type":"string","maxLength":200},
+          "body": {"type":"string","maxLength":2000},
+          "align": {"type":"string","enum":["left","center","right"]},
+          "variant": {"type":"string","maxLength":40},
+          "metrics": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {"type":"string","enum":["members","generations","charts","articles"]}
+          },
+          "items": {"maxItems":20,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetTimelineItemSchema"}},
+          "sealText": {"type":"string","maxLength":24},
+          "caption": {"type":"string","maxLength":200}
+        },
+        "required": ["id","type"]
+      },
+      "BookWidgetTimelineItemSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":60},
+          "year": {"type":"string","maxLength":40},
+          "title": {"type":"string","maxLength":120},
+          "description": {"type":"string","maxLength":300}
+        },
+        "required": ["id","year","title"]
+      },
       "BoundPersonSummarySchema": {
         "type": "object",
         "properties": {
@@ -6392,6 +6432,19 @@
         },
         "required": ["id","nodeType","sourceArticleId","sourceTitle","displayTitle"]
       },
+      "CatalogCanvasPageNodeSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120},
+          "nodeType": {"type":"string","const":"canvas_page"},
+          "displayTitle": {"type":"string","minLength":1,"maxLength":300},
+          "inToc": {"type":"boolean"},
+          "pageBreakBefore": {"type":"boolean"},
+          "gridLayout": {"type":"string","enum":["single","two_col","hero_two_col"]},
+          "widgets": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}}
+        },
+        "required": ["id","nodeType","displayTitle","widgets"]
+      },
       "CatalogChapterNodeSchema": {
         "type": "object",
         "properties": {
@@ -6404,52 +6457,6 @@
           "children": {"type":"array","items":{"$ref":"#/components/schemas/CatalogLeafNodeSchema"}}
         },
         "required": ["id","nodeType","title","children"]
-      },
-      "BookWidgetTimelineItemSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":60},
-          "year": {"type":"string","maxLength":40},
-          "title": {"type":"string","maxLength":120},
-          "description": {"type":"string","maxLength":300}
-        },
-        "required": ["id","year","title"]
-      },
-      "BookWidgetInstanceSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":120},
-          "type": {"type":"string","enum":["heading_plaque","rich_text","family_stats","timeline","qr_card","seal_divider"]},
-          "hidden": {"type":"boolean"},
-          "span": {"anyOf":[{"type":"number","const":1},{"type":"number","const":2}]},
-          "title": {"type":"string","maxLength":120},
-          "subtitle": {"type":"string","maxLength":200},
-          "body": {"type":"string","maxLength":2000},
-          "align": {"type":"string","enum":["left","center","right"]},
-          "variant": {"type":"string","maxLength":40},
-          "metrics": {
-            "type": "array",
-            "maxItems": 4,
-            "items": {"type":"string","enum":["members","generations","charts","articles"]}
-          },
-          "items": {"type":"array","maxItems":20,"items":{"$ref":"#/components/schemas/BookWidgetTimelineItemSchema"}},
-          "sealText": {"type":"string","maxLength":24},
-          "caption": {"type":"string","maxLength":200}
-        },
-        "required": ["id","type"]
-      },
-      "CatalogCanvasPageNodeSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":120},
-          "nodeType": {"type":"string","const":"canvas_page"},
-          "displayTitle": {"type":"string","minLength":1,"maxLength":300},
-          "inToc": {"type":"boolean"},
-          "pageBreakBefore": {"type":"boolean"},
-          "gridLayout": {"type":"string","enum":["single","two_col","hero_two_col"]},
-          "widgets": {"type":"array","maxItems":24,"items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}}
-        },
-        "required": ["id","nodeType","displayTitle","widgets"]
       },
       "CatalogLeafNodeSchema": {
         "oneOf": [
@@ -6739,12 +6746,15 @@
         },
         "required": ["id","projectId","lineageId","lineageName","taskId","taskTitle","anchorPersonId","anchorPersonName","mainPersonName","mainPersonSex","hasSpouse","childrenCount","memberCount","relationToAnchor","relationNote","submitterPhoneMasked","status","rejectReason","reviewedAt","createdAt","updatedAt"]
       },
+      "CensusTask": {"$ref":"#/components/schemas/CensusTaskSchema"},
       "CensusTaskFieldConfigSchema": {"type":"object","properties":{"collectIdCard":{"default":false,"type":"boolean"}}},
       "CensusTaskIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"taskId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","taskId"]
       },
+      "CensusTaskParams": {"$ref":"#/components/schemas/CensusTaskIdParamsSchema"},
+      "CensusTaskQr": {"$ref":"#/components/schemas/CensusTaskQrSchema"},
       "CensusTaskQrSchema": {
         "type": "object",
         "properties": {
@@ -7243,6 +7253,7 @@
         },
         "required": ["avatarKey","avatarAssetId"]
       },
+      "ErrorResponse": {"$ref":"#/components/schemas/ErrorResponseSchema"},
       "ErrorResponseSchema": {
         "type": "object",
         "properties": {
@@ -7459,11 +7470,13 @@
         },
         "required": ["windowDays","referenceDate","scope","calendarEvents","activities","announcements","latestUpdates","subscribedPersonIds","highlight"]
       },
+      "Folder": {"$ref":"#/components/schemas/FolderSchema"},
       "FolderIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"folderId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","folderId"]
       },
+      "FolderParams": {"$ref":"#/components/schemas/FolderIdParamsSchema"},
       "FolderSchema": {
         "type": "object",
         "properties": {
@@ -7772,11 +7785,13 @@
         },
         "required": ["personCount","relationCount","eventCount"]
       },
+      "Invite": {"$ref":"#/components/schemas/InviteSchema"},
       "InviteDeliverySchema": {
         "type": "object",
         "properties": {"channel":{"type":"string","enum":["sms","email","link"]},"sent":{"type":"boolean"}},
         "required": ["channel","sent"]
       },
+      "InviteParams": {"$ref":"#/components/schemas/ProjectInviteParamsSchema"},
       "InvitePreviewPayloadSchema": {
         "type": "object",
         "properties": {
@@ -7858,6 +7873,7 @@
         "required": ["matched","reason","message"]
       },
       "InviteStatusSchema": {"type":"string","enum":["pending","accepted","revoked"]},
+      "IsoDateTime": {"type":"string","format":"date-time","pattern":"^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"},
       "JoinRequestApplicantProfileSchema": {
         "type": "object",
         "properties": {
@@ -7938,6 +7954,7 @@
         },
         "required": ["id","tag","tagLabel","title","summary","isPinned","occurredAt","daysUntil","isMilestone","targetKind","targetId","lineageId","announcementContent"]
       },
+      "Lineage": {"$ref":"#/components/schemas/LineageSchema"},
       "LineageDirectoryPayloadSchema": {
         "type": "object",
         "properties": {
@@ -7967,6 +7984,7 @@
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"lineageId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","lineageId"]
       },
+      "LineageParams": {"$ref":"#/components/schemas/LineageIdParamsSchema"},
       "LineageSchema": {
         "type": "object",
         "properties": {
@@ -8101,6 +8119,7 @@
         },
         "required": ["key","url"]
       },
+      "MemberParams": {"$ref":"#/components/schemas/ProjectMemberParamsSchema"},
       "MergeGedcomSchema": {
         "type": "object",
         "properties": {
@@ -8403,6 +8422,7 @@
           "defaultStartPageNo": {"type":"integer","minimum":1,"maximum":99999}
         }
       },
+      "Person": {"$ref":"#/components/schemas/PersonSchema"},
       "PersonAggregateAttributeUpdateSchema": {
         "type": "object",
         "properties": {
@@ -8534,6 +8554,7 @@
         },
         "required": ["id","projectId","userId","userName","userEmail","personId","personName","lineageId","status","createdAt"]
       },
+      "PersonEvent": {"$ref":"#/components/schemas/PersonEventSchema"},
       "PersonEventIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -8543,6 +8564,7 @@
         },
         "required": ["projectId","personId","eventId"]
       },
+      "PersonEventParams": {"$ref":"#/components/schemas/PersonEventIdParamsSchema"},
       "PersonEventSchema": {
         "type": "object",
         "properties": {
@@ -8576,6 +8598,7 @@
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"personId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","personId"]
       },
+      "PersonName": {"$ref":"#/components/schemas/PersonNameSchema"},
       "PersonNameIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -8585,6 +8608,7 @@
         },
         "required": ["projectId","personId","nameId"]
       },
+      "PersonNameParams": {"$ref":"#/components/schemas/PersonNameIdParamsSchema"},
       "PersonNameSchema": {
         "type": "object",
         "properties": {
@@ -8610,6 +8634,7 @@
         },
         "required": ["persons","nextCursor"]
       },
+      "PersonParams": {"$ref":"#/components/schemas/PersonIdParamsSchema"},
       "PersonScalarPatchSchema": {
         "type": "object",
         "properties": {
@@ -8836,6 +8861,7 @@
         },
         "required": ["gedcomText"]
       },
+      "Project": {"$ref":"#/components/schemas/ProjectSchema"},
       "ProjectCollaboratorRoleSchema": {"type":"string","enum":["owner","admin","editor","viewer"]},
       "ProjectIdParamsSchema": {
         "type": "object",
@@ -8863,6 +8889,7 @@
         },
         "required": ["bookName","hallName","layoutConfig"]
       },
+      "ProjectMediaParams": {"$ref":"#/components/schemas/ProjectMediaParamsSchema"},
       "ProjectMediaParamsSchema": {
         "type": "object",
         "properties": {
@@ -8889,6 +8916,7 @@
         },
         "required": ["userId","name","email","role","joinedAt"]
       },
+      "ProjectParams": {"$ref":"#/components/schemas/ProjectIdParamsSchema"},
       "ProjectSchema": {
         "type": "object",
         "properties": {
@@ -8976,6 +9004,7 @@
         },
         "required": ["totalPersons","livingCount","deceasedCount","lineageCount","memberCount","boundMemberCount","pendingJoinRequestCount","articleCount","bookCount","sexDistribution","completeness","lineageDistribution","generationDistribution"]
       },
+      "Projection": {"$ref":"#/components/schemas/ProjectionSchema"},
       "ProjectionSchema": {
         "type": "object",
         "properties": {
@@ -8991,11 +9020,13 @@
         "properties": {"reason":{"type":"string","minLength":1,"maxLength":500}},
         "required": ["reason"]
       },
+      "Relation": {"$ref":"#/components/schemas/RelationSchema"},
       "RelationIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"relationId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","relationId"]
       },
+      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"},
       "RelationSchema": {
         "type": "object",
         "properties": {
@@ -9452,6 +9483,7 @@
         },
         "additionalProperties": false
       },
+      "Uuid": {"type":"string","format":"uuid","pattern":"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"},
       "VisibleProjectsPayloadSchema": {
         "type": "object",
         "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/ProjectSchema"}}},
@@ -9566,39 +9598,7 @@
         "required": ["ticket"]
       },
       "normalizedCnPhone": {"type":"string"},
-      "okOnlySchema": {"type":"object","properties":{"ok":{"type":"boolean","const":true}},"required":["ok"]},
-      "Account": {"$ref":"#/components/schemas/AccountSchema"},
-      "Invite": {"$ref":"#/components/schemas/InviteSchema"},
-      "Project": {"$ref":"#/components/schemas/ProjectSchema"},
-      "Folder": {"$ref":"#/components/schemas/FolderSchema"},
-      "Lineage": {"$ref":"#/components/schemas/LineageSchema"},
-      "Article": {"$ref":"#/components/schemas/ArticleSchema"},
-      "ArticleRevision": {"$ref":"#/components/schemas/ArticleRevisionSchema"},
-      "Book": {"$ref":"#/components/schemas/BookSchema"},
-      "BookEdition": {"$ref":"#/components/schemas/BookEditionSchema"},
-      "CensusTask": {"$ref":"#/components/schemas/CensusTaskSchema"},
-      "CensusTaskQr": {"$ref":"#/components/schemas/CensusTaskQrSchema"},
-      "PersonName": {"$ref":"#/components/schemas/PersonNameSchema"},
-      "PersonEvent": {"$ref":"#/components/schemas/PersonEventSchema"},
-      "Person": {"$ref":"#/components/schemas/PersonSchema"},
-      "Relation": {"$ref":"#/components/schemas/RelationSchema"},
-      "Projection": {"$ref":"#/components/schemas/ProjectionSchema"},
-      "ErrorResponse": {"$ref":"#/components/schemas/ErrorResponseSchema"},
-      "ProjectParams": {"$ref":"#/components/schemas/ProjectIdParamsSchema"},
-      "FolderParams": {"$ref":"#/components/schemas/FolderIdParamsSchema"},
-      "LineageParams": {"$ref":"#/components/schemas/LineageIdParamsSchema"},
-      "ProjectMediaParams": {"$ref":"#/components/schemas/ProjectMediaParamsSchema"},
-      "ArticleParams": {"$ref":"#/components/schemas/ArticleIdParamsSchema"},
-      "ArticleRevisionParams": {"$ref":"#/components/schemas/ArticleRevisionIdParamsSchema"},
-      "BookParams": {"$ref":"#/components/schemas/BookIdParamsSchema"},
-      "BookEditionParams": {"$ref":"#/components/schemas/BookEditionIdParamsSchema"},
-      "PersonParams": {"$ref":"#/components/schemas/PersonIdParamsSchema"},
-      "MemberParams": {"$ref":"#/components/schemas/ProjectMemberParamsSchema"},
-      "InviteParams": {"$ref":"#/components/schemas/ProjectInviteParamsSchema"},
-      "PersonNameParams": {"$ref":"#/components/schemas/PersonNameIdParamsSchema"},
-      "PersonEventParams": {"$ref":"#/components/schemas/PersonEventIdParamsSchema"},
-      "RelationParams": {"$ref":"#/components/schemas/RelationIdParamsSchema"},
-      "CensusTaskParams": {"$ref":"#/components/schemas/CensusTaskIdParamsSchema"}
+      "okOnlySchema": {"type":"object","properties":{"ok":{"type":"boolean","const":true}},"required":["ok"]}
     }
   }
 }

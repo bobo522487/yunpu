@@ -274,7 +274,7 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
     expect(state.upperPane.kind).toBe('article');
     if (state.upperPane.kind === 'article') {
       expect(state.upperPane.pageRangeLabel).toBe('第 3–4 页');
-      expect(state.upperPane.volumeTitle).toBe('卷首');
+      expect(state.upperPane.volumeTitle).toBe('正文');
     }
 
     const missing = resolveBookInspectorState({

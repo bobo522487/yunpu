@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   getFocusedSubPageLabel,
   type FocusedCanvasSlice,
@@ -6,10 +6,12 @@ import {
 import type {
   BookLayoutConfig,
   BookRecord,
+  CompiledPage,
   FixedBookPageKey,
 } from '../types';
 import { BookCanvasEmptyStage } from './BookCanvasEmptyStage';
 import { BookCanvasFloatingBar } from './BookCanvasFloatingBar';
+import { BookFocusedFlowStream } from './BookFocusedFlowStream';
 import {
   BookUnifiedReaderStage,
   type BookReaderToolbarState,
@@ -22,6 +24,7 @@ export interface BookFocusedCanvasStageProps {
   layout: BookLayoutConfig;
   resolvedHall: string;
   totalPages: number;
+  allPages?: CompiledPage[];
   enabledFixedPages: readonly FixedBookPageKey[];
   familyAssetCounts: {
     articleCount: number;
@@ -59,9 +62,10 @@ export interface BookFocusedCanvasStageProps {
 }
 
 /**
- * 谱书工作台中央「单页聚焦编辑画布」（ADR-0204）：
+ * 谱书工作台中央编辑画布（ADR-0204 / ADR-0205）：
  * - 空谱书或空页面时展示低代码引导舞台；
- * - 选中具体页面节点时仅聚焦渲染该页，并在双面/多页节点顶部提供轻量面/页切换条。
+ * - 定页（封面、扉页、封底、组件页）采用单页聚焦画布；
+ * - 多页流式篇目（长谱文、世系等）默认进入篇内连续滚动流（含页签标尺与按需挂载），支持随时切回单页模式。
  */
 export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
   book,
@@ -69,6 +73,7 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
   layout,
   resolvedHall,
   totalPages,
+  allPages,
   enabledFixedPages,
   familyAssetCounts,
   focusedSlice,
@@ -96,11 +101,35 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
   onAutoAssemble,
   onOpenLaunchPreview,
 }) => {
+  const isMultiPageFlow =
+    focusedSlice.isFlowSection && focusedSlice.pages.length > 1;
+  const [flowViewMode, setFlowViewMode] = useState<'continuous' | 'single'>(
+    'continuous',
+  );
+  const [flowZoomScale, setFlowZoomScale] = useState(0.92);
+  const [flowJumpSeq, setFlowJumpSeq] = useState(0);
+
+  // Reset to continuous mode when switching between different flow sections
+  const sliceIdentity = `${focusedSlice.pages[0]?.sourceNodeId ?? focusedSlice.pages[0]?.type ?? ''}:${focusedSlice.isFlowSection ? 'flow' : 'fixed'}`;
+  useEffect(() => {
+    setFlowViewMode('continuous');
+  }, [sliceIdentity]);
+
   const clampedSubIndex =
     focusedSlice.pages.length > 0
       ? Math.max(0, Math.min(focusedSubIndex, focusedSlice.pages.length - 1))
       : 0;
   const activeFocusedPage = focusedSlice.pages[clampedSubIndex] ?? null;
+  const useContinuousFlow = isMultiPageFlow && flowViewMode === 'continuous';
+
+  const jumpToSubIndex = (nextIndex: number) => {
+    const clamped = Math.max(
+      0,
+      Math.min(focusedSlice.pages.length - 1, nextIndex),
+    );
+    onChangeSubIndex(clamped);
+    setFlowJumpSeq((s) => s + 1);
+  };
 
   if (!activeFocusedPage) {
     return (
@@ -130,117 +159,180 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
     <>
       <div
         data-testid="book-focused-canvas-bar"
-        className="shrink-0 h-9 px-3 border-b border-border/70 bg-background/90 flex items-center justify-between gap-2 text-[12px]"
+        className="shrink-0 h-9 px-3 border-b border-border/70 bg-background/90 flex items-center justify-between gap-2 text-xs"
       >
         <div className="flex items-center gap-2 min-w-0">
           <span className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary shrink-0">
-            编辑画布
+            {isMultiPageFlow
+              ? `流式画布 · 共 ${focusedSlice.pages.length} 页`
+              : '编辑画布'}
           </span>
           <span className="truncate font-medium text-foreground">
             {focusedSlice.label}
           </span>
         </div>
 
-        {focusedSlice.pages.length > 1 && (
-          <div
-            data-testid="book-focused-subpage-switcher"
-            className="flex items-center gap-1 shrink-0"
-          >
-            {focusedSlice.pages.length <= 2 ? (
-              focusedSlice.pages.map((pg, idx) => (
-                <button
-                  key={`${pg.type}-${idx}`}
-                  type="button"
-                  data-testid={`book-focused-subpage-btn-${idx}`}
-                  onClick={() => onChangeSubIndex(idx)}
-                  className={`h-6 rounded px-2 text-[11.5px] transition-colors cursor-pointer ${
-                    idx === clampedSubIndex
-                      ? 'bg-primary text-primary-foreground font-medium'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  {getFocusedSubPageLabel(pg, idx, focusedSlice.pages.length)}
-                </button>
-              ))
-            ) : (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={clampedSubIndex <= 0}
-                  onClick={() =>
-                    onChangeSubIndex(Math.max(0, clampedSubIndex - 1))
-                  }
-                  className="h-6 px-1.5 rounded border border-border/80 text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                >
-                  上一页
-                </button>
-                <span className="px-1.5 tabular-nums text-muted-foreground">
-                  {clampedSubIndex + 1} / {focusedSlice.pages.length}
-                </span>
-                <button
-                  type="button"
-                  disabled={clampedSubIndex >= focusedSlice.pages.length - 1}
-                  onClick={() =>
-                    onChangeSubIndex(
-                      Math.min(focusedSlice.pages.length - 1, clampedSubIndex + 1),
-                    )
-                  }
-                  className="h-6 px-1.5 rounded border border-border/80 text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                >
-                  下一页
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {isMultiPageFlow && (
+            <div
+              role="group"
+              aria-label="篇内画布浏览模式"
+              className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 p-0.5"
+            >
+              <button
+                type="button"
+                data-testid="book-focused-view-mode-continuous"
+                aria-pressed={flowViewMode === 'continuous'}
+                onClick={() => setFlowViewMode('continuous')}
+                className={`h-5 rounded px-2 text-xs transition-colors cursor-pointer ${
+                  flowViewMode === 'continuous'
+                    ? 'bg-background text-foreground font-medium shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                连续
+              </button>
+              <button
+                type="button"
+                data-testid="book-focused-view-mode-single"
+                aria-pressed={flowViewMode === 'single'}
+                onClick={() => setFlowViewMode('single')}
+                className={`h-5 rounded px-2 text-xs transition-colors cursor-pointer ${
+                  flowViewMode === 'single'
+                    ? 'bg-background text-foreground font-medium shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                单页
+              </button>
+            </div>
+          )}
+
+          {focusedSlice.pages.length > 1 && (
+            <div
+              data-testid="book-focused-subpage-switcher"
+              className="flex items-center gap-1 shrink-0"
+            >
+              {!focusedSlice.isFlowSection && focusedSlice.pages.length <= 2 ? (
+                focusedSlice.pages.map((pg, idx) => (
+                  <button
+                    key={`${pg.type}-${idx}`}
+                    type="button"
+                    data-testid={`book-focused-subpage-btn-${idx}`}
+                    onClick={() => jumpToSubIndex(idx)}
+                    className={`h-6 rounded px-2 text-xs transition-colors cursor-pointer ${
+                      idx === clampedSubIndex
+                        ? 'bg-primary text-primary-foreground font-medium'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    }`}
+                  >
+                    {getFocusedSubPageLabel(pg, idx, focusedSlice.pages.length)}
+                  </button>
+                ))
+              ) : (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={clampedSubIndex <= 0}
+                    onClick={() => jumpToSubIndex(clampedSubIndex - 1)}
+                    className="h-6 px-1.5 rounded border border-border/80 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
+                  >
+                    上一页
+                  </button>
+                  <span className="px-1.5 tabular-nums text-xs text-muted-foreground">
+                    {clampedSubIndex + 1} / {focusedSlice.pages.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={clampedSubIndex >= focusedSlice.pages.length - 1}
+                    onClick={() => jumpToSubIndex(clampedSubIndex + 1)}
+                    className="h-6 px-1.5 rounded border border-border/80 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
+                  >
+                    下一页
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      <BookUnifiedReaderStage
-        key={`${book.id}:${activeFocusedPage.type}:${activeFocusedPage.sourceNodeId ?? ''}:${clampedSubIndex}`}
-        title={readerTitle}
-        book={book}
-        pages={[activeFocusedPage]}
-        layout={layout}
-        resolvedHall={resolvedHall}
-        pdfFileName={`${book.bookName}.pdf`}
-        embedded
-        compactWorkbench
-        hideTopBar
-        stageHandleRef={stageHandleRef}
-        onToolbarStateChange={onToolbarStateChange}
-        defaultSpreadMode={false}
-        defaultProofWatermark={false}
-        targetPageNumber={targetPageNumber ? 1 : 1}
-        targetPageSeq={targetPageSeq}
-        onActivePagesChange={onActivePagesChange}
-        designMode={designMode}
-        canWrite={canWrite}
-        selectedComponentId={selectedComponentId}
-        onSelectComponent={onSelectComponent}
-        onCommitComponentText={onCommitComponentText}
-        onHideComponent={onHideComponent}
-        onResetComponentStyle={onResetComponentStyle}
-        onReorderCanvasWidgets={onReorderCanvasWidgets}
-        onCopyCanvasWidget={onCopyCanvasWidget}
-      />
+      {useContinuousFlow ? (
+        <BookFocusedFlowStream
+          book={book}
+          pages={focusedSlice.pages}
+          globalPageNumbers={focusedSlice.globalPageNumbers}
+          allPages={allPages}
+          layout={layout}
+          resolvedHall={resolvedHall}
+          activeSubIndex={clampedSubIndex}
+          onActiveSubIndexChange={onChangeSubIndex}
+          jumpSeq={flowJumpSeq}
+          zoomScale={flowZoomScale}
+        />
+      ) : (
+        <BookUnifiedReaderStage
+          key={`${book.id}:${activeFocusedPage.type}:${activeFocusedPage.sourceNodeId ?? ''}:${clampedSubIndex}`}
+          title={readerTitle}
+          book={book}
+          pages={[activeFocusedPage]}
+          layout={layout}
+          resolvedHall={resolvedHall}
+          pdfFileName={`${book.bookName}.pdf`}
+          embedded
+          compactWorkbench
+          hideTopBar
+          stageHandleRef={stageHandleRef}
+          onToolbarStateChange={onToolbarStateChange}
+          defaultSpreadMode={false}
+          defaultProofWatermark={false}
+          targetPageNumber={targetPageNumber ? 1 : 1}
+          targetPageSeq={targetPageSeq}
+          onActivePagesChange={onActivePagesChange}
+          designMode={designMode}
+          canWrite={canWrite}
+          selectedComponentId={selectedComponentId}
+          onSelectComponent={onSelectComponent}
+          onCommitComponentText={onCommitComponentText}
+          onHideComponent={onHideComponent}
+          onResetComponentStyle={onResetComponentStyle}
+          onReorderCanvasWidgets={onReorderCanvasWidgets}
+          onCopyCanvasWidget={onCopyCanvasWidget}
+        />
+      )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4">
         <BookCanvasFloatingBar
           readerState={{
             ...readerToolbarState,
+            zoomPercent: useContinuousFlow
+              ? Math.round(flowZoomScale * 100)
+              : readerToolbarState.zoomPercent,
             currentPageNumber: clampedSubIndex + 1,
             totalPages: focusedSlice.pages.length,
           }}
-          onJumpToPageNumber={(pageNo) => {
-            const nextIdx = Math.max(
-              0,
-              Math.min(focusedSlice.pages.length - 1, pageNo - 1),
-            );
-            onChangeSubIndex(nextIdx);
+          onJumpToPageNumber={(pageNo) => jumpToSubIndex(pageNo - 1)}
+          onZoomIn={() => {
+            if (useContinuousFlow) {
+              setFlowZoomScale((s) => Math.min(1.5, Number((s + 0.1).toFixed(2))));
+            } else {
+              stageHandleRef.current?.zoomIn();
+            }
           }}
-          onZoomIn={() => stageHandleRef.current?.zoomIn()}
-          onZoomOut={() => stageHandleRef.current?.zoomOut()}
-          onToggleFitMode={() => stageHandleRef.current?.toggleFitMode()}
+          onZoomOut={() => {
+            if (useContinuousFlow) {
+              setFlowZoomScale((s) => Math.max(0.55, Number((s - 0.1).toFixed(2))));
+            } else {
+              stageHandleRef.current?.zoomOut();
+            }
+          }}
+          onToggleFitMode={() => {
+            if (useContinuousFlow) {
+              setFlowZoomScale(0.92);
+            } else {
+              stageHandleRef.current?.toggleFitMode();
+            }
+          }}
           onToggleSpreadMode={onOpenLaunchPreview}
           onToggleProofWatermark={() =>
             stageHandleRef.current?.toggleProofWatermark()

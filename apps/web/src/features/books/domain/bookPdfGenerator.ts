@@ -181,7 +181,7 @@ export async function renderCompiledPageToContext(
       break;
     case 'article':
     default:
-      await drawArticlePage(ctx, box, scene.body, layout, pxPerMm);
+      await drawArticlePage(ctx, box, scene.body, resolveArticleEffectiveLayout(layout, page.articleLayoutOverride), pxPerMm);
       break;
   }
 }

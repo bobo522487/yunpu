@@ -1,5 +1,6 @@
 import { createEntityId } from '../../../lib/id';
 import { cloneCanvasPageNode } from './bookWidgetRegistry';
+import { normalizeArticleLayoutOverride } from './bookArticleLayoutOverride';
 import type {
   CatalogCanvasPageNode,
   CatalogChapterNode,
@@ -177,6 +178,7 @@ export type BookCatalogCommand =
         sourceTitle?: string;
         inToc?: boolean;
         pageBreakBefore?: boolean;
+        layoutOverride?: ArticleLayoutOverride | null;
       };
     }
   | {
@@ -571,6 +573,13 @@ export function applyBookCatalogCommand(
                     : {}),
                   ...(updates.pageBreakBefore !== undefined
                     ? { pageBreakBefore: updates.pageBreakBefore }
+                    : {}),
+                  ...(updates.layoutOverride !== undefined
+                    ? {
+                        layoutOverride: normalizeArticleLayoutOverride(
+                          updates.layoutOverride,
+                        ),
+                      }
                     : {}),
                 }
               : node,

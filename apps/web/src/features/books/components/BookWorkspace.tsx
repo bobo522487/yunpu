@@ -713,6 +713,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
             resolvedHall={resolvedHall}
             totalPages={totalPages}
+            allPages={compiledPages}
             enabledFixedPages={enabledFixedPages}
             familyAssetCounts={familyAssetCounts}
             focusedSlice={focusedSlice}

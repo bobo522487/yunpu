@@ -1,6 +1,7 @@
 import { computePageContentBox } from './banxinChromeModel';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
+import { resolveArticleEffectiveLayout } from './bookArticleLayoutOverride';
 import { type ImageAspectRatioMap, splitArticleBlocksToFit } from './bookArticleSplitter';
 import {
   reconcileSpreadTierPlaques,
@@ -170,10 +171,14 @@ export function paginateArticlePages(
       }
     }
 
+    const effectiveLayout = resolveArticleEffectiveLayout(
+      layout,
+      page.articleLayoutOverride,
+    );
     const box = computePageContentBox(
       w,
       h,
-      layout,
+      effectiveLayout,
       pxPerMm,
       resolvePageBanxinSide(
         expanded.length,
@@ -196,7 +201,7 @@ export function paginateArticlePages(
       pageAuthor,
       mergedBlocks,
       suppressTitle,
-      layout,
+      effectiveLayout,
       pxPerMm,
       imageAspectRatios,
       page.writingDirection,

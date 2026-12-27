@@ -90,6 +90,12 @@ export interface OpenApiComponents {
     projectId: OpenApiComponents["Uuid"];
     articleId: OpenApiComponents["Uuid"];
   };
+  ArticleLayoutOverrideSchema: {
+    startOnOddPage?: boolean;
+    endWithEvenPage?: boolean;
+    fontSizeDeltaPt?: number;
+    lineHeightDelta?: number;
+  };
   ArticleMediaLibraryPayloadSchema: {
     folders: Array<OpenApiComponents["FolderSchema"]>;
     assets: Array<OpenApiComponents["MediaAssetSchema"]>;
@@ -570,6 +576,7 @@ export interface OpenApiComponents {
     templateId?: string;
     inToc?: boolean;
     pageBreakBefore?: boolean;
+    layoutOverride?: OpenApiComponents["ArticleLayoutOverrideSchema"];
   };
   CatalogCanvasPageNodeSchema: {
     id: string;

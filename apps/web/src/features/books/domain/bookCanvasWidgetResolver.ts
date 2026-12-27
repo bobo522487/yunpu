@@ -25,7 +25,7 @@ function findChartLabel(
   while (stack.length > 0) {
     const node = stack.pop();
     if (!node) continue;
-    if (node.id === chartId) return node.label;
+    if (String(node.id) === chartId) return node.data?.name?.trim() || String(node.id);
     if (node.children?.length) {
       stack.push(...node.children);
     }
@@ -46,9 +46,9 @@ function formatZiHao(person: PersonDto): string | undefined {
   const names = person.names ?? [];
   const parts: string[] = [];
   for (const n of names) {
-    if (n.type === 'courtesy' && n.value?.trim()) {
+    if (n.kind === 'courtesy' && n.value?.trim()) {
       parts.push(`字${n.value.trim()}`);
-    } else if (n.type === 'art' && n.value?.trim()) {
+    } else if (n.kind === 'art' && n.value?.trim()) {
       parts.push(`号${n.value.trim()}`);
     }
   }

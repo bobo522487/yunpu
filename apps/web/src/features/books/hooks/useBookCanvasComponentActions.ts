@@ -1,3 +1,4 @@
+import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import { useCallback, useEffect, useState } from 'react';
 import {
   buildCanvasComponentStylePatch,

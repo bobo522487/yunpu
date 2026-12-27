@@ -401,7 +401,7 @@ describe('P2 Data-Bound Widgets, DnD Reorder & Cross-Page Clipboard (ADR-0203)',
       projectId: 'proj-1',
       book,
       articlesByKey: {},
-      lineageTree: [{ id: 'chart-main', label: '文祥公支系', type: 'chart' }],
+      lineageTree: [{ id: 'chart-main', children: [], type: 'chart', data: { name: '文祥公支系' } }],
       personsByChart: { 'chart-main': [p1, p2, p3] },
       graphIndexByChart: { 'chart-main': graphIndex },
       generationWords: ['文', '明', '志', '远', '兴', '家', '立', '业'],
@@ -436,12 +436,13 @@ describe('P2 Data-Bound Widgets, DnD Reorder & Cross-Page Clipboard (ADR-0203)',
     expect(resolved[wUnbound.id]?.emptyReason).toContain('支系');
 
     // Verify scene + PDF rendering parity with resolved data
-    const scene = buildPageRenderScene(
-      compiled as CompiledPage,
-      DEFAULT_BOOK_LAYOUT,
-      '义门堂',
-      { allPages: edition.pages },
-    );
+    const scene = buildPageRenderScene({
+      page: compiled as CompiledPage,
+      book,
+      layout: DEFAULT_BOOK_LAYOUT,
+      resolvedHall: '义门堂',
+      allPages: edition.pages,
+    });
     expect(scene.body.kind).toBe('canvas_page');
     if (scene.body.kind === 'canvas_page') {
       expect(scene.body.resolvedWidgets?.[wLineage.id]?.lineageEntries?.length).toBe(3);

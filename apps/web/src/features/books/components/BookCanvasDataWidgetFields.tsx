@@ -24,9 +24,10 @@ function flattenLineageCharts(
   const result: Array<{ id: string; label: string }> = [];
   const walk = (list: readonly TreeItem[], depth: number) => {
     for (const item of list) {
+      const name = item.data?.name?.trim() || String(item.id);
       result.push({
-        id: item.id,
-        label: depth > 0 ? `${'· '.repeat(depth)}${item.label}` : item.label,
+        id: String(item.id),
+        label: depth > 0 ? `${'· '.repeat(depth)}${name}` : name,
       });
       if (item.children?.length) {
         walk(item.children, depth + 1);

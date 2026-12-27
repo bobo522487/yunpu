@@ -102,22 +102,34 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
       'utf8'
     )
 
-    expect(treeSrc).toContain('const indentationWidth = 22;')
+    const moreMenuSrc = readFileSync(
+      resolve(layoutDir, '../../features/project/components/TreeNodeMoreMenu.tsx'),
+      'utf8'
+    )
+
+    expect(treeSrc).toContain('const indentationWidth = 24;')
     expect(treeItemSrc).toContain('h-7 pl-2 pr-1 rounded-md')
-    expect(treeItemSrc).toContain('data-slot="tree-folder-chevron"')
+    expect(treeItemSrc).toContain('data-slot="tree-drag-ghost"')
+    expect(treeItemSrc).not.toContain('data-slot="tree-folder-chevron"')
     expect(treeItemSrc).toContain('MoreHorizontal')
 
+    expect(moreMenuSrc).toContain('全部展开')
+    expect(moreMenuSrc).toContain('全部折叠')
+    expect(moreMenuSrc).toContain('重命名文件夹')
+    expect(moreMenuSrc).toContain('删除文件夹')
+    expect(moreMenuSrc).toContain('移动到...')
+
     expect(articlePanelSrc).toContain('data-testid="article-tree-create-btn"')
+    expect(articlePanelSrc).toContain('NocoPlusCircleIcon')
     expect(articlePanelSrc).toContain('新建文件夹')
-    expect(articlePanelSrc).toContain('展开全部')
-    expect(articlePanelSrc).toContain('收起全部')
+    expect(articlePanelSrc).toContain('谱文 ID')
     expect(articlePanelSrc).not.toContain('新建卷目')
 
     expect(lineagePanelSrc).toContain('data-testid="lineage-tree-create-btn"')
+    expect(lineagePanelSrc).toContain('NocoPlusCircleIcon')
     expect(lineagePanelSrc).toContain('LineageTreeIcon')
     expect(lineagePanelSrc).toContain('新建文件夹')
-    expect(lineagePanelSrc).toContain('展开全部')
-    expect(lineagePanelSrc).toContain('收起全部')
+    expect(lineagePanelSrc).toContain('世系 ID')
     expect(lineagePanelSrc).not.toContain('新建分组')
     expect(lineagePanelSrc).not.toContain('GitFork')
 

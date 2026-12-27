@@ -2,13 +2,14 @@ import React, { useMemo } from 'react';
 import { applyTreeCollapse } from './treeCollapse';
 import { flattenTree, removeItem, setProperty } from './utilities';
 import type { FlattenedItem, TreeItem as TreeItemType } from './types';
-import { TreeItem, type TreeExtraMenuItem } from './components/TreeItem';
+import { TreeItem, type TreeExtraMenuItem, type TreeMenuRenderHelpers } from './components/TreeItem';
 
 export interface StaticTreeProps {
   items: TreeItemType[];
   onItemsChange: (items: TreeItemType[]) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
+  renderMenuContent?: (item: FlattenedItem, helpers: TreeMenuRenderHelpers) => React.ReactNode;
   alwaysShowActions?: boolean;
   getExtraMenuItems?: (item: FlattenedItem) => TreeExtraMenuItem[];
   activeId?: string | null;
@@ -27,7 +28,7 @@ export interface StaticTreeProps {
   hideCollapseButton?: boolean;
 }
 
-const indentationWidth = 22;
+const indentationWidth = 24;
 
 /** 只读树：不挂 DnD / Sortable，供素材选择器等场景使用。 */
 export function StaticTree({
@@ -35,6 +36,7 @@ export function StaticTree({
   onItemsChange,
   renderIcon,
   renderActions,
+  renderMenuContent,
   alwaysShowActions,
   getExtraMenuItems,
   activeId: selectedId,
@@ -113,6 +115,7 @@ export function StaticTree({
             onDuplicate={onDuplicate}
             renderIcon={renderIcon}
             renderActions={renderActions}
+            renderMenuContent={renderMenuContent}
             alwaysShowActions={alwaysShowActions}
             extraMenuItems={
               getExtraMenuItems ? getExtraMenuItems(item) : undefined

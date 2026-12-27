@@ -121,3 +121,14 @@
 - **深色默认主题（`default-dark`）**：
   - `--primary` / `--ring`：`oklch(0.7150 0.1550 267.00)`（`#779eff`）、`--accent` `#1f2d50`、`--accent-foreground` `#bdd2ff`、`--surface-active` `#202e53`，全项通过 WCAG AA（≥ `6.29:1`）。
 - **小程序同步**：`tokens.wxss`、`theme.json`、`theme-presets.generated.js` 同步切换至 `#3366ff`（浅色）与 `#779eff`（深色）。
+
+## 2026-12-27 修订（目录树交互与 NocoDB 实机图标/拖拽阴影/更多弹窗像素级对齐）
+
+基于 `app.nocodb.com` 实机 DOM 与拖拽采集，对目录树（`Tree` / `StaticTree` / `TreeItem` / `ArticleTreePanel` / `LineageTreePanel`）进行细节精修：
+
+1. **文件夹图标与折叠交互**：移除文件夹悬停折叠箭头，统一仅展示 NocoDB 同款带 15% 浅色填充的闭合/展开文件夹图标（`NocoFolderIcon` / `NocoFolderOpenIcon`）；单击与双击文件夹统一仅切换折叠/展开，不再触发重命名，并移除 `ArticlesPage` / `LineagePage` 的文件夹详情页分支（`activeId` 严格只指向谱文或世系图叶子节点，新建文件夹也不跳转当前编辑态）。
+2. **子项图标与文件夹名严格对齐**：行内采用 `pl-2`（8px）+ `w-4 h-4`（16px 图标）+ `gap-2`（8px），文件夹名起点为 `32px`；`Tree` / `StaticTree` 缩进设为 `indentationWidth = 24`，使子项首图标起点 `24 + 8 = 32px` 与文件夹名称首字严格对齐。
+3. **整行阴影拖拽投影**：拖拽排序占位移除原 2px 蓝色横线与圆点，统一渲染 NocoDB `.ghost` 同款 `28px` 高圆角浅灰实底阴影区（`bg-border` / `#e7e7e9`）；拖入文件夹时目标文件夹行高亮浅灰底色。
+4. **NocoDB 原版图标与更多弹窗**：引入 `NocoPlusCircleIcon`（16×16 品牌蓝实心圆底反白加号）及线框版 `NocoFolderOpenIcon` / `NocoFolderIcon`（分别对应「全部展开」「全部折叠」）；基于 Radix `DropdownMenu` 与 `DropdownMenuSub` 抽离共用 `TreeNodeMoreMenu`：
+   - 文件夹更多弹窗：`全部展开` / `全部折叠` / 分割线 / `重命名文件夹` / 分割线 / `删除文件夹`。
+   - 谱文/世系更多弹窗：顶部 ID 一键复制行（`谱文 ID` / `世系 ID`） / 分割线 / 重命名 / 编辑属性或编辑世系 / 复制谱文（谱文专属）/ `移动到...` 子菜单（含文件夹列表、新建文件夹并移入、移出文件夹）/ 导出 GEDCOM（世系专属）/ 分割线 / 删除。

@@ -245,10 +245,9 @@ export function useArticleActions(projectId: string) {
         seq: current.length,
       });
       await invalidateArticlesDirectory(queryClient, projectId);
-      selectNode(projectId, folder.id);
       return folder.id;
     },
-    [projectId, queryClient, selectNode],
+    [projectId, queryClient],
   );
 
   const addArticle = useCallback(

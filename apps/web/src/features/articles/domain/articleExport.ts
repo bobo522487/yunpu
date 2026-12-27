@@ -17,6 +17,7 @@ function serializeMarksToMarkdown(text: string, marks?: JSONContent['marks']): s
     else if (mark.type === 'italic') result = `*${result}*`;
     else if (mark.type === 'strike') result = `~~${result}~~`;
     else if (mark.type === 'code') result = `\`${result}\``;
+    else if (mark.type === 'link' && mark.attrs?.href) result = `[${result}](${String(mark.attrs.href)})`;
   }
   return result;
 }
@@ -74,6 +75,22 @@ function serializeBlockToMarkdown(node: JSONContent, listPrefix = ''): string {
         serializeBlockToMarkdown(child),
       );
       return `${listPrefix}${lines.join('\n  ')}`;
+    }
+    case 'codeBlock': {
+      const codeText = serializeInlineToMarkdown(node.content);
+      return `\`\`\`\n${codeText}\n\`\`\``;
+    }
+    case 'taskList': {
+      return (node.content ?? [])
+        .map((ti) => serializeBlockToMarkdown(ti))
+        .join('\n');
+    }
+    case 'taskItem': {
+      const mark = node.attrs?.checked ? '[x]' : '[ ]';
+      const lines = (node.content ?? []).map((child) =>
+        serializeBlockToMarkdown(child),
+      );
+      return `- ${mark} ${lines.join('\n  ')}`;
     }
     case 'horizontalRule':
       return '---';

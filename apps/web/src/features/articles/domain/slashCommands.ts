@@ -10,6 +10,8 @@ export type SlashCommandIconKey =
   | 'h3'
   | 'bulletList'
   | 'orderedList'
+  | 'taskList'
+  | 'codeBlock'
   | 'blockquote'
   | 'table'
   | 'image'
@@ -96,6 +98,28 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['有序', '编号', '列表', 'ordered', 'ol', 'number'],
     run: (editor) => {
       editor.chain().focus().toggleOrderedList().run();
+    },
+  },
+  {
+    id: 'taskList',
+    group: '列表',
+    title: '任务列表',
+    icon: 'taskList',
+    shortcut: 'Ctrl+Shift+9',
+    keywords: ['任务', '清单', '待办', 'todo', 'task', 'check'],
+    run: (editor) => {
+      editor.chain().focus().toggleTaskList().run();
+    },
+  },
+  {
+    id: 'codeBlock',
+    group: '谱文块',
+    title: '代码块',
+    icon: 'codeBlock',
+    shortcut: 'Ctrl+Alt+C',
+    keywords: ['代码', '代码块', 'code', 'pre'],
+    run: (editor) => {
+      editor.chain().focus().toggleCodeBlock().run();
     },
   },
   {

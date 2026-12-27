@@ -226,10 +226,10 @@ export const FormSelect: React.FC<FormSelectProps> = ({
 
   const sizeClass =
     size === 'xs'
-      ? 'h-7 px-2 text-[12px] gap-1'
+      ? 'h-6 px-1.5 text-[12px] gap-1'
       : size === 'sm'
-        ? 'h-8 px-2.5 text-[13px] gap-1.5'
-        : 'h-9 px-3 text-[14px] gap-2';
+        ? 'h-7 px-2 text-[12.5px] gap-1.5'
+        : 'h-8 px-2.5 text-[13px] gap-1.5';
 
   const popoverPortal =
     open && popoverLayout && typeof document !== 'undefined'

@@ -124,4 +124,36 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
     expect(railItemsSrc).toContain('LineageTreeIcon')
     expect(railItemsSrc).not.toContain('GitBranch')
   })
+
+  it('路线图第 3 步：全站基础控件高度统一为 32px/28px、Ghost 按钮中性悬浮、Table 具备细线网格密度', () => {
+    const buttonSrc = readFileSync(
+      resolve(layoutDir, '../ui/button.tsx'),
+      'utf8'
+    )
+    const inputSrc = readFileSync(
+      resolve(layoutDir, '../ui/input.tsx'),
+      'utf8'
+    )
+    const selectSrc = readFileSync(
+      resolve(layoutDir, '../ui/select.tsx'),
+      'utf8'
+    )
+    const tabsSrc = readFileSync(
+      resolve(layoutDir, '../ui/tabs.tsx'),
+      'utf8'
+    )
+    const tableSrc = readFileSync(
+      resolve(layoutDir, '../ui/table.tsx'),
+      'utf8'
+    )
+
+    expect(buttonSrc).toContain("default: 'h-8 px-3 py-1.5 has-[>svg]:px-2.5'")
+    expect(buttonSrc).toContain("sm: 'h-7 rounded-md gap-1.5 px-2.5 text-[12px] has-[>svg]:px-2'")
+    expect(buttonSrc).toContain('hover:bg-[var(--surface-hover)] hover:text-foreground')
+    expect(inputSrc).toContain('flex h-8 w-full')
+    expect(selectSrc).toContain('data-[size=default]:h-8 data-[size=sm]:h-7')
+    expect(tabsSrc).toContain('inline-flex h-8 w-fit')
+    expect(tableSrc).toContain('h-8 border-r border-border/60')
+    expect(tableSrc).toContain('h-9 border-r border-border/60')
+  })
 })

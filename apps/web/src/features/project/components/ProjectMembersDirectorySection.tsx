@@ -2,6 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { Link2, Search, Shield, Users } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import type { MemberRole, ProjectMemberRecord } from '../../dashboard/api';
 import { useProjectMembersQuery } from '../../dashboard/queries';
 import PageError from '../../dashboard/components/PageError';
@@ -190,84 +198,77 @@ export const ProjectMembersDirectorySection: React.FC<
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3 font-medium">成员</th>
-                  <th className="px-4 py-3 font-medium">角色</th>
-                  <th className="px-4 py-3 font-medium">绑定世系节点</th>
-                  <th className="px-4 py-3 text-right font-medium">加入时间</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((member) => {
-                  const initial = (
-                    member.name?.trim().slice(0, 1) ||
-                    member.email?.slice(0, 1) ||
-                    '族'
-                  ).toUpperCase();
-                  return (
-                    <tr
-                      key={member.userId}
-                      className="transition-colors hover:bg-accent/30"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                            {initial}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="truncate font-medium text-foreground">
-                              {member.name || '未命名成员'}
-                            </div>
-                            {member.email && (
-                              <div className="truncate text-xs text-muted-foreground">
-                                {member.email}
-                              </div>
-                            )}
-                          </div>
+        <Table data-testid="project-members-grid">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>成员</TableHead>
+              <TableHead>角色</TableHead>
+              <TableHead>绑定世系节点</TableHead>
+              <TableHead className="text-right">加入时间</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filtered.map((member) => {
+              const initial = (
+                member.name?.trim().slice(0, 1) ||
+                member.email?.slice(0, 1) ||
+                '族'
+              ).toUpperCase();
+              return (
+                <TableRow key={member.userId}>
+                  <TableCell>
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                        {initial}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-medium text-foreground">
+                          {member.name || '未命名成员'}
                         </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                            ROLE_BADGE_STYLES[member.role],
-                          )}
-                        >
-                          {member.role !== 'viewer' && (
-                            <Shield className="h-3 w-3" aria-hidden="true" />
-                          )}
-                          {ROLE_LABELS[member.role]}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {member.boundPerson ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-                            <Link2
-                              className="h-3.5 w-3.5 text-primary"
-                              aria-hidden="true"
-                            />
-                            {member.boundPerson.displayName}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            暂未绑定
-                          </span>
+                        {member.email && (
+                          <div className="truncate text-[11.5px] text-muted-foreground">
+                            {member.email}
+                          </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-right text-xs tabular-nums text-muted-foreground">
-                        {formatJoinDate(member.joinedAt)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11.5px] font-medium',
+                        ROLE_BADGE_STYLES[member.role],
+                      )}
+                    >
+                      {member.role !== 'viewer' && (
+                        <Shield className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      {ROLE_LABELS[member.role]}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    {member.boundPerson ? (
+                      <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-foreground">
+                        <Link2
+                          className="h-3.5 w-3.5 text-primary"
+                          aria-hidden="true"
+                        />
+                        {member.boundPerson.displayName}
+                      </span>
+                    ) : (
+                      <span className="text-[12px] text-muted-foreground">
+                        暂未绑定
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right text-[12px] tabular-nums text-muted-foreground">
+                    {formatJoinDate(member.joinedAt)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
     </div>
   );

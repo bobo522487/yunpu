@@ -29,7 +29,7 @@ function Input({
       type={type}
       data-slot='input'
       className={cn(
-        'flex h-9 w-full min-w-0 px-3 py-1 text-base md:text-sm selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground',
+        'flex h-8 w-full min-w-0 px-2.5 py-1 text-base md:text-[13px] selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-[13px] file:font-medium file:text-foreground',
         FIELD_CONTROL_CLASS,
         className
       )}

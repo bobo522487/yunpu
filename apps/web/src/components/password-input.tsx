@@ -24,7 +24,7 @@ export function PasswordInput({
       <input
         type={showPassword ? 'text' : 'password'}
         className={cn(
-          'flex h-9 w-full pl-3 pr-9 py-1 text-sm file:border-0 file:bg-transparent file:text-sm file:font-medium',
+          'flex h-8 w-full pl-2.5 pr-8 py-1 text-[13px] file:border-0 file:bg-transparent file:text-[13px] file:font-medium',
           FIELD_CONTROL_CLASS
         )}
         ref={ref}
@@ -33,13 +33,13 @@ export function PasswordInput({
       />
       <Button
         type='button'
-        size='icon'
+        size='icon-xs'
         variant='ghost'
         disabled={disabled}
-        className='absolute inset-e-1 top-1/2 h-6 w-6 -translate-y-1/2 rounded-md text-muted-foreground'
+        className='absolute inset-e-1 top-1/2 -translate-y-1/2 rounded-md text-muted-foreground'
         onClick={() => setShowPassword((prev) => !prev)}
       >
-        {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
+        {showPassword ? <Eye size={15} /> : <EyeOff size={15} />}
         <span className='sr-only'>
           {showPassword ? 'Hide password' : 'Show password'}
         </span>

@@ -119,7 +119,7 @@ const LineagePage: React.FC = () => {
       ? findItemDeep(lineageTree, selectedLineageId)
       : null;
     if (candidate && candidate.type !== 'folder') return candidate;
-    return defaultChartId ? findItemDeep(lineageTree, defaultChartId) : null;
+    return defaultChartId ? findItemDeep(lineageTree, defaultChartId) : undefined;
   }, [lineageTree, selectedLineageId, defaultChartId]);
 
   const chartId = selectedLineageNode ? String(selectedLineageNode.id) : '';

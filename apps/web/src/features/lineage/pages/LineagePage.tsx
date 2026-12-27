@@ -6,6 +6,7 @@ import {
   FolderOpen,
   GitFork,
   LibraryBig,
+  LocateFixed,
   Plus,
   QrCode,
   RefreshCw,
@@ -14,6 +15,10 @@ import {
 import { toast } from 'sonner';
 import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
+import {
+  WorkspaceFrame,
+  WorkspaceToolbarButton,
+} from '@/components/layout/workspace-frame';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useResizable } from '../../../hooks/useResizable';
@@ -435,7 +440,17 @@ const LineagePage: React.FC = () => {
 
   if (lineageTree.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6 bg-background">
+      <WorkspaceFrame
+        breadcrumbs={[
+          {
+            label: activeProject?.name || '当前家族',
+            to: '/projects/$projectId',
+            params: { projectId: activeProjectId },
+          },
+          { label: '世系' },
+        ]}
+        contentClassName="flex items-center justify-center p-6"
+      >
         <div
           data-testid="lineage-empty-quick-start"
           className="max-w-lg w-full rounded-2xl border border-dashed border-border bg-card p-8 text-center space-y-5"
@@ -522,13 +537,131 @@ const LineagePage: React.FC = () => {
           onClose={() => setIsCreateLineageOpen(false)}
           onSubmit={(values) => handleCreateLineageSubmit(values, null)}
         />
-      </div>
+      </WorkspaceFrame>
     );
   }
 
   if (!isFolderSelected) {
+    const activeChartLabel =
+      activeLineage?.name || selectedLineageNode?.data?.name || '主世系';
     return (
-      <div className="flex-1 flex flex-col min-h-0 h-full min-w-0 overflow-hidden bg-background">
+      <WorkspaceFrame
+        scrollable={false}
+        breadcrumbs={[
+          {
+            label: activeProject?.name || '当前家族',
+            to: '/projects/$projectId',
+            params: { projectId: activeProjectId },
+          },
+          { label: '世系' },
+          { label: activeChartLabel },
+        ]}
+        headerActions={
+          activeProjectId ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void navigate({
+                    to: '/projects/$projectId/census',
+                    params: { projectId: activeProjectId },
+                  })
+                }
+                className="h-8 gap-1.5 text-[12px]"
+              >
+                <QrCode size={13} />
+                <span>采丁码</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  void navigate({
+                    to: '/projects/$projectId/books',
+                    params: { projectId: activeProjectId },
+                  })
+                }
+                className="h-8 gap-1.5 text-[12px]"
+              >
+                <LibraryBig size={13} />
+                <span>制作谱书</span>
+              </Button>
+            </>
+          ) : null
+        }
+        toolbarLeading={
+          <>
+            <WorkspaceToolbarButton
+              onClick={() => void session.refresh()}
+              title="刷新世系数据"
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+              <span>刷新</span>
+            </WorkspaceToolbarButton>
+            {isBoundInCurrentChart && selfBoundPersonId && (
+              <WorkspaceToolbarButton
+                onClick={onLocateMe}
+                title="在世系画布中定位本人"
+              >
+                <LocateFixed size={13} aria-hidden="true" />
+                <span>定位本人</span>
+              </WorkspaceToolbarButton>
+            )}
+            {canWrite && (
+              <WorkspaceToolbarButton
+                onClick={() => {
+                  setCreateError(null);
+                  setIsCreateLineageOpen(true);
+                }}
+              >
+                <Plus size={13} aria-hidden="true" />
+                <span>新增世系</span>
+              </WorkspaceToolbarButton>
+            )}
+          </>
+        }
+        toolbarTrailing={
+          <>
+            {selectedPerson && (
+              <span className="rounded-full bg-[var(--surface-active)] px-2 py-0.5 text-[12px] font-medium text-accent-foreground">
+                当前选中：{selectedPerson.displayName || '未命名'}
+              </span>
+            )}
+            {!canWrite && (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] text-muted-foreground">
+                只读模式
+              </span>
+            )}
+          </>
+        }
+        footerLeading={
+          <>
+            <span className="tabular-nums">共 {chartPersons.length} 位族人</span>
+            {effectiveSurname && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>姓氏：{effectiveSurname}</span>
+              </>
+            )}
+            {(activeLineage?.hallName || activeProject?.hallName) && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">
+                  堂号：{activeLineage?.hallName || activeProject?.hallName}
+                </span>
+              </>
+            )}
+          </>
+        }
+        footerTrailing={
+          <span className="hidden sm:inline">
+            点击族人卡片查看详情 · ⌘\ 切换侧栏
+          </span>
+        }
+      >
         {session.mutationError && (
           <div
             role="alert"
@@ -798,12 +931,44 @@ const LineagePage: React.FC = () => {
             onSubmit={(ctx, payload, opts) => void handleConfirmAddRelative(ctx, payload, opts)}
           />
         )}
-      </div>
+
+        <LineageEditorModal
+          open={isCreateLineageOpen}
+          mode="create"
+          saving={createSaving}
+          submitError={createError}
+          initialValue={{
+            name: '',
+            surname: projectSurname,
+            hallName: activeProject?.hallName || '',
+            progenitor: '',
+            startGeneration: 1,
+            region: null,
+          }}
+          onClose={() => setIsCreateLineageOpen(false)}
+          onSubmit={(values) => handleCreateLineageSubmit(values, null)}
+        />
+      </WorkspaceFrame>
     );
   }
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-background">
+    <WorkspaceFrame
+      breadcrumbs={[
+        {
+          label: activeProject?.name || '当前家族',
+          to: '/projects/$projectId',
+          params: { projectId: activeProjectId },
+        },
+        { label: '世系' },
+        { label: selectedLineageNode.data?.name || '世系卷目' },
+      ]}
+      footerLeading={
+        <span className="tabular-nums">
+          当前目录共 {selectedLineageNode.children?.length || 0} 份世系图
+        </span>
+      }
+    >
       <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -918,7 +1083,7 @@ const LineagePage: React.FC = () => {
           )
         }
       />
-    </div>
+    </WorkspaceFrame>
   );
 };
 

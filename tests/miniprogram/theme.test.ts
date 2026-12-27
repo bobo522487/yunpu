@@ -156,7 +156,7 @@ describe("miniprogram theme system (ADR-0151 appearance & display)", () => {
 
   it("returns ADR-0151 native chrome palettes for all 4 combinations", () => {
     const defLight = getChromePalette("default", "light");
-    expect(defLight.navBg).toBe("#f3f5f7");
+    expect(defLight.navBg).toBe("#f8f9fa");
     expect(defLight.navFg).toBe("#000000");
     expect(defLight.tabBg).toBe("#ffffff");
     expect(defLight.tabSelectedColor).toBe("#007b9d");

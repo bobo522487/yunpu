@@ -13,6 +13,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
+export const PROJECT_MINI_RAIL_WIDTH = 56
+
 type ProjectMiniRailProps = {
   /** 当前工作台激活的「当前家族」ID；0 家族时为空字符串。 */
   projectId: string
@@ -63,10 +65,10 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
               aria-label={item.accessibleLabel}
               data-nav-key={item.key}
               data-testid={`nc-mini-sidebar-${item.key}`}
-              className='flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-transparent font-semibold text-muted-foreground/40 cursor-not-allowed'
+              className='flex h-[46px] w-[44px] shrink-0 cursor-not-allowed flex-col items-center justify-center gap-1 rounded-lg font-medium text-muted-foreground/40'
             >
-              <Icon className='h-[25px] w-[25px]' strokeWidth={1.7} aria-hidden='true' />
-              <span className='text-xs leading-none tracking-[0.02em]'>
+              <Icon className='h-[18px] w-[18px]' strokeWidth={1.7} aria-hidden='true' />
+              <span className='text-[12px] leading-none'>
                 {item.label}
               </span>
             </button>
@@ -90,18 +92,18 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         data-nav-key={item.key}
         data-testid={`nc-mini-sidebar-${item.key}`}
         className={cn(
-          'relative flex h-14 w-[58px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border font-semibold transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          'relative flex h-[46px] w-[44px] shrink-0 flex-col items-center justify-center gap-1 rounded-lg transition-colors duration-[var(--motion-fast)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           active
-            ? 'border-primary/20 bg-[var(--surface-active)] text-accent-foreground'
-            : 'border-transparent text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
+            ? 'bg-[var(--surface-active)] font-semibold text-accent-foreground'
+            : 'font-medium text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
         )}
       >
         <Icon
-          className='h-[25px] w-[25px]'
-          strokeWidth={active ? 2.1 : 1.7}
+          className='h-[18px] w-[18px]'
+          strokeWidth={active ? 2 : 1.7}
           aria-hidden='true'
         />
-        <span className='text-xs leading-none tracking-[0.02em]'>
+        <span className='text-[12px] leading-none'>
           {item.label}
         </span>
       </Link>
@@ -112,9 +114,9 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
     <aside
       data-testid='nc-mini-sidebar-v2'
       data-panel='mini-rail'
-      className='flex h-full w-[75px] shrink-0 flex-col items-center border-r border-border bg-[var(--surface-rail)] select-none'
+      className='flex h-full w-[56px] shrink-0 flex-col items-center border-r border-border bg-[var(--surface-rail)] select-none'
     >
-      <div className='flex h-12 w-full shrink-0 items-center justify-center border-b border-border md:h-14'>
+      <div className='flex h-12 w-full shrink-0 items-center justify-center border-b border-border'>
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
@@ -126,9 +128,9 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
                   : '云谱 · 选择或创建家族'
               }
               data-testid='nc-mini-sidebar-current-family'
-              className='flex h-10 w-10 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 cursor-pointer hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+              className='flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
             >
-              <FamilyIcon project={iconProject} size='md' />
+              <FamilyIcon project={iconProject} size='sm' />
             </Link>
           </TooltipTrigger>
           <TooltipContent side='right' sideOffset={8}>
@@ -143,7 +145,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         ref={navRef}
         aria-label='业务工作台导航'
         data-testid='nc-mini-rail-nav'
-        className='no-scrollbar relative flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-2 py-2.5'
+        className='no-scrollbar relative flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto px-1.5 py-2'
       >
         {indicator.height > 0 && (
           <span
@@ -166,12 +168,12 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
           />
         )}
 
-        <div className='flex w-full flex-col items-center gap-2'>
+        <div className='flex w-full flex-col items-center gap-1'>
           {visibleRailItems.map(renderNavItem)}
         </div>
       </nav>
 
-      <div className='flex w-full shrink-0 items-center justify-center border-t border-border py-2.5'>
+      <div className='flex w-full shrink-0 items-center justify-center border-t border-border py-2'>
         <ProfileDropdown />
       </div>
     </aside>

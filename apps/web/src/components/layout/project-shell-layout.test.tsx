@@ -89,7 +89,7 @@ vi.mock('@/features/lineage/components/LineageStatsModal', () => ({
 
 vi.mock('@/components/layout/project-mini-rail', () => ({
   ProjectMiniRail: () => (
-    <aside data-testid='nc-mini-sidebar-v2' className='w-[75px] shrink-0' />
+    <aside data-testid='nc-mini-sidebar-v2' className='w-[56px] shrink-0' />
   ),
 }))
 

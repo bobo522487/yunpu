@@ -168,8 +168,8 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
           {
             id: 'vol-1',
             title: '正文',
-            chapters: [],
-            children: [
+            collapsed: false,
+            items: [
               {
                 id: 'cp-1',
                 nodeType: 'canvas_page',
@@ -210,16 +210,15 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
   });
 
   it('谱文页正确汇总跨页页码范围且缺失原稿时回落 article_missing', () => {
-    const articleDoc: ArticleDocument = {
+    const articleDoc = {
       id: 'art-1',
       projectId: 'proj-1',
       title: '凡例',
-      category: 'preface',
       content: '<p>凡例正文</p>',
       wordCount: 120,
       createdAt: '2026-12-27T00:00:00.000Z',
       updatedAt: '2026-12-27T00:00:00.000Z',
-    };
+    } as ArticleDocument;
     const book = makeTestBook({
       sections: {
         ...createEmptyBookSections({ enabledFixedPages: [] }),
@@ -227,8 +226,8 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
           {
             id: 'vol-1',
             title: '卷首',
-            chapters: [],
-            children: [
+            collapsed: false,
+            items: [
               {
                 id: 'node-art-1',
                 nodeType: 'article',
@@ -247,8 +246,26 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
       book,
       layout: book.layoutConfig,
       compiledPages: [
-        { pageNo: 3, type: 'article', title: '修谱凡例', sourceNodeId: 'node-art-1' },
-        { pageNo: 4, type: 'article', title: '修谱凡例', sourceNodeId: 'node-art-1' },
+        {
+          pageNo: 3,
+          type: 'article',
+          title: '修谱凡例',
+          sourceNodeId: 'node-art-1',
+          sectionCode: 'article',
+          headerTitle: '修谱凡例',
+          eyebrowTitle: '陈氏宗谱',
+          hallName: '聚兴堂',
+        },
+        {
+          pageNo: 4,
+          type: 'article',
+          title: '修谱凡例',
+          sourceNodeId: 'node-art-1',
+          sectionCode: 'article',
+          headerTitle: '修谱凡例',
+          eyebrowTitle: '陈氏宗谱',
+          hallName: '聚兴堂',
+        },
       ],
       target: { kind: 'article', nodeId: 'node-art-1', articleId: 'art-1' },
       articlesByKey: { 'proj-1:art-1': articleDoc },

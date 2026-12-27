@@ -21,7 +21,6 @@ import {
   findCatalogNode,
   resolveArticleFromStorageMap,
   resolveTargetBreadcrumb,
-  type BookTargetBreadcrumb,
   type BookWorkspaceTarget,
 } from './bookWorkspaceSelection';
 
@@ -94,8 +93,10 @@ export type BookInspectorUpperPane =
       showGlobalFamilyFooter: boolean;
     };
 
+export type BookInspectorBreadcrumb = ReturnType<typeof resolveTargetBreadcrumb>;
+
 export interface BookInspectorState {
-  breadcrumb: BookTargetBreadcrumb;
+  breadcrumb: BookInspectorBreadcrumb;
   fixedPageKey: FixedBookPageKey | null;
   /** 下半区常驻可折叠「组件清单」；无可点击组件的页面自动为空数组（ADR-0206） */
   bottomComponents: readonly CanvasComponentSpec[];

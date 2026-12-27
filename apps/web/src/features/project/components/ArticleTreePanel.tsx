@@ -438,6 +438,12 @@ export const ArticleTreePanel: React.FC = () => {
               removable={canWrite}
               indicator
               canHaveChildren={(item) => item.type === 'folder'}
+              validateParent={(item, parentId) => {
+                if (item.type === 'folder') {
+                  return parentId === null;
+                }
+                return parentId === null || foldersById.has(String(parentId));
+              }}
             />
           ) : (
             <div className="px-3 py-8 text-center space-y-2">

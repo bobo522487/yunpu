@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
+  flattenTree,
   isDescendant,
   moveItemIntoFolder,
+  removeChildrenOf,
   removeItem,
+  reorderTreeItem,
   setProperty,
   shouldDropIntoFolder,
 } from './utilities';
@@ -101,5 +104,87 @@ describe('Tree folder drop-into utilities', () => {
     expect(isDescendant(tree, 'folder-parent', 'folder-child')).toBe(true);
     expect(moveItemIntoFolder(tree, 'folder-parent', 'folder-parent')).toBe(tree);
     expect(moveItemIntoFolder(tree, 'folder-parent', 'folder-child')).toBe(tree);
+  });
+});
+
+describe('Tree folder subtree dragging (removeChildrenOf & reorderTreeItem)', () => {
+  test('removeChildrenOf hides descendants of the actively dragged folder', () => {
+    const tree: TreeItem[] = [
+      {
+        id: 'folder-1',
+        type: 'folder',
+        collapsed: false,
+        children: [
+          { id: 'doc-1', type: 'article', children: [] },
+          { id: 'doc-2', type: 'article', children: [] },
+        ],
+      },
+      {
+        id: 'folder-2',
+        type: 'folder',
+        collapsed: false,
+        children: [{ id: 'doc-3', type: 'article', children: [] }],
+      },
+    ];
+
+    const visible = removeChildrenOf(flattenTree(tree), ['folder-1']);
+    expect(visible.map((item) => item.id)).toEqual(['folder-1', 'folder-2', 'doc-3']);
+  });
+
+  test('reorderTreeItem moves an expanded folder together with all its children', () => {
+    const tree: TreeItem[] = [
+      {
+        id: 'folder-1',
+        type: 'folder',
+        collapsed: false,
+        children: [
+          { id: 'doc-1', type: 'article', children: [] },
+          { id: 'doc-2', type: 'article', children: [] },
+        ],
+      },
+      {
+        id: 'folder-2',
+        type: 'folder',
+        collapsed: false,
+        children: [{ id: 'doc-3', type: 'article', children: [] }],
+      },
+    ];
+
+    const next = reorderTreeItem(tree, 'folder-1', 'doc-3', {
+      depth: 0,
+      parentId: null,
+    });
+
+    expect(next.map((n) => n.id)).toEqual(['folder-2', 'folder-1']);
+    expect(next[0].children.map((c) => c.id)).toEqual(['doc-3']);
+    expect(next[1].children.map((c) => c.id)).toEqual(['doc-1', 'doc-2']);
+  });
+
+  test('reorderTreeItem preserves children of collapsed folders when reordering', () => {
+    const tree: TreeItem[] = [
+      {
+        id: 'folder-1',
+        type: 'folder',
+        collapsed: true,
+        children: [{ id: 'doc-1', type: 'article', children: [] }],
+      },
+      {
+        id: 'folder-2',
+        type: 'folder',
+        collapsed: true,
+        children: [{ id: 'doc-2', type: 'article', children: [] }],
+      },
+    ];
+
+    const next = reorderTreeItem(tree, 'folder-1', 'folder-2', {
+      depth: 0,
+      parentId: null,
+    });
+
+    expect(next.map((n) => n.id)).toEqual(['folder-2', 'folder-1']);
+    expect(next[0].collapsed).toBe(true);
+    expect(next[0].children.map((c) => c.id)).toEqual(['doc-2']);
+    expect(next[1].collapsed).toBe(true);
+    expect(next[1].children.map((c) => c.id)).toEqual(['doc-1']);
   });
 });

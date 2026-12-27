@@ -18,6 +18,8 @@ describe('TreeItem rename regression guard & book folder persistence', () => {
     // Ensure startEditing does not recursively call itself inside its own body.
     const inner = body.slice(body.indexOf('{') + 1);
     expect(inner).not.toMatch(/\bstartEditing\s*\(/);
+    // Menu-triggered rename must wait for Radix DropdownMenu onCloseAutoFocus instead of racing with requestAnimationFrame
+    expect(source).toMatch(/onCloseAutoFocus=\{\(e\) => \{[\s\S]*?e\.preventDefault\(\);[\s\S]*?startEditing\(\);/);
   });
 
   it('computes folder reorder and book move into folder cleanly', () => {

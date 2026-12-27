@@ -98,3 +98,12 @@
    - 原「卷目」「分组」文案在目录树、默认文件夹命名及谱文页空态/工具栏中统一收口为「**文件夹**」。
 3. **世系图标统一（`LineageTreeIcon`）**：
    - 将 `YunpuBrandLogo` 中的三分支谱系树 SVG 抽离为 `LineageTreeIcon`（`apps/web/src/components/icons/lineage-tree-icon.tsx`），同步替换 `ProjectMiniRail` 世系导航项（原 `GitBranch`）与 `LineageTreePanel` 世系节点（原 `GitFork`），`YunpuBrandLogo` 继续保留主色圆角底块复用该图标。
+
+## 2026-12-27 修订（路线图第 3 步：全站控件高度、Ghost 按钮与细线网格密度覆写）
+
+1. **全站基础表单与按钮高度收紧至 32px / 28px 紧凑基准**：
+   - `Button`：`default` 由 `36px` 收紧至 **`32px`**（`h-8`，`13px` 字号），`sm` 为 **`28px`**（`h-7`，`12px` 字号），新增 `xs`（`24px`）、`icon-sm`（`28×28px`）、`icon-xs`（`24×24px`）；`ghost` 变体改为中性悬浮底色（`text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground`），`outline` 改为 `1px` 细线边框 + 克制悬浮底色。
+   - `Input`、`PasswordInput`、`Select`、`FormSelect`、`Tabs` 默认高度统一收紧至 **`32px`**（`h-8`，`13px` 字号；`sm` 为 `28px`）；`DropdownMenu` 菜单项收紧至 `rounded-md px-2 py-1 text-[13px]` 并使用 `--surface-hover` 聚焦底色。
+2. **细线网格表格密度原语（`Table`）**：
+   - `Table` 外框统一为 `rounded-lg border border-border bg-card`，表头 `32px`（`h-8 bg-[var(--surface-subtle)]`）、数据行 `36px`（`h-9`），单元格启用 `1px` 细线纵横网格分隔（`border-r border-border/60 last:border-r-0`）与 `--surface-hover` / `--surface-active` 交互态。
+   - `ProjectMembersDirectorySection` 成员名录表切换至统一 `Table` 细线网格原语。

@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
 import { ProjectMiniRail } from './project-mini-rail'
-import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
+import {
+  RAIL_ICON_INDICATOR_HEIGHT,
+  useSlidingIndicator,
+} from '@/hooks/useSlidingIndicator'
 import { contrast, setTheme, THEME_MATRIX } from '@/test/contrast'
 
 const mocks = vi.hoisted(() => ({ pathname: '/projects/p1/lineage' }))
@@ -26,12 +29,14 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
       children,
       className,
       activeOptions: _activeOptions,
+      activeProps: _activeProps,
       ...rest
     }: {
       to: string
       children: ReactNode
       className?: string
       activeOptions?: unknown
+      activeProps?: unknown
     } & Record<string, unknown>) => (
       <a href={to} className={className} {...rest}>
         {children}
@@ -96,7 +101,7 @@ describe('图标导航条滑动书签指示器（Seam A/D）', () => {
   afterEach(() => setTheme('default', false))
 
   it.each(THEME_MATRIX)(
-    '首屏不动画，指示器对齐当前入口，图标与文字分离且四主题对比达标（$name）',
+    '首屏不动画，22px 指示器居中对齐图标盒，图标与文字分离且四主题对比达标（$name）',
     async ({ preset, dark }) => {
       setTheme(preset, dark)
       const screen = await render(<ProjectMiniRail projectId='p1' />)
@@ -106,7 +111,11 @@ describe('图标导航条滑动书签指示器（Seam A/D）', () => {
       const home = screen.getByTestId('nc-mini-sidebar-home')
       expect(home.element().getAttribute('aria-current')).toBeNull()
 
-      const nav = document.querySelector('[data-testid="nc-mini-rail-nav"]')!
+      const settingsDivider = document.querySelector(
+        '[data-testid="nc-mini-rail-settings-divider"]'
+      )
+      expect(settingsDivider).not.toBeNull()
+
       const indicator = document.querySelector(
         '[data-testid="nc-mini-rail-indicator"]'
       )!
@@ -114,22 +123,20 @@ describe('图标导航条滑动书签指示器（Seam A/D）', () => {
       expect(indicator.getAttribute('aria-hidden')).toBe('true')
       expect(getComputedStyle(indicator).transitionDuration).toBe('0s')
 
-      const navRect = nav.getBoundingClientRect()
-      const targetRect = active.element().getBoundingClientRect()
-      expect(indicator.getBoundingClientRect().top).toBeCloseTo(
-        navRect.top + targetRect.top - navRect.top,
-        0
-      )
-      expect(indicator.getBoundingClientRect().height).toBeCloseTo(
-        targetRect.height,
+      const activeIcon = active.element().querySelector('[data-slot="rail-icon"]')!
+      const activeLabel = active.element().querySelector('[data-slot="rail-label"]')!
+      const iconRect = activeIcon.getBoundingClientRect()
+      const indicatorRect = indicator.getBoundingClientRect()
+
+      expect(indicatorRect.height).toBeCloseTo(RAIL_ICON_INDICATOR_HEIGHT, 0)
+      expect(indicatorRect.top + indicatorRect.height / 2).toBeCloseTo(
+        iconRect.top + iconRect.height / 2,
         0
       )
 
       const rail = document.querySelector('[data-testid="nc-mini-sidebar-v2"]')!
       const railBg = getComputedStyle(rail).backgroundColor
       const indicatorStyle = getComputedStyle(indicator)
-      const activeIcon = active.element().querySelector('[data-slot="rail-icon"]')!
-      const activeLabel = active.element().querySelector('[data-slot="rail-label"]')!
       const activeIconStyle = getComputedStyle(activeIcon)
       const activeLabelStyle = getComputedStyle(activeLabel)
 

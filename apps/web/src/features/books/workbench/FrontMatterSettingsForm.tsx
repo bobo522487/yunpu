@@ -165,14 +165,14 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
 
           {!contentOnly && (
           <>
-          <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2">
-            <span className="w-[56px] shrink-0 text-[13px] text-foreground select-none">
+          <div className="px-2.5 py-2 flex flex-col gap-1.5">
+            <span className="text-[13px] text-foreground select-none">
               颜色
             </span>
             <div
               role="radiogroup"
               aria-label="封一颜色"
-              className="flex flex-1 flex-wrap items-center justify-end gap-1"
+              className="flex flex-wrap items-center gap-1"
             >
               {COVER_TEMPLATE_CARDS.map((card) => {
                 const active = !coverBgCustom && values.coverStyle === card.style;
@@ -246,11 +246,11 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               onFocus={() => onFocusSpread('cover')}
             />
           ) : (
-            <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
-              <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+            <div className="min-h-[42px] px-2.5 py-1.5 flex items-center justify-between gap-2">
+              <span className="w-[52px] shrink-0 text-[13px] text-foreground select-none">
                 暗纹
               </span>
-              <div className="w-[120px]">
+              <div className="min-w-0 flex-1 max-w-[136px]">
                 <FormSelect
                   size="sm"
                   aria-label="暗纹"
@@ -270,14 +270,14 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             </div>
           )}
 
-          <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
-            <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+          <div className="min-h-[42px] px-2.5 py-1.5 flex items-center justify-between gap-2">
+            <span className="w-[52px] shrink-0 text-[13px] text-foreground select-none">
               题签框
             </span>
             <div
               role="radiogroup"
               aria-label="题签框"
-              className="flex items-center gap-1.5"
+              className="flex flex-wrap items-center justify-end gap-1"
             >
               {COVER_TITLE_SLIP_OPTIONS.map((opt) => {
                 const active = values.coverTitleSlipStyle === opt.id;

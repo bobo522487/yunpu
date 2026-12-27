@@ -30,11 +30,11 @@ export const MiniInputRow: React.FC<{
   onBlur,
   onFocus,
 }) => (
-  <div className="px-3.5 py-1.5">
-    <div className="min-h-[30px] flex items-center justify-between gap-3">
+  <div className="px-2.5 py-1.5">
+    <div className="min-h-[30px] flex items-center justify-between gap-2">
       <label
         htmlFor={id}
-        className="w-[76px] shrink-0 text-[13px] text-foreground flex items-center gap-0.5 select-none"
+        className="w-[52px] shrink-0 text-[13px] text-foreground flex items-center gap-0.5 select-none"
       >
         <span>{label}</span>
         {required && <span className="text-destructive">*</span>}

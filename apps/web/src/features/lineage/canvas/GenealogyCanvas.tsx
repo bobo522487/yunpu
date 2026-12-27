@@ -10,6 +10,8 @@ import {
   addEdge,
   type Connection,
   type Edge,
+  Background,
+  BackgroundVariant,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
@@ -517,10 +519,17 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         onlyRenderVisibleElements
         proOptions={{ hideAttribution: true }}
         className="touch-none fs-card-tree-stage"
-      />
+      >
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1.2}
+          color="var(--lineage-canvas-dot)"
+        />
+      </ReactFlow>
 
       {/* 左下角统一世系画布工具栏（ADR-0036 / ADR-0037） */}
-      <div className="absolute bottom-3 left-3 z-30 pointer-events-none">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
         <div className="pointer-events-auto flex items-center gap-2">
           <CanvasToolbar
             zoom={zoom}

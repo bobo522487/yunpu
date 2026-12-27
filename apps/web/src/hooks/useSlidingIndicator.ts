@@ -6,6 +6,8 @@ export type SlidingIndicatorState = {
   animated: boolean
 }
 
+export const RAIL_ICON_INDICATOR_HEIGHT = 22
+
 type UseSlidingIndicatorOptions = {
   containerRef: RefObject<HTMLElement | null>
   activeKey: string
@@ -14,6 +16,8 @@ type UseSlidingIndicatorOptions = {
 /**
  * 图标导航条滑动书签指示器：只测量 DOM，不参与布局决策。
  * 首屏不动画；之后入口切换与尺寸变化触发入场动画，滚动跟随不动画。
+ * 当导航项采用「图标盒 + 标签」分离布局（存在 [data-slot="rail-icon"]）时，
+ * 指示条固定 22px 高度并垂直居中对齐图标盒（参照 NocoDB nc-rail-pill）。
  */
 export function useSlidingIndicator({
   containerRef,
@@ -37,9 +41,26 @@ export function useSlidingIndicator({
       if (!target) return
 
       const containerRect = container.getBoundingClientRect()
-      const targetRect = target.getBoundingClientRect()
-      const y = Math.round(targetRect.top - containerRect.top + container.scrollTop)
-      const height = Math.round(targetRect.height)
+      const iconBox = target.querySelector<HTMLElement>('[data-slot="rail-icon"]')
+
+      let y: number
+      let height: number
+
+      if (iconBox) {
+        const iconRect = iconBox.getBoundingClientRect()
+        height = RAIL_ICON_INDICATOR_HEIGHT
+        y = Math.round(
+          iconRect.top -
+            containerRect.top +
+            container.scrollTop +
+            (iconRect.height - height) / 2
+        )
+      } else {
+        const targetRect = target.getBoundingClientRect()
+        y = Math.round(targetRect.top - containerRect.top + container.scrollTop)
+        height = Math.round(targetRect.height)
+      }
+
       const last = lastGeometryRef.current
 
       if (!allowAnimation && last && last.y === y && last.height === height) {

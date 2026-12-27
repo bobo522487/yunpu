@@ -127,6 +127,7 @@
     --border-strong: #6b7280 !important;
     --shadow-card: 0 0 0 1px #d1d5db !important;
     --lineage-canvas-bg: #ffffff !important;
+    --lineage-canvas-dot: transparent !important;
     --lineage-edge: #6b7280 !important;
     --lineage-progenitor-bg: #facc15 !important;
     --lineage-progenitor-fg: #111827 !important;

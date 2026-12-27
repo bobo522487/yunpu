@@ -73,3 +73,14 @@
    - `ArticlesPage`：移除卷目视图重复「新建谱文」按钮，并将 `doc.updatedAt` 格式化为可读本地时间（`YYYY-MM-DD HH:mm`）。
    - `GenealogyCanvas`：移除内层多余 `border border-border` 与右下角 `React Flow` 英文水印（`proOptions={{ hideAttribution: true }}`）。
    - `WordToolbar` & `BookWorkspace`：谱文工具栏将横向滚动隔离在中间编辑区以固定右侧「预览 / PDF」按钮；谱书左栏允许在窄宽下平滑退让至 `MIN_BOOK_LEFT_PX`，防止 `1280px` 视口下右栏检查器裁切。
+
+## 增补修订二（2026-12-27：22px 图标居中指示条、设置分隔线与 NocoDB 点阵世系画布）
+
+1. **迷你图标轨精调（`ProjectMiniRail` & `useSlidingIndicator`）**：
+   - 左侧滑动竖线改为 `4px × 22px`、右侧圆角 `0 3px 3px 0`，`useSlidingIndicator` 锚定 `[data-slot="rail-icon"]` 图标盒垂直居中对齐（不再拉满整个导航项）。
+   - 在「设置」入口上方增加 `32px` 宽 `1px` 居中横线分隔符（`data-testid="nc-mini-rail-settings-divider"`），并将顶部品牌徽标 `activeProps={{ 'aria-current': undefined }}` 去重。
+2. **世系画布 NocoDB 工作流风格重构**：
+   - `default-light` 的 `--lineage-canvas-bg` 统一为 NocoDB 中性浅灰 `oklch(0.9821 0.0014 255)`（`#f8f9fa`），新增四主题令牌 `--lineage-canvas-dot`，在 `<ReactFlow>` 中启用 `<Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--lineage-canvas-dot)" />`（打印态自动隐藏）。
+   - `CanvasToolbar` 升级为底部居中白色悬浮胶囊（`rounded-xl` + 柔和阴影）；移除 `LineagePage` 顶部 `40px` `workspace-frame-toolbar`，为画布释放最大纵向视野。
+3. **预发巡检收口**：
+   - `ArticlesPage` 移除二级工具栏重复「新建谱文」按钮；`FrontMatterSettingsForm` 与 `WorkbenchFormRows` 适配 `240px` 窄右栏排版，消除 `1280px` 视口下「题签框」「颜色」「谱名」「年份」裁切。

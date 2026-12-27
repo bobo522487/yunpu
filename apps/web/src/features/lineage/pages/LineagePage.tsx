@@ -6,7 +6,6 @@ import {
   FolderOpen,
   GitFork,
   LibraryBig,
-  LocateFixed,
   Plus,
   QrCode,
   RefreshCw,
@@ -17,7 +16,6 @@ import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import {
   WorkspaceFrame,
-  WorkspaceToolbarButton,
 } from '@/components/layout/workspace-frame';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -591,51 +589,6 @@ const LineagePage: React.FC = () => {
               </Button>
             </>
           ) : null
-        }
-        toolbarLeading={
-          <>
-            <WorkspaceToolbarButton
-              onClick={() => void session.refresh()}
-              title="刷新世系数据"
-            >
-              <RefreshCw size={13} aria-hidden="true" />
-              <span>刷新</span>
-            </WorkspaceToolbarButton>
-            {isBoundInCurrentChart && selfBoundPersonId && (
-              <WorkspaceToolbarButton
-                onClick={onLocateMe}
-                title="在世系画布中定位本人"
-              >
-                <LocateFixed size={13} aria-hidden="true" />
-                <span>定位本人</span>
-              </WorkspaceToolbarButton>
-            )}
-            {canWrite && (
-              <WorkspaceToolbarButton
-                onClick={() => {
-                  setCreateError(null);
-                  setIsCreateLineageOpen(true);
-                }}
-              >
-                <Plus size={13} aria-hidden="true" />
-                <span>新增世系</span>
-              </WorkspaceToolbarButton>
-            )}
-          </>
-        }
-        toolbarTrailing={
-          <>
-            {selectedPerson && (
-              <span className="rounded-full bg-[var(--surface-active)] px-2 py-0.5 text-[12px] font-medium text-accent-foreground">
-                当前选中：{selectedPerson.displayName || '未命名'}
-              </span>
-            )}
-            {!canWrite && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] text-muted-foreground">
-                只读模式
-              </span>
-            )}
-          </>
         }
         footerLeading={
           <>

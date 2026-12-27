@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 const layoutDir = resolve(__dirname)
 
 describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197）', () => {
-  it('左侧图标轨收窄至 56px 纯白细线，品牌 Logo 为 32px，导航项图标与文字分离且修复重复 aria-current', () => {
+  it('左侧图标轨收窄至 56px 纯白细线，品牌 Logo 为 32px，导航项图标与文字分离、设置上方有 32px 分隔线', () => {
     const railSrc = readFileSync(
       resolve(layoutDir, 'project-mini-rail.tsx'),
       'utf8'
@@ -19,6 +19,8 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
     expect(railSrc).toContain('h-8 w-8')
     expect(railSrc).toContain("data-slot='rail-icon'")
     expect(railSrc).toContain("data-slot='rail-label'")
+    expect(railSrc).toContain("data-testid='nc-mini-rail-settings-divider'")
+    expect(railSrc).toContain('w-[4px] rounded-r-[3px]')
     expect(railSrc).toContain("activeOptions={{ exact: item.key === 'home' }}")
     expect(railSrc).not.toContain('md:h-14')
     expect(railSrc).not.toContain('w-[75px]')

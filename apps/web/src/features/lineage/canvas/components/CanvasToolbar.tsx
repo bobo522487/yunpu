@@ -47,7 +47,7 @@ export interface CanvasToolbarProps {
 }
 
 const SURFACE_CLASS =
-  'bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-[var(--shadow-card-hover)] text-foreground';
+  'bg-card/95 backdrop-blur-md border border-border/80 rounded-xl shadow-[0_6px_20px_rgba(0,0,0,0.08)] text-foreground';
 
 const ICON_BUTTON_BASE =
   'flex items-center justify-center text-foreground/85 hover:text-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] disabled:opacity-40 disabled:pointer-events-none transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset';

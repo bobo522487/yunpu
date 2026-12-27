@@ -331,26 +331,18 @@ const ArticlesPage: React.FC = () => {
       }
       toolbarLeading={
         canWrite ? (
-          <>
-            <WorkspaceToolbarButton
-              onClick={() => setIsCreateArticleOpen(true)}
-            >
-              <Plus size={13} aria-hidden="true" />
-              <span>新建谱文</span>
-            </WorkspaceToolbarButton>
-            <WorkspaceToolbarButton
-              onClick={() => {
-                void addArticleFolder().catch((err) =>
-                  toast.error(
-                    `新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`,
-                  ),
-                );
-              }}
-            >
-              <FolderPlus size={13} aria-hidden="true" />
-              <span>新建卷目</span>
-            </WorkspaceToolbarButton>
-          </>
+          <WorkspaceToolbarButton
+            onClick={() => {
+              void addArticleFolder().catch((err) =>
+                toast.error(
+                  `新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`,
+                ),
+              );
+            }}
+          >
+            <FolderPlus size={13} aria-hidden="true" />
+            <span>新建卷目</span>
+          </WorkspaceToolbarButton>
         ) : null
       }
       footerLeading={

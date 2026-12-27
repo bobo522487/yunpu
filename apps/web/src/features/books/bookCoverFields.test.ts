@@ -265,14 +265,19 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     const workspacePath = fileURLToPath(
       new URL('./components/BookWorkspace.tsx', import.meta.url),
     );
+    const liveCompileHookPath = fileURLToPath(
+      new URL('./hooks/useBookWorkspaceLiveCompile.ts', import.meta.url),
+    );
     const coverSource = readFileSync(coverStepPath, 'utf8');
     const layoutSource = readFileSync(layoutStepPath, 'utf8');
     const workspaceSource = readFileSync(workspacePath, 'utf8');
+    const liveCompileHookSource = readFileSync(liveCompileHookPath, 'utf8');
 
     expect(coverSource).not.toMatch(/compileBookEdition\s*\(/);
     expect(coverSource).toMatch(/buildFrontMatterPages\s*\(/);
     expect(layoutSource).not.toMatch(/compileBookEdition\s*\(/);
-    expect(workspaceSource).toMatch(/compileBookEdition\s*\(/);
+    expect(workspaceSource).toMatch(/useBookWorkspaceLiveCompile\s*\(/);
+    expect(liveCompileHookSource).toMatch(/compileBookEdition\s*\(/);
   });
 
   it('线装封面郡望与堂号竖排在同一纵列（非 flex-col）且双源注入齐伋复刻体字体', () => {

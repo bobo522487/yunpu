@@ -117,14 +117,14 @@ export const ProjectMembersDirectorySection: React.FC<
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
         <div className="relative min-w-[200px] flex-1">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             placeholder="搜索成员"
-            className="h-9 pl-9 text-sm"
+            className="pl-8"
           />
         </div>
 

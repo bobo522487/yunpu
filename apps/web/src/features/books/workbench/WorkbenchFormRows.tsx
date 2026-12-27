@@ -34,7 +34,7 @@ export const MiniInputRow: React.FC<{
     <div className="min-h-[30px] flex items-center justify-between gap-2">
       <label
         htmlFor={id}
-        className="w-[52px] shrink-0 text-[13px] text-foreground flex items-center gap-0.5 select-none"
+        className="min-w-[76px] shrink-0 whitespace-nowrap text-[13px] text-foreground flex items-center gap-0.5 select-none"
       >
         <span>{label}</span>
         {required && <span className="text-destructive">*</span>}

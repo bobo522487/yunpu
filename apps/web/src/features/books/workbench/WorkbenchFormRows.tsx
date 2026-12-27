@@ -2,9 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import type { FrontMatterBgPageKey } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
+import {
+  INSPECTOR_INPUT_CLASS,
+  InspectorPropertyRow,
+} from '@/components/ui/inspector-primitives';
+import { cn } from '../../../lib/utils';
 import { errorMessage } from '../../../lib/api';
 
-/** 小程序式单行输入框行 */
+/** NocoDB 风格单行属性输入行（ADR-0199：32px 显式边框输入框） */
 export const MiniInputRow: React.FC<{
   id: string;
   label: string;
@@ -30,15 +35,8 @@ export const MiniInputRow: React.FC<{
   onBlur,
   onFocus,
 }) => (
-  <div className="px-2.5 py-1.5">
-    <div className="min-h-[30px] flex items-center justify-between gap-2">
-      <label
-        htmlFor={id}
-        className="min-w-[76px] shrink-0 whitespace-nowrap text-[13px] text-foreground flex items-center gap-0.5 select-none"
-      >
-        <span>{label}</span>
-        {required && <span className="text-destructive">*</span>}
-      </label>
+  <div className="flex flex-col gap-1 min-w-0">
+    <InspectorPropertyRow label={label} required={required} htmlFor={id}>
       <input
         id={id}
         type="text"
@@ -50,15 +48,16 @@ export const MiniInputRow: React.FC<{
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         onFocus={onFocus}
-        className={`flex-1 min-w-0 h-8 rounded-md bg-transparent px-2 text-right text-[13px] text-foreground placeholder:text-muted-foreground/65 transition-colors focus:bg-[var(--surface-subtle)] focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 ${
-          error ? 'ring-1 ring-destructive/60' : ''
-        }`}
+        className={cn(
+          INSPECTOR_INPUT_CLASS,
+          error ? 'border-destructive focus:border-destructive focus:ring-destructive/20' : '',
+        )}
       />
-    </div>
+    </InspectorPropertyRow>
     {error && (
       <p
         role="alert"
-        className="mt-0.5 text-right text-[12px] text-destructive"
+        className="pl-[80px] text-[11.5px] text-destructive"
       >
         {error}
       </p>
@@ -66,7 +65,7 @@ export const MiniInputRow: React.FC<{
   </div>
 );
 
-/** 小程序式紧凑多行文本行 */
+/** NocoDB 风格紧凑多行文本行（ADR-0199） */
 export const MiniTextareaRow: React.FC<{
   id: string;
   label: string;
@@ -90,10 +89,10 @@ export const MiniTextareaRow: React.FC<{
   onBlur,
   onFocus,
 }) => (
-  <div className="px-3.5 py-2 space-y-1">
+  <div className="flex flex-col gap-1.5 min-w-0">
     <label
       htmlFor={id}
-      className="block text-[12px] text-muted-foreground select-none"
+      className="block text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none"
     >
       {label}
     </label>
@@ -107,7 +106,7 @@ export const MiniTextareaRow: React.FC<{
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
       onFocus={onFocus}
-      className="w-full resize-none rounded-md border border-border/60 bg-[var(--surface-subtle)]/50 px-2.5 py-1.5 text-[12.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/65 focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60"
+      className="w-full resize-none rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 py-1.5 text-[13px] leading-relaxed text-[#1F293A] dark:text-foreground placeholder:text-[#9CA3AF] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 disabled:opacity-60"
     />
   </div>
 );
@@ -135,7 +134,7 @@ export const AssetImageUploadRow: React.FC<{
   label,
   uploadedText,
   removeAriaLabel,
-  thumbnailClassName = 'h-9 w-7 rounded-[3px] border border-border object-cover shrink-0',
+  thumbnailClassName = 'h-8 w-6 rounded-[4px] border border-[#E7E7E9] object-cover shrink-0',
   testId,
   imageUrl,
   disabled = false,
@@ -174,8 +173,8 @@ export const AssetImageUploadRow: React.FC<{
   };
 
   return (
-    <div data-testid={testId} className="px-3.5 py-2 flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-3">
+    <div data-testid={testId} className="flex flex-col gap-1.5 min-w-0">
+      <div className="min-h-[32px] flex items-center justify-between gap-2 min-w-0">
         <input
           ref={inputRef}
           type="file"
@@ -184,9 +183,9 @@ export const AssetImageUploadRow: React.FC<{
           disabled={disabled || uploading}
           onChange={handleFileChange}
         />
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           {label && (
-            <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+            <span className="w-[68px] shrink-0 text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground truncate select-none">
               {label}
             </span>
           )}
@@ -199,23 +198,23 @@ export const AssetImageUploadRow: React.FC<{
                 className={thumbnailClassName}
               />
               <span
-                className={`text-[12px] truncate ${imgError ? 'text-destructive' : 'text-muted-foreground'}`}
+                className={`text-[12px] truncate ${imgError ? 'text-destructive' : 'text-[#6A7184] dark:text-muted-foreground'}`}
               >
                 {imgError ? '图片加载失败' : uploadedText}
               </span>
             </div>
           ) : (
-            <span className="text-[12px] text-muted-foreground">未上传图片</span>
+            <span className="text-[12px] text-[#9CA3AF]">未上传图片</span>
           )}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <Button
             type="button"
             size="sm"
             variant="outline"
             disabled={disabled || uploading}
             onClick={() => inputRef.current?.click()}
-            className="h-7 px-2 text-[12px] gap-1"
+            className="h-8 px-2.5 rounded-[8px] border-[#E7E7E9] text-[12px] gap-1"
           >
             {uploading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -236,7 +235,7 @@ export const AssetImageUploadRow: React.FC<{
                 setUploadError(null);
                 onImageChange(undefined);
               }}
-              className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+              className="h-8 w-8 p-0 text-[#6A7184] hover:text-destructive"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </Button>

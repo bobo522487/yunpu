@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Loader2, PanelRightOpen } from 'lucide-react';
 import type { FrontMatterBgPageKey } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
+import { InspectorSection } from '@/components/ui/inspector-primitives';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../domain/bookLayoutPreviewData';
 import type { BookStylePreset } from '../domain/bookLayoutPresets';
@@ -527,11 +528,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           data-testid={`${scopePrefix}-settings-section-global`}
           className="space-y-5 pb-8"
         >
-          <div className="space-y-1.5">
-            <div className="px-1 text-[12px] font-medium text-muted-foreground">
-              {isFamily ? '默认谱书信息' : '基本信息'}
-            </div>
-            <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+          <InspectorSection title={isFamily ? '默认谱书信息' : '基本信息'}>
               <MiniInputRow
                 id={`${scopePrefix}-global-book-name`}
                 label={isFamily ? '默认谱名' : '谱名'}
@@ -641,8 +638,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                   />
                 </>
               )}
-            </div>
-          </div>
+          </InspectorSection>
 
           {isFamily && (
             <BookLayoutSettingsPanel
@@ -715,13 +711,13 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
 
   if (isEmbedded) {
     return (
-      <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="relative w-full max-w-2xl mx-auto px-5 sm:px-7 py-5">
+      <div className="flex-1 h-full overflow-y-auto bg-white dark:bg-background">
+        <div className="relative w-full px-4 py-4 pb-16">
           <div
             data-testid={containerTestId ?? 'book-settings-page'}
             className="flex flex-col min-h-0"
           >
-            <div className="w-full space-y-4 min-h-0">
+            <div className="w-full flex flex-col gap-5 min-h-0">
               {settingsContent}
               {embeddedFooter}
             </div>

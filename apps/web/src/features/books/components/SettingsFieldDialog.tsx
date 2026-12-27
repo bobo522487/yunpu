@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronRight, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { ModalShell } from '../../../components/ui/modal';
 import { Switch } from '../../../components/ui/switch';
 import { Button } from '../../../components/ui/button';
+import {
+  InspectorDrillButton,
+  InspectorPropertyRow,
+  InspectorSection,
+} from '../../../components/ui/inspector-primitives';
 import type { BookFontFamily } from '../types';
 import { getBookFontStack } from '../domain/bookTypesettingSpec';
 
@@ -19,21 +24,14 @@ export const SettingsGroupCard: React.FC<SettingsGroupCardProps> = ({
   onInteract,
   children,
 }) => (
-  <section
-    aria-label={title}
-    data-testid={testId}
+  <InspectorSection
+    title={title}
+    ariaLabel={title}
+    testId={testId}
     onPointerDown={onInteract}
-    className="space-y-1.5"
   >
-    {title && (
-      <div className="px-1 text-[12px] font-medium text-muted-foreground">
-        {title}
-      </div>
-    )}
-    <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
-      {children}
-    </div>
-  </section>
+    {children}
+  </InspectorSection>
 );
 
 export interface SettingsValueRowProps {
@@ -52,36 +50,19 @@ export const SettingsValueRow: React.FC<SettingsValueRowProps> = ({
   disabled = false,
   testId,
   onClick,
-}) => {
-  const hasValue = valueText.trim().length > 0;
-  return (
-    <button
-      type="button"
+}) => (
+  <InspectorPropertyRow label={label} labelClassName="w-[82px]">
+    <InspectorDrillButton
+      testId={testId}
+      ariaLabel={label}
+      value={valueText}
+      placeholder={placeholder}
       disabled={disabled}
-      data-testid={testId}
       onClick={onClick}
-      className="yp-touch-target w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-3 text-left transition-colors hover:bg-accent/40 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-    >
-      <span className="text-[13px] font-normal text-foreground shrink-0">
-        {label}
-      </span>
-      <span className="inline-flex items-center gap-1 min-w-0">
-        <span
-          className={`text-[13px] truncate tabular-nums ${
-            hasValue ? 'text-muted-foreground' : 'text-muted-foreground/60'
-          }`}
-        >
-          {hasValue ? valueText : placeholder}
-        </span>
-        <ChevronRight
-          size={14}
-          aria-hidden="true"
-          className="text-muted-foreground/60 shrink-0"
-        />
-      </span>
-    </button>
-  );
-};
+      className="yp-touch-target"
+    />
+  </InspectorPropertyRow>
+);
 
 export interface SettingsSwitchRowProps {
   id: string;
@@ -101,13 +82,13 @@ export const SettingsSwitchRow: React.FC<SettingsSwitchRowProps> = ({
   onCheckedChange,
 }) => (
   <div
-    className={`min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-3 ${
+    className={`min-h-[32px] flex items-center justify-between gap-3 ${
       disabled ? 'opacity-55' : ''
     }`}
   >
     <label
       htmlFor={id}
-      className="text-[13px] font-normal text-foreground cursor-pointer select-none"
+      className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground cursor-pointer select-none truncate"
     >
       {label}
     </label>
@@ -127,6 +108,7 @@ export interface SettingsChoiceOption<T extends string = string> {
   label: string;
   description?: string;
   preview?: React.ReactNode;
+  disabled?: boolean;
 }
 
 export interface SettingsChoiceDialogProps<T extends string = string> {

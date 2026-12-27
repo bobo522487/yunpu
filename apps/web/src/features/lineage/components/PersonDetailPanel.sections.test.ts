@@ -16,7 +16,7 @@ describe('人物详情 NocoDB 扁平属性检查器规范（ADR-0198）', () => 
     'utf8',
   );
   const primitivesSrc = readFileSync(
-    path.resolve(import.meta.dirname, 'PersonInspectorPrimitives.tsx'),
+    path.resolve(import.meta.dirname, '../../../components/ui/inspector-primitives.tsx'),
     'utf8',
   );
   const vitalsSrc = readFileSync(

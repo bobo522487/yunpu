@@ -1,4 +1,5 @@
 import type { BookRecord, CompiledPage, FixedBookPageKey } from '../types';
+import { getFrontMatterPageDescriptor } from './bookFrontMatterDescriptor';
 import { findCatalogNode, type BookWorkspaceTarget } from './bookWorkspaceSelection';
 
 export interface FocusedCanvasSlice {
@@ -102,18 +103,7 @@ export function resolveFixedPageKeyFromTarget(
   target: BookWorkspaceTarget,
 ): FixedBookPageKey | null {
   if (target.kind === 'front_matter') {
-    if (target.pageKey === 'cover' || target.pageKey === 'cover_inside') {
-      return 'cover';
-    }
-    if (target.pageKey === 'title_page' || target.pageKey === 'copyright') {
-      return 'title_page';
-    }
-    if (
-      target.pageKey === 'back_cover' ||
-      target.pageKey === 'back_cover_inside'
-    ) {
-      return 'back_cover';
-    }
+    return getFrontMatterPageDescriptor(target.pageKey).fixedPageKey;
   }
   if (target.kind === 'toc') return 'toc';
   if (target.kind === 'index') return 'index';
@@ -140,63 +130,19 @@ export function resolveFocusedCanvasPages(
   }
 
   if (target.kind === 'front_matter') {
-    if (target.pageKey === 'cover' || target.pageKey === 'cover_inside') {
-      const picked = pickCompiledSlice(
-        compiledPages,
-        (p) => p.type === 'cover' || p.type === 'cover_inside',
-      );
-      const preferredIdx =
-        target.pageKey === 'cover_inside'
-          ? Math.max(
-              0,
-              picked.pages.findIndex((p) => p.type === 'cover_inside'),
-            )
-          : 0;
-      return {
-        ...picked,
-        isFlowSection: false,
-        defaultSubIndex: preferredIdx,
-        label: target.pageKey === 'cover_inside' ? '封二内衬' : '封面',
-      };
-    }
-    if (target.pageKey === 'title_page' || target.pageKey === 'copyright') {
-      const picked = pickCompiledSlice(
-        compiledPages,
-        (p) => p.type === 'title_page' || p.type === 'copyright',
-      );
-      const preferredIdx =
-        target.pageKey === 'copyright'
-          ? Math.max(
-              0,
-              picked.pages.findIndex((p) => p.type === 'copyright'),
-            )
-          : 0;
-      return {
-        ...picked,
-        isFlowSection: false,
-        defaultSubIndex: preferredIdx,
-        label: target.pageKey === 'copyright' ? '版权牌记' : '扉页',
-      };
-    }
-    const picked = pickCompiledSlice(
-      compiledPages,
-      (p) => p.type === 'back_cover_inside' || p.type === 'back_cover',
+    const desc = getFrontMatterPageDescriptor(target.pageKey);
+    const picked = pickCompiledSlice(compiledPages, (p) =>
+      desc.slicePageTypes.includes(p.type),
     );
-    const preferredIdx =
-      target.pageKey === 'back_cover_inside'
-        ? Math.max(
-            0,
-            picked.pages.findIndex((p) => p.type === 'back_cover_inside'),
-          )
-        : Math.max(
-            0,
-            picked.pages.findIndex((p) => p.type === 'back_cover'),
-          );
+    const preferredIdx = Math.max(
+      0,
+      picked.pages.findIndex((p) => p.type === desc.preferredPageType),
+    );
     return {
       ...picked,
       isFlowSection: false,
       defaultSubIndex: preferredIdx,
-      label: target.pageKey === 'back_cover_inside' ? '封三内衬' : '封底',
+      label: desc.focusedLabel,
     };
   }
 

@@ -26,14 +26,13 @@ import {
 import type { TreeItem } from '../../../components/common/Tree/types';
 import type { ArticleDocument } from '../../articles/types';
 import type { PersonDto } from '../../lineage/api';
-import { resolveCanvasComponentSpec } from '../domain/bookCanvasComponentRegistry';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
-import { resolveBookStylePreset } from '../domain/bookLayoutPresets';
 import {
-  findCatalogNode,
-  resolveArticleFromStorageMap,
+  resolveBookInspectorState,
+  resolveInspectorEscapeAction,
+} from '../domain/bookInspectorModel';
+import {
   resolveLineageNodeOutputState,
-  resolveTargetBreadcrumb,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
 import type {
@@ -58,13 +57,9 @@ import {
   hasActiveArticleLayoutOverride,
   normalizeArticleLayoutOverride,
 } from '../domain/bookArticleLayoutOverride';
-import { resolveFixedPageKeyFromTarget } from '../domain/bookFocusedCanvas';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import { BookCanvasPageInspector } from './BookCanvasPageInspector';
-import {
-  BookPageComponentList,
-  listClickableCanvasSpecsForTarget,
-} from './BookPageComponentList';
+import { BookPageComponentList } from './BookPageComponentList';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
 
@@ -828,29 +823,37 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   onToggleComponentVisibility,
   onUpdateComponentStyle,
 }) => {
-  const breadcrumb = useMemo(
-    () => resolveTargetBreadcrumb(target, book, articlesByKey),
-    [target, book, articlesByKey],
+  const inspectorState = useMemo(
+    () =>
+      resolveBookInspectorState({
+        projectId,
+        book,
+        layout,
+        compiledPages,
+        target,
+        articlesByKey,
+        selectedComponentId,
+        canEditFamilyLayout,
+      }),
+    [
+      projectId,
+      book,
+      layout,
+      compiledPages,
+      target,
+      articlesByKey,
+      selectedComponentId,
+      canEditFamilyLayout,
+    ],
   );
 
+  const { breadcrumb, fixedPageKey, bottomComponents, upperPane } = inspectorState;
   const drillResetKey = `${book.id}:${JSON.stringify(target)}`;
-
-  const focusedCanvasSpec = useMemo(() => {
-    const spec = resolveCanvasComponentSpec(selectedComponentId);
-    return spec?.category === 'front_matter_field' ? spec : null;
-  }, [selectedComponentId]);
-
-  const clickableComponentSpecs = useMemo(
-    () => listClickableCanvasSpecsForTarget(target),
-    [target],
-  );
 
   // ADR-0206：按 Esc 键清空组件选中态，返回页面设置
   useEffect(() => {
-    const hasActiveComponent =
-      Boolean(focusedCanvasSpec) ||
-      (target.kind === 'canvas_page' && Boolean(target.widgetId));
-    if (!hasActiveComponent) return;
+    const escapeAction = resolveInspectorEscapeAction(inspectorState);
+    if (escapeAction.type === 'none') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const el = document.activeElement;
@@ -862,25 +865,24 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       ) {
         return;
       }
-      if (focusedCanvasSpec && onClearComponentSelection) {
+      if (escapeAction.type === 'clear_component' && onClearComponentSelection) {
         onClearComponentSelection();
-      } else if (target.kind === 'canvas_page' && target.widgetId) {
-        onSelectTarget({ kind: 'canvas_page', nodeId: target.nodeId });
+      } else if (escapeAction.type === 'clear_canvas_widget') {
+        onSelectTarget({ kind: 'canvas_page', nodeId: escapeAction.nodeId });
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [focusedCanvasSpec, onClearComponentSelection, onSelectTarget, target]);
-
-  const fixedPageKey = resolveFixedPageKeyFromTarget(target);
+  }, [inspectorState, onClearComponentSelection, onSelectTarget]);
 
   const frontMatterBottomComponentList: InspectorBottomPaneConfig | undefined =
-    clickableComponentSpecs.length > 0
+    bottomComponents.length > 0
       ? {
-          count: clickableComponentSpecs.length,
+          count: bottomComponents.length,
           content: (
             <BookPageComponentList
               target={target}
+              specs={bottomComponents}
               book={book}
               layout={layout}
               resolvedHall={hallName}
@@ -914,104 +916,89 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   };
 
   const renderContent = () => {
-    if (
-      focusedCanvasSpec &&
-      target.kind !== 'canvas_page' &&
-      onClearComponentSelection &&
-      onCommitComponentText &&
-      onToggleComponentVisibility &&
-      onUpdateComponentStyle
-    ) {
-      return (
-        <InspectorPaneShell
-          testId="book-context-component-inspector-pane"
-          section="组件设置"
-          title={focusedCanvasSpec.label}
-          hideHeader
-          bottomComponentList={frontMatterBottomComponentList}
-        >
-          <BookCanvasComponentInspector
-            spec={focusedCanvasSpec}
-            book={book}
-            layout={layout}
-            resolvedHall={hallName}
-            canWrite={canWrite}
-            onBackToPage={onClearComponentSelection}
-            onCommitText={onCommitComponentText}
-            onToggleVisibility={onToggleComponentVisibility}
-            onUpdateStyle={onUpdateComponentStyle}
-          />
-        </InspectorPaneShell>
-      );
-    }
+    switch (upperPane.kind) {
+      case 'component_detail': {
+        if (
+          onClearComponentSelection &&
+          onCommitComponentText &&
+          onToggleComponentVisibility &&
+          onUpdateComponentStyle
+        ) {
+          return (
+            <InspectorPaneShell
+              testId="book-context-component-inspector-pane"
+              section="组件设置"
+              title={upperPane.spec.label}
+              hideHeader
+              bottomComponentList={frontMatterBottomComponentList}
+            >
+              <BookCanvasComponentInspector
+                spec={upperPane.spec}
+                book={book}
+                layout={layout}
+                resolvedHall={hallName}
+                canWrite={canWrite}
+                onBackToPage={onClearComponentSelection}
+                onCommitText={onCommitComponentText}
+                onToggleVisibility={onToggleComponentVisibility}
+                onUpdateStyle={onUpdateComponentStyle}
+              />
+            </InspectorPaneShell>
+          );
+        }
+        return null;
+      }
 
-    if (target.kind === 'canvas_page') {
-      const found = findCatalogNode(book, target.nodeId);
-      const canvasNode =
-        found?.leaf?.nodeType === 'canvas_page' ? found.leaf : null;
-      if (!canvasNode) {
+      case 'canvas_page_missing':
         return (
-          <InspectorPaneShell
-            section={breadcrumb.section}
-            title={breadcrumb.title}
-          >
+          <InspectorPaneShell section={breadcrumb.section} title={breadcrumb.title}>
             <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
               未找到该组件页
             </div>
           </InspectorPaneShell>
         );
-      }
-      return (
-        <InspectorPaneShell
-          testId="book-context-canvas-page-shell"
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-        >
-        <BookCanvasPageInspector
-          node={canvasNode}
-          selectedWidgetId={target.widgetId ?? null}
-          canWrite={canWrite}
-          lineageTree={lineageTree}
-          personsByChart={personsByChart}
-          generationWords={generationWords}
-          onSelectWidget={(widgetId) =>
-            onSelectTarget({
-              kind: 'canvas_page',
-              nodeId: canvasNode.id,
-              widgetId: widgetId ?? undefined,
-            })
-          }
-          onUpdateNode={(updates) =>
-            dispatchCatalogCommand(book.id, {
-              type: 'update_canvas_page',
-              nodeId: canvasNode.id,
-              updates,
-            })
-          }
-          onRequestAddWidget={() => onRequestAddCanvasWidget?.(canvasNode.id)}
-          onRemovePage={() => {
-            dispatchCatalogCommand(book.id, {
-              type: 'remove_node',
-              nodeId: canvasNode.id,
-            });
-            onSelectTarget({ kind: 'global' });
-          }}
-        />
-        </InspectorPaneShell>
-      );
-    }
 
-    if (target.kind === 'article') {
-      const found = findCatalogNode(book, target.nodeId);
-      const articleNode =
-        found?.leaf?.nodeType === 'article' ? found.leaf : null;
-      const articleDoc = resolveArticleFromStorageMap(
-        projectId,
-        target.articleId,
-        articlesByKey,
-      );
+      case 'canvas_page':
+        return (
+          <InspectorPaneShell
+            testId="book-context-canvas-page-shell"
+            section={breadcrumb.section}
+            title={breadcrumb.title}
+          >
+            <BookCanvasPageInspector
+              node={upperPane.node}
+              selectedWidgetId={upperPane.selectedWidgetId}
+              canWrite={canWrite}
+              lineageTree={lineageTree}
+              personsByChart={personsByChart}
+              generationWords={generationWords}
+              onSelectWidget={(widgetId) =>
+                onSelectTarget({
+                  kind: 'canvas_page',
+                  nodeId: upperPane.node.id,
+                  widgetId: widgetId ?? undefined,
+                })
+              }
+              onUpdateNode={(updates) =>
+                dispatchCatalogCommand(book.id, {
+                  type: 'update_canvas_page',
+                  nodeId: upperPane.node.id,
+                  updates,
+                })
+              }
+              onRequestAddWidget={() => onRequestAddCanvasWidget?.(upperPane.node.id)}
+              onRemovePage={() => {
+                dispatchCatalogCommand(book.id, {
+                  type: 'remove_node',
+                  nodeId: upperPane.node.id,
+                });
+                onSelectTarget({ kind: 'global' });
+              }}
+            />
+          </InspectorPaneShell>
+        );
 
-      if (!articleDoc || !articleNode) {
+      case 'article_missing':
         return (
           <InspectorPaneShell
             testId="book-context-article-missing"
@@ -1030,7 +1017,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
                   onClick={() => {
                     dispatchCatalogCommand(book.id, {
                       type: 'remove_node',
-                      nodeId: target.nodeId,
+                      nodeId: upperPane.nodeId,
                     });
                     onSelectTarget({ kind: 'global' });
                   }}
@@ -1041,126 +1028,110 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             </div>
           </InspectorPaneShell>
         );
-      }
 
-      const matchingPages = compiledPages.filter(
-        (p) => p.type === 'article' && p.sourceNodeId === target.nodeId,
-      );
-      let pageRangeLabel = '未编排页码';
-      if (matchingPages.length > 0) {
-        const firstNo = matchingPages[0].pageNo;
-        const lastNo = matchingPages[matchingPages.length - 1].pageNo;
-        pageRangeLabel =
-          firstNo === lastNo
-            ? `第 ${firstNo} 页`
-            : `第 ${firstNo}–${lastNo} 页`;
-      }
+      case 'article':
+        return (
+          <InspectorPaneShell section={breadcrumb.section} title={breadcrumb.title}>
+            <InlineArticleInspectorPanel
+              projectId={projectId}
+              book={book}
+              node={upperPane.node}
+              volumeTitle={upperPane.volumeTitle}
+              chapterTitle={upperPane.chapterTitle}
+              articleDoc={upperPane.articleDoc}
+              pageRangeLabel={upperPane.pageRangeLabel}
+              disabled={!canWrite}
+              onUpdateNode={(updates) =>
+                dispatchCatalogCommand(book.id, {
+                  type: 'update_article_ref',
+                  nodeId: upperPane.node.id,
+                  updates,
+                })
+              }
+              onRemoveNode={() => {
+                dispatchCatalogCommand(book.id, {
+                  type: 'remove_node',
+                  nodeId: upperPane.node.id,
+                });
+                onSelectTarget({ kind: 'global' });
+              }}
+            />
+          </InspectorPaneShell>
+        );
 
-      return (
-        <InspectorPaneShell
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-        >
-          <InlineArticleInspectorPanel
-            projectId={projectId}
-            book={book}
-            node={articleNode}
-            volumeTitle={found?.volume.title ?? '正文'}
-            chapterTitle={found?.chapter?.title}
-            articleDoc={articleDoc}
-            pageRangeLabel={pageRangeLabel}
-            disabled={!canWrite}
-            onUpdateNode={(updates) =>
-              dispatchCatalogCommand(book.id, {
-                type: 'update_article_ref',
-                nodeId: articleNode.id,
-                updates,
-              })
-            }
-            onRemoveNode={() => {
-              dispatchCatalogCommand(book.id, {
-                type: 'remove_node',
-                nodeId: articleNode.id,
-              });
-              onSelectTarget({ kind: 'global' });
-            }}
-          />
-        </InspectorPaneShell>
-      );
-    }
+      case 'blank_spacer':
+        return (
+          <InspectorPaneShell
+            testId="book-context-blank-spacer"
+            section={breadcrumb.section}
+            title={breadcrumb.title}
+          >
+            <div className="px-4 py-4 pb-16">
+              <InspectorSection title="自动补白页">
+                <div className="flex items-start gap-2 text-[12.5px] text-[#6A7184] dark:text-muted-foreground leading-relaxed">
+                  <BookOpen size={15} className="shrink-0 mt-0.5 text-[#9CA3AF]" />
+                  <span>
+                    用于双面印制与章节偶页对齐，随排版自动维护，无需手动设置。
+                  </span>
+                </div>
+              </InspectorSection>
+            </div>
+          </InspectorPaneShell>
+        );
 
-    if (target.kind === 'blank_spacer') {
-      return (
-        <InspectorPaneShell
-          testId="book-context-blank-spacer"
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-        >
-          <div className="px-4 py-4 pb-16">
-            <InspectorSection title="自动补白页">
-              <div className="flex items-start gap-2 text-[12.5px] text-[#6A7184] dark:text-muted-foreground leading-relaxed">
-                <BookOpen size={15} className="shrink-0 mt-0.5 text-[#9CA3AF]" />
-                <span>
-                  用于双面印制与章节偶页对齐，随排版自动维护，无需手动设置。
-                </span>
-              </div>
-            </InspectorSection>
-          </div>
-        </InspectorPaneShell>
-      );
-    }
+      case 'lineage_node_missing':
+        return (
+          <InspectorPaneShell section={breadcrumb.section} title={breadcrumb.title}>
+            <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
+              未找到该支系条目
+            </div>
+          </InspectorPaneShell>
+        );
 
-    if (target.kind === 'lineage_node') {
-      const found = findCatalogNode(book, target.nodeId);
-      const foundNode = found?.leaf?.nodeType === 'lineage' ? found.leaf : null;
-
-      return (
-        <InspectorPaneShell
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-        >
-          {foundNode ? (
+      case 'lineage_node':
+        return (
+          <InspectorPaneShell section={breadcrumb.section} title={breadcrumb.title}>
             <InlineLineageNodeSettings
               projectId={projectId}
-              node={foundNode}
+              node={upperPane.node}
               layout={layout}
               disabled={!canWrite}
               onSave={(updates) =>
                 dispatchCatalogCommand(book.id, {
                   type: 'update_lineage_ref',
-                  nodeId: foundNode.id,
+                  nodeId: upperPane.node.id,
                   updates,
                 })
               }
             />
-          ) : (
-            <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
-              未找到该支系条目
-            </div>
-          )}
-        </InspectorPaneShell>
-      );
-    }
+          </InspectorPaneShell>
+        );
 
-    if (target.kind === 'chapter') {
-      const chapter = findCatalogNode(book, target.chapterId)?.chapter ?? null;
-      return (
-        <InspectorPaneShell
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-        >
-          {chapter ? (
+      case 'chapter_missing':
+        return (
+          <InspectorPaneShell section={breadcrumb.section} title={breadcrumb.title}>
+            <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
+              未找到该章节
+            </div>
+          </InspectorPaneShell>
+        );
+
+      case 'chapter':
+        return (
+          <InspectorPaneShell section={breadcrumb.section} title={breadcrumb.title}>
             <InlineChapterPanel
-              chapter={chapter}
+              chapter={upperPane.chapter}
               disabled={!canWrite}
               onRename={(nextTitle) =>
                 dispatchCatalogCommand(book.id, {
                   type: 'rename_chapter',
-                  chapterId: chapter.id,
+                  chapterId: upperPane.chapter.id,
                   title: nextTitle,
                 })
               }
-              onAddArticle={() => onRequestAddArticle(target.volumeId, chapter)}
+              onAddArticle={() =>
+                onRequestAddArticle(upperPane.volumeId, upperPane.chapter)
+              }
               onOpenArticle={(nodeId, articleId) =>
                 onSelectTarget({ kind: 'article', nodeId, articleId })
               }
@@ -1168,126 +1139,90 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
                 dispatchCatalogCommand(book.id, { type: 'remove_node', nodeId })
               }
             />
-          ) : (
-            <div className="flex-1 flex items-center justify-center text-[13px] text-[#6A7184]">
-              未找到该章节
-            </div>
-          )}
-        </InspectorPaneShell>
-      );
-    }
+          </InspectorPaneShell>
+        );
 
-    const contextSection =
-      target.kind === 'front_matter' ? target.pageKey : target.kind;
-
-    // ADR-0194 / ADR-0196 v4 / ADR-0199：有家族体例编辑权限者直接在右栏即时点改并回写家族配置；只读成员展示扁平摘要
-    if (
-      target.kind === 'toc' ||
-      target.kind === 'index' ||
-      target.kind === 'lineage_tree' ||
-      target.kind === 'lineage_table'
-    ) {
-      const activePreset = resolveBookStylePreset(layout);
-      const sectionPageCount = compiledPages.filter((p) => {
-        if (target.kind === 'toc') return p.type === 'toc';
-        if (target.kind === 'index') return p.type === 'lineage_index';
-        if (target.kind === 'lineage_tree') {
+      case 'family_style':
+        if (upperPane.editable) {
           return (
-            p.type === 'lineage_tree' &&
-            (!target.nodeId || p.sourceNodeId === target.nodeId)
+            <InspectorPaneShell
+              testId="book-context-family-style-inline-pane"
+              section={breadcrumb.section}
+              title={breadcrumb.title}
+              scopeBadge={breadcrumb.scopeBadge}
+            >
+              <BookInlineFamilyLayoutInspector
+                projectId={projectId}
+                book={book}
+                layout={layout}
+                mode={upperPane.mode}
+                sectionPageCount={upperPane.sectionPageCount}
+                canEdit={canEditFamilyLayout}
+              />
+            </InspectorPaneShell>
           );
         }
-        if (target.kind === 'lineage_table') {
-          return (
-            p.type === 'lineage_table' &&
-            (!target.nodeId || p.sourceNodeId === target.nodeId)
-          );
-        }
-        return false;
-      }).length;
-
-      if (canEditFamilyLayout) {
         return (
           <InspectorPaneShell
-            testId="book-context-family-style-inline-pane"
+            testId="book-context-family-style-readonly"
             section={breadcrumb.section}
             title={breadcrumb.title}
             scopeBadge={breadcrumb.scopeBadge}
           >
-            <BookInlineFamilyLayoutInspector
-              projectId={projectId}
-              book={book}
-              layout={layout}
-              mode={target.kind}
-              sectionPageCount={sectionPageCount}
-              canEdit={canEditFamilyLayout}
-            />
+            <div className="flex-1 overflow-y-auto px-4 py-4 pb-16">
+              <InspectorSection title="版式摘要">
+                <InspectorPropertyRow label="家族体例">
+                  <div className="text-[13px] font-medium text-[#1F293A] dark:text-foreground">
+                    {upperPane.presetName}
+                  </div>
+                </InspectorPropertyRow>
+                <InspectorPropertyRow label="本节页数">
+                  <div className="text-[13px] text-[#374151] dark:text-muted-foreground tabular-nums">
+                    {upperPane.sectionPageCount} 页
+                  </div>
+                </InspectorPropertyRow>
+                <InspectorPropertyRow label="维护方式">
+                  <div className="text-[13px] text-[#374151] dark:text-muted-foreground">
+                    自动排版生成
+                  </div>
+                </InspectorPropertyRow>
+              </InspectorSection>
+            </div>
           </InspectorPaneShell>
         );
-      }
 
-      return (
-        <InspectorPaneShell
-          testId="book-context-family-style-readonly"
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-          scopeBadge={breadcrumb.scopeBadge}
-        >
-          <div className="flex-1 overflow-y-auto px-4 py-4 pb-16">
-            <InspectorSection title="版式摘要">
-              <InspectorPropertyRow label="家族体例">
-                <div className="text-[13px] font-medium text-[#1F293A] dark:text-foreground">
-                  {activePreset.name}
-                </div>
-              </InspectorPropertyRow>
-              <InspectorPropertyRow label="本节页数">
-                <div className="text-[13px] text-[#374151] dark:text-muted-foreground tabular-nums">
-                  {sectionPageCount} 页
-                </div>
-              </InspectorPropertyRow>
-              <InspectorPropertyRow label="维护方式">
-                <div className="text-[13px] text-[#374151] dark:text-muted-foreground">
-                  自动排版生成
-                </div>
-              </InspectorPropertyRow>
-            </InspectorSection>
-          </div>
-        </InspectorPaneShell>
-      );
+      case 'settings_page':
+        return (
+          <InspectorPaneShell
+            testId={`book-context-settings-${upperPane.contextSection}`}
+            section={upperPane.isFrontMatterPage ? '页面设置' : breadcrumb.section}
+            title={breadcrumb.title}
+            scopeBadge={breadcrumb.scopeBadge}
+            bottomComponentList={frontMatterBottomComponentList}
+          >
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <BookSettingsPage
+                key={`${book.id}-${upperPane.contextSection}`}
+                bookId={book.id}
+                contextSection={upperPane.contextSection}
+                pageVisualOnly={upperPane.pageVisualOnly}
+                embeddedFooter={
+                  upperPane.showGlobalFamilyFooter ? (
+                    <BookInlineFamilyLayoutInspector
+                      projectId={projectId}
+                      book={book}
+                      layout={layout}
+                      mode="global"
+                      canEdit={canEditFamilyLayout}
+                    />
+                  ) : undefined
+                }
+              />
+            </div>
+            {renderRemoveFixedPageFooter()}
+          </InspectorPaneShell>
+        );
     }
-
-    const isFrontMatterPage = target.kind === 'front_matter';
-
-    return (
-      <InspectorPaneShell
-        testId={`book-context-settings-${contextSection}`}
-        section={isFrontMatterPage ? '页面设置' : breadcrumb.section}
-        title={breadcrumb.title}
-        scopeBadge={breadcrumb.scopeBadge}
-        bottomComponentList={frontMatterBottomComponentList}
-      >
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <BookSettingsPage
-            key={`${book.id}-${contextSection}`}
-            bookId={book.id}
-            contextSection={contextSection}
-            pageVisualOnly={isFrontMatterPage}
-            embeddedFooter={
-              contextSection === 'global' && canEditFamilyLayout ? (
-                <BookInlineFamilyLayoutInspector
-                  projectId={projectId}
-                  book={book}
-                  layout={layout}
-                  mode="global"
-                  canEdit={canEditFamilyLayout}
-                />
-              ) : undefined
-            }
-          />
-        </div>
-        {renderRemoveFixedPageFooter()}
-      </InspectorPaneShell>
-    );
   };
 
   return (

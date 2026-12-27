@@ -88,17 +88,17 @@ export const BookPageComponentList: React.FC<BookPageComponentListProps> = ({
       data-testid="book-page-component-list"
       className="flex-1 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background"
     >
-      <InspectorSection
-        title={`本页组件 (${specs.length})`}
-        description="点击任意组件即可在画布高亮并调整文案与字形；被隐藏的组件可点右侧眼睛恢复。"
-      >
+      <InspectorSection title={`本页组件 (${specs.length})`}>
+        <p className="text-[11.5px] text-muted-foreground leading-relaxed mb-2">
+          点击任意组件即可在画布高亮并调整文案与字形；被隐藏的组件可点右侧眼睛恢复。
+        </p>
         <div className="space-y-1">
           {specs.map((spec) => {
             const hidden = isCanvasComponentHidden(spec, layout);
             const hideable = isCanvasComponentHideable(spec);
             const hasOverride = hasCanvasComponentStyleOverride(spec, layout);
             const previewText = spec.textBinding
-              ? readCanvasComponentText(spec, book, resolvedHall)
+              ? readCanvasComponentText(spec, book, layout, resolvedHall)
               : '';
             const isEditable = spec.category === 'front_matter_field';
 

@@ -10,7 +10,7 @@ import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { createEmptyBookSections } from '@yunpu/shared';
 import { buildAutoAssembledBookSections, countFamilyBookableAssets } from '../domain/bookAutoAssemble';
-import { getCatalogVolumes, resolveEnabledFixedPages } from '../domain/bookCatalog';
+import { resolveEnabledFixedPages } from '../domain/bookCatalog';
 import { resolveFocusedCanvasPages, resolveTargetForFixedPage } from '../domain/bookFocusedCanvas';
 import {
   COLLAPSED_BOOK_LEFT_PX,
@@ -845,7 +845,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       <AddLineageModal
         open={quickLineageModalOpen}
         projectId={activeProjectId}
-        targetSectionTitle={getCatalogVolumes(activeBook.sections).find((v) => v.id === 'lineage')?.title ?? '世系'}
         lineageTree={lineageTree}
         personsByChart={personsByChart}
         graphIndexByChart={graphIndexByChart}

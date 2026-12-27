@@ -49,7 +49,7 @@ export interface BookFocusedCanvasStageProps {
     activeWidgetId: string,
     overWidgetId: string,
   ) => void;
-  onCopyCanvasWidget: (nodeId: string, widgetId: string) => void;
+  onCopyCanvasWidget: (widgetId: string) => void;
   onAddFixedPage: (pageKey: FixedBookPageKey) => void;
   onAddArticle: () => void;
   onAddLineage: () => void;

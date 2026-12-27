@@ -159,13 +159,13 @@ describe("miniprogram theme system (ADR-0151 appearance & display)", () => {
     expect(defLight.navBg).toBe("#f8f9fa");
     expect(defLight.navFg).toBe("#000000");
     expect(defLight.tabBg).toBe("#ffffff");
-    expect(defLight.tabSelectedColor).toBe("#007b9d");
+    expect(defLight.tabSelectedColor).toBe("#3366ff");
 
     const defDark = getChromePalette("default", "dark");
     expect(defDark.navBg).toBe("#111315");
     expect(defDark.navFg).toBe("#ffffff");
     expect(defDark.tabBg).toBe("#141619");
-    expect(defDark.tabSelectedColor).toBe("#4fa3c7");
+    expect(defDark.tabSelectedColor).toBe("#779eff");
 
     const warmLight = getChromePalette("solar-dusk", "light");
     expect(warmLight.navBg).toBe("#f8f4ec");

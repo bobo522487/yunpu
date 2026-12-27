@@ -165,7 +165,8 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
-              to={projectId ? `/projects/${projectId}` : '/projects'}
+              to={projectId ? '/projects/$projectId' : '/projects'}
+              params={projectId ? { projectId } : undefined}
               activeOptions={{ exact: true }}
               aria-label='云谱 · 返回工作台首页'
               data-testid='nc-mini-sidebar-current-family'

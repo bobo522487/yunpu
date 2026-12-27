@@ -30,13 +30,6 @@ import {
 } from '@/features/dashboard/queries'
 import { cn } from '@/lib/utils'
 
-const PRESERVED_SECTIONS = new Set([
-  'lineage',
-  'articles',
-  'books',
-  'settings',
-])
-
 export interface FamilySwitcherDropdownProps {
   projectId: string
   className?: string
@@ -59,7 +52,8 @@ export function FamilySwitcherDropdown({
   const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(
     projectId || null
   )
-  const { data: visibleProjects = [] } = useVisibleProjectsQuery()
+  const { data: visibleProjectsData } = useVisibleProjectsQuery()
+  const visibleProjects = visibleProjectsData?.items ?? []
 
   const iconProject = activeProject
     ? {
@@ -99,10 +93,32 @@ export function FamilySwitcherDropdown({
 
   const handleSwitchFamily = (targetProjectId: string) => {
     if (!targetProjectId || targetProjectId === projectId) return
-    const targetSection = PRESERVED_SECTIONS.has(currentSection)
-      ? `/${currentSection}`
-      : ''
-    void navigate({ to: `/projects/${targetProjectId}${targetSection}` })
+    if (currentSection === 'lineage') {
+      void navigate({
+        to: '/projects/$projectId/lineage',
+        params: { projectId: targetProjectId },
+      })
+    } else if (currentSection === 'articles') {
+      void navigate({
+        to: '/projects/$projectId/articles',
+        params: { projectId: targetProjectId },
+      })
+    } else if (currentSection === 'books') {
+      void navigate({
+        to: '/projects/$projectId/books',
+        params: { projectId: targetProjectId },
+      })
+    } else if (currentSection === 'settings') {
+      void navigate({
+        to: '/projects/$projectId/settings',
+        params: { projectId: targetProjectId },
+      })
+    } else {
+      void navigate({
+        to: '/projects/$projectId',
+        params: { projectId: targetProjectId },
+      })
+    }
   }
 
   const shortProjectId = projectId ? projectId.slice(0, 12) : ''
@@ -244,7 +260,7 @@ export function FamilySwitcherDropdown({
                       void navigate({
                         to: '/projects/$projectId/settings',
                         params: { projectId },
-                        search: { section: 'requests', tab: 'invite' },
+                        search: { section: 'requests', tab: 'invites' },
                       })
                     }
                     className='flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px]'

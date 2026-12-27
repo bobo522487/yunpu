@@ -268,7 +268,7 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
         },
       ],
       target: { kind: 'article', nodeId: 'node-art-1', articleId: 'art-1' },
-      articlesByKey: { 'proj-1:art-1': articleDoc },
+      articlesByKey: { 'art-1': articleDoc },
     });
 
     expect(state.upperPane.kind).toBe('article');

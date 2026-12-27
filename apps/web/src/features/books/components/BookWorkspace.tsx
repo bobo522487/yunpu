@@ -557,6 +557,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       physicalPageRanges={physicalPageRanges}
       activePreviewPages={activePreviewPages}
       selectedTargetKey={resolveChecklistKeyFromTarget(selectedTarget)}
+      lockHighlightToSelection={!launchPreviewOpen}
       lineageTree={lineageTree}
       personsByChart={personsByChart}
       graphIndexByChart={graphIndexByChart}

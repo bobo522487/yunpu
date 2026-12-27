@@ -262,9 +262,8 @@ describe('ADR-0205 多页流式谱文低代码编排与篇内连续画布', () =
     expect(paneSrc).toContain('book-article-start-odd-switch');
     expect(paneSrc).toContain('book-article-end-even-switch');
     expect(paneSrc).toContain('book-article-override-reset-btn');
-    expect(compListSrc).toContain('book-article-role-component-list');
-    expect(compListSrc).toContain('起首页');
-    expect(compListSrc).toContain('续页');
+    // ADR-0206: 无画布可点击组件的流式谱文自动隐藏下半区组件清单，100% 高度留给页面设置
+    expect(compListSrc).toContain('listClickableCanvasSpecsForTarget');
 
     // W13: no 10px/11px text in new flow canvas components
     expect(stageSrc).not.toMatch(/text-\[(?:10|11)px\]/);

@@ -102,11 +102,18 @@ export function resolveFixedPageKeyFromTarget(
   target: BookWorkspaceTarget,
 ): FixedBookPageKey | null {
   if (target.kind === 'front_matter') {
-    if (target.pageKey === 'cover') return 'cover';
+    if (target.pageKey === 'cover' || target.pageKey === 'cover_inside') {
+      return 'cover';
+    }
     if (target.pageKey === 'title_page' || target.pageKey === 'copyright') {
       return 'title_page';
     }
-    if (target.pageKey === 'back_cover') return 'back_cover';
+    if (
+      target.pageKey === 'back_cover' ||
+      target.pageKey === 'back_cover_inside'
+    ) {
+      return 'back_cover';
+    }
   }
   if (target.kind === 'toc') return 'toc';
   if (target.kind === 'index') return 'index';
@@ -133,12 +140,24 @@ export function resolveFocusedCanvasPages(
   }
 
   if (target.kind === 'front_matter') {
-    if (target.pageKey === 'cover') {
+    if (target.pageKey === 'cover' || target.pageKey === 'cover_inside') {
       const picked = pickCompiledSlice(
         compiledPages,
         (p) => p.type === 'cover' || p.type === 'cover_inside',
       );
-      return { ...picked, isFlowSection: false, defaultSubIndex: 0, label: '封面' };
+      const preferredIdx =
+        target.pageKey === 'cover_inside'
+          ? Math.max(
+              0,
+              picked.pages.findIndex((p) => p.type === 'cover_inside'),
+            )
+          : 0;
+      return {
+        ...picked,
+        isFlowSection: false,
+        defaultSubIndex: preferredIdx,
+        label: target.pageKey === 'cover_inside' ? '封二内衬' : '封面',
+      };
     }
     if (target.pageKey === 'title_page' || target.pageKey === 'copyright') {
       const picked = pickCompiledSlice(
@@ -163,12 +182,21 @@ export function resolveFocusedCanvasPages(
       compiledPages,
       (p) => p.type === 'back_cover_inside' || p.type === 'back_cover',
     );
-    const backIdx = picked.pages.findIndex((p) => p.type === 'back_cover');
+    const preferredIdx =
+      target.pageKey === 'back_cover_inside'
+        ? Math.max(
+            0,
+            picked.pages.findIndex((p) => p.type === 'back_cover_inside'),
+          )
+        : Math.max(
+            0,
+            picked.pages.findIndex((p) => p.type === 'back_cover'),
+          );
     return {
       ...picked,
       isFlowSection: false,
-      defaultSubIndex: backIdx >= 0 ? backIdx : 0,
-      label: '封底',
+      defaultSubIndex: preferredIdx,
+      label: target.pageKey === 'back_cover_inside' ? '封三内衬' : '封底',
     };
   }
 

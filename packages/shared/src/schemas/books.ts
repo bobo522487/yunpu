@@ -298,6 +298,16 @@ export const CatalogVolumeSchema = z.object({
 });
 export type CatalogVolume = z.infer<typeof CatalogVolumeSchema>;
 
+export const FIXED_BOOK_PAGE_KEYS = [
+  "cover",
+  "title_page",
+  "toc",
+  "index",
+  "back_cover",
+] as const;
+export const FixedBookPageKeySchema = z.enum(FIXED_BOOK_PAGE_KEYS);
+export type FixedBookPageKey = z.infer<typeof FixedBookPageKeySchema>;
+
 export const BookSectionsSchema = z.object({
   preface: CatalogSectionStateSchema,
   body: CatalogSectionStateSchema,
@@ -305,6 +315,8 @@ export const BookSectionsSchema = z.object({
   appendix: CatalogSectionStateSchema,
   /** 自定义有序分卷列表（ADR-0106）；存在时作为目录唯一真相源，缺省时由读路径从四段旧结构无损迁移。 */
   volumes: z.array(CatalogVolumeSchema).max(60).optional(),
+  /** 已按需启用的固定页清单（ADR-0204）；缺省（undefined）视为存量老谱书兼容全部固定页，空数组 [] 表示 0 页空容器。 */
+  enabledFixedPages: z.array(FixedBookPageKeySchema).max(5).optional(),
 });
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 

@@ -14,7 +14,7 @@ import type { ArticleDocument } from '../articles/types';
 import type { PersonDto } from '../lineage/api';
 import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import { formatTimestampNow } from './bookFormat';
-import { getCatalogVolumes } from './domain/bookCatalog';
+import { getCatalogVolumes, hasEnabledFixedPage } from './domain/bookCatalog';
 import { resolveCanvasPageWidgets } from './domain/bookCanvasWidgetResolver';
 import {
   appendHtmlDocumentPages,
@@ -336,7 +336,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   }
 
   // 2. 谱书总目紧接卷首之后（showToc === false 时跳过生成）
-  const showToc = layout.showToc !== false;
+  const showToc = layout.showToc !== false && hasEnabledFixedPage(book.sections, 'toc');
   const tocPageIndex = showToc ? pages.length : -1;
   if (showToc) {
     pages.push({
@@ -379,6 +379,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     resolvedLayout.indexTableStyle,
     resolvedLayout.indexTableColumns,
   );
+  const showIndex = hasEnabledFixedPage(book.sections, 'index');
+  if (!showIndex) {
+    deferredIndexRows.length = 0;
+  }
   const { preLineageParityShift } = computePreLineageParityShift({
     deferredIndexRowsCount: deferredIndexRows.length,
     hasLineageAnchor:
@@ -408,6 +412,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       const vol = volumes[vIdx]!;
       if (vol.id === 'preface') continue;
       compileVolume(vol);
+    }
+    if (!showIndex) {
+      deferredIndexRows.length = 0;
     }
   }
 

@@ -6331,7 +6331,8 @@
           "body": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
           "lineage": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
           "appendix": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
-          "volumes": {"maxItems":60,"type":"array","items":{"$ref":"#/components/schemas/CatalogVolumeSchema"}}
+          "volumes": {"maxItems":60,"type":"array","items":{"$ref":"#/components/schemas/CatalogVolumeSchema"}},
+          "enabledFixedPages": {"maxItems":5,"type":"array","items":{"$ref":"#/components/schemas/FixedBookPageKeySchema"}}
         },
         "required": ["preface","body","lineage","appendix"]
       },
@@ -7476,6 +7477,7 @@
         },
         "required": ["windowDays","referenceDate","scope","calendarEvents","activities","announcements","latestUpdates","subscribedPersonIds","highlight"]
       },
+      "FixedBookPageKeySchema": {"type":"string","enum":["cover","title_page","toc","index","back_cover"]},
       "FolderIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"folderId":{"$ref":"#/components/schemas/Uuid"}},

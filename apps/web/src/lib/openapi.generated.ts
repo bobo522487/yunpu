@@ -505,6 +505,7 @@ export interface OpenApiComponents {
     lineage: OpenApiComponents["CatalogSectionStateSchema"];
     appendix: OpenApiComponents["CatalogSectionStateSchema"];
     volumes?: Array<OpenApiComponents["CatalogVolumeSchema"]>;
+    enabledFixedPages?: Array<OpenApiComponents["FixedBookPageKeySchema"]>;
   };
   BookTocTypographySchema: {
     title?: OpenApiComponents["BookProseTextStyleSchema"];
@@ -1284,6 +1285,7 @@ export interface OpenApiComponents {
     subscribedPersonIds: Array<OpenApiComponents["Uuid"]>;
     highlight: OpenApiComponents["FamilyReminderHighlightSchema"] | null;
   };
+  FixedBookPageKeySchema: "cover" | "title_page" | "toc" | "index" | "back_cover";
   FolderIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     folderId: OpenApiComponents["Uuid"];

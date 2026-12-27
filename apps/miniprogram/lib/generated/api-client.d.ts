@@ -370,6 +370,7 @@ export interface ApiComponents {
     lineage: ApiComponents["CatalogSectionStateSchema"];
     appendix: ApiComponents["CatalogSectionStateSchema"];
     volumes?: Array<ApiComponents["CatalogVolumeSchema"]>;
+    enabledFixedPages?: Array<ApiComponents["FixedBookPageKeySchema"]>;
   };
   BookTocTypographySchema: {
     title?: ApiComponents["BookProseTextStyleSchema"];
@@ -840,6 +841,7 @@ export interface ApiComponents {
     subscribedPersonIds: Array<ApiComponents["Uuid"]>;
     highlight: ApiComponents["FamilyReminderHighlightSchema"] | null;
   };
+  FixedBookPageKeySchema: "cover" | "title_page" | "toc" | "index" | "back_cover";
   FolderSchema: {
     id: ApiComponents["Uuid"];
     projectId: ApiComponents["Uuid"];

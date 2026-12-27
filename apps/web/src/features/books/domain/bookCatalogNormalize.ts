@@ -1,4 +1,4 @@
-import { CANONICAL_BOOK_SECTIONS } from '@yunpu/shared';
+import { CANONICAL_BOOK_SECTIONS, FIXED_BOOK_PAGE_KEYS } from '@yunpu/shared';
 import type {
   BookRecord,
   CatalogArticleNode,
@@ -6,6 +6,7 @@ import type {
   CatalogNode,
   CatalogSectionCode,
   CatalogVolume,
+  FixedBookPageKey,
   SystemBookNodeKind,
 } from '../types';
 
@@ -414,4 +415,66 @@ export function collectReferencedArticleIds(
     }
   });
   return ids;
+}
+
+export const ALL_FIXED_BOOK_PAGE_KEYS: readonly FixedBookPageKey[] =
+  FIXED_BOOK_PAGE_KEYS;
+
+export const FIXED_BOOK_PAGE_META: Record<
+  FixedBookPageKey,
+  { label: string; description: string }
+> = {
+  cover: {
+    label: '封面',
+    description: '封一主封面与封二内衬页',
+  },
+  title_page: {
+    label: '扉页',
+    description: '扉页正面与版权牌记反面',
+  },
+  toc: {
+    label: '总目',
+    description: '自动汇总本册各卷目与页码',
+  },
+  index: {
+    label: '检索表',
+    description: '按世次与姓名自动生成族人检索',
+  },
+  back_cover: {
+    label: '封底',
+    description: '封三内衬与封底提要存档号',
+  },
+};
+
+/**
+ * 解析当前谱书已启用的固定页清单（ADR-0204）：
+ * - 缺省（undefined）视为存量老谱书，自动兼容启用全部 5 类固定页；
+ * - 显式传入数组（如新建空谱书 `[]`）时，按标准书目顺序去重返回。
+ */
+export function resolveEnabledFixedPages(
+  sections: BookCatalogSections | undefined,
+): FixedBookPageKey[] {
+  const raw = sections?.enabledFixedPages;
+  if (raw === undefined) {
+    return [...ALL_FIXED_BOOK_PAGE_KEYS];
+  }
+  const set = new Set<FixedBookPageKey>(raw);
+  return ALL_FIXED_BOOK_PAGE_KEYS.filter((key) => set.has(key));
+}
+
+export function hasEnabledFixedPage(
+  sections: BookCatalogSections | undefined,
+  key: FixedBookPageKey,
+): boolean {
+  return resolveEnabledFixedPages(sections).includes(key);
+}
+
+export function isBookContainerEmpty(
+  sections: BookCatalogSections | undefined,
+): boolean {
+  if (!sections) return true;
+  return (
+    resolveEnabledFixedPages(sections).length === 0 &&
+    countCatalogItems(sections) === 0
+  );
 }

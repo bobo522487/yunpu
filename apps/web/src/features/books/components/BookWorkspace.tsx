@@ -8,7 +8,10 @@ import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
+import { createEmptyBookSections } from '@yunpu/shared';
+import { buildAutoAssembledBookSections, countFamilyBookableAssets } from '../domain/bookAutoAssemble';
+import { resolveEnabledFixedPages } from '../domain/bookCatalog';
+import { resolveFocusedCanvasPages, resolveTargetForFixedPage } from '../domain/bookFocusedCanvas';
 import {
   COLLAPSED_BOOK_LEFT_PX,
   MIN_BOOK_LEFT_PX,
@@ -20,10 +23,8 @@ import { useBookUrlSelectionSync } from '../hooks/useBookUrlSelectionSync';
 import { useBookWorkspaceLiveCompile } from '../hooks/useBookWorkspaceLiveCompile';
 import { useBookWorkspacePublishBridge } from '../hooks/useBookWorkspacePublishBridge';
 import {
-  isSameWorkspaceTarget,
   resolveChecklistKeyFromTarget,
   resolveInitialWorkspaceTarget,
-  resolveTargetFromCompiledPage,
   resolveWorkspaceTargetFromNodeId,
   serializeWorkspaceNodeParam,
   serializeWorkspaceTargetParam,
@@ -46,9 +47,10 @@ import {
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
-import type { BookMetaInput, CatalogChapterNode } from '../types';
+import type { BookMetaInput, CatalogChapterNode, FixedBookPageKey } from '../types';
 import { AddArticleModal } from './AddArticleModal';
-import { BookCanvasFloatingBar } from './BookCanvasFloatingBar';
+import { AddLineageModal } from './AddLineageModal';
+import { BookFocusedCanvasStage } from './BookFocusedCanvasStage';
 import { BookWorkspaceEmptyState } from './BookWorkspaceEmptyState';
 import { BookContentChecklist } from './BookContentChecklist';
 import { BookContextualEditPane } from './BookContextualEditPane';
@@ -58,7 +60,6 @@ import { BookPublishModal } from './BookPublishModal';
 import { BookPublishPopover } from './BookPublishPopover';
 import { BookSharePopover } from './BookSharePopover';
 import {
-  BookUnifiedReaderStage,
   type BookReaderToolbarState,
   type BookUnifiedReaderStageHandle,
 } from './BookUnifiedReaderStage';
@@ -117,6 +118,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     volumeId: string;
     chapter?: CatalogChapterNode;
   } | null>(null);
+  const [quickLineageModalOpen, setQuickLineageModalOpen] = useState(false);
+  const [focusedSubIndex, setFocusedSubIndex] = useState(0);
 
   const bookActions = useBookActions(activeProjectId);
   const {
@@ -160,8 +163,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     });
 
   const stageHandleRef = useRef<BookUnifiedReaderStageHandle | null>(null);
-  const programmaticJumpUntilRef = useRef<number>(0);
-  const lastActivePagesKeyRef = useRef<string>('');
   const lastRestoredNodeKeyRef = useRef<string>('');
 
   const selectedBookId =
@@ -300,7 +301,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     setCreateBookError(null);
     try {
       const assembled =
-        values.autoAssemble !== false
+        values.autoAssemble === true
           ? buildAutoAssembledBookSections({
               projectId: activeProjectId,
               articleTree,
@@ -310,10 +311,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               graphIndexByChart,
             })
           : null;
+      const blankSections = createEmptyBookSections({
+        enabledFixedPages: [],
+      });
       const createdId = await createBook(
         assembled && assembled.totalAdded > 0
           ? { ...values, sections: assembled.sections }
-          : values,
+          : { ...values, sections: blankSections },
       );
       if (createdId) {
         selectBook(activeProjectId, createdId);
@@ -334,7 +338,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   };
 
   const jumpPreviewSilently = useCallback((pageNo: number) => {
-    programmaticJumpUntilRef.current = Date.now() + 350;
     setPreviewTargetPage(pageNo);
     setPreviewTargetSeq((s) => s + 1);
   }, []);
@@ -347,34 +350,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     [jumpPreviewSilently],
   );
 
-  const handleActivePagesChange = useCallback(
-    (pages1Based: number[]) => {
-      const nextPagesKey = pages1Based.join(',');
-      const prevPagesKey = lastActivePagesKeyRef.current;
-      lastActivePagesKeyRef.current = nextPagesKey;
-      setActivePreviewPages(pages1Based);
-      if (Date.now() < programmaticJumpUntilRef.current) return;
-      if (prevPagesKey === nextPagesKey) return;
-      if (
-        search.node &&
-        (!activeBook ||
-          lastRestoredNodeKeyRef.current !== `${activeBook.id}:${search.node}`)
-      ) {
-        return;
-      }
-      if (!activeBook || !liveEdition?.pages?.length || pages1Based.length === 0) {
-        return;
-      }
-      const leadPage = liveEdition.pages[pages1Based[0] - 1];
-      if (!leadPage) return;
-      const derived = resolveTargetFromCompiledPage(leadPage, activeBook);
-      if (!derived) return;
-      setSelectedTarget((prev) =>
-        isSameWorkspaceTarget(prev, derived) ? prev : derived,
-      );
-    },
-    [activeBook, liveEdition, search.node],
-  );
+  const handleActivePagesChange = useCallback((pages1Based: number[]) => {
+    setActivePreviewPages(pages1Based);
+  }, []);
 
   useEffect(() => {
     if (!activeBook || !search.node) return;
@@ -398,6 +376,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     physicalPage?: number,
   ) => {
     setSelectedTarget(nextTarget);
+    const nextSlice = resolveFocusedCanvasPages(liveEdition?.pages ?? [], nextTarget, activeBook);
+    setFocusedSubIndex(nextSlice.defaultSubIndex);
     if (typeof physicalPage === 'number' && physicalPage >= 1) {
       jumpPreviewSilently(physicalPage);
     }
@@ -551,6 +531,19 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const readerTitle = activeBook.volumeNo
     ? `${activeBook.bookName} ${activeBook.volumeNo}`
     : activeBook.bookName;
+
+  const enabledFixedPages = resolveEnabledFixedPages(activeBook.sections);
+  const familyAssetCounts = countFamilyBookableAssets({ articleTree, lineageTree });
+  const focusedSlice = resolveFocusedCanvasPages(liveEdition.pages ?? [], selectedTarget, activeBook);
+  const handleAddFixedPage = (pageKey: FixedBookPageKey) => {
+    dispatchCatalogCommand(activeBook.id, { type: 'add_fixed_page', pageKey });
+    setFocusedSubIndex(pageKey === 'back_cover' ? 1 : 0);
+    handleSelectTarget(resolveTargetForFixedPage(pageKey));
+  };
+  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => {
+    dispatchCatalogCommand(activeBook.id, { type: 'remove_fixed_page', pageKey });
+    setSelectedTarget({ kind: 'global' });
+  };
 
   const renderChecklist = (variant: 'standalone' | 'sidebar-tree') => (
     <BookContentChecklist
@@ -714,26 +707,25 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
           } relative lg:flex lg:flex-1 lg:min-w-[320px] min-w-0 h-full min-h-0 flex-col overflow-hidden`}
         >
-          <BookUnifiedReaderStage
-            key={activeBook.id}
-            title={readerTitle}
+          <BookFocusedCanvasStage
             book={activeBook}
-            pages={liveEdition.pages ?? []}
+            readerTitle={readerTitle}
             layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
             resolvedHall={resolvedHall}
-            pdfFileName={`${activeBook.bookName}.pdf`}
-            embedded
-            compactWorkbench
-            hideTopBar
+            totalPages={totalPages}
+            enabledFixedPages={enabledFixedPages}
+            familyAssetCounts={familyAssetCounts}
+            focusedSlice={focusedSlice}
+            focusedSubIndex={focusedSubIndex}
+            onChangeSubIndex={setFocusedSubIndex}
+            canWrite={canWrite}
+            designMode={!launchPreviewOpen}
             stageHandleRef={stageHandleRef}
+            readerToolbarState={readerToolbarState}
             onToolbarStateChange={setReaderToolbarState}
-            defaultSpreadMode={false}
-            defaultProofWatermark={false}
             targetPageNumber={previewTargetPage}
             targetPageSeq={previewTargetSeq}
             onActivePagesChange={handleActivePagesChange}
-            designMode={!launchPreviewOpen}
-            canWrite={canWrite}
             selectedComponentId={canvasActions.selectedComponentId}
             onSelectComponent={canvasActions.handleSelectCanvasComponent}
             onCommitComponentText={canvasActions.handleCommitComponentText}
@@ -745,29 +737,15 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             }
             onReorderCanvasWidgets={canvasActions.handleReorderCanvasWidgets}
             onCopyCanvasWidget={canvasActions.handleCopyCanvasWidget}
+            onAddFixedPage={handleAddFixedPage}
+            onAddArticle={() => setChapterArticleModal({ volumeId: 'body' })}
+            onAddLineage={() => setQuickLineageModalOpen(true)}
+            onAddCanvasPage={() =>
+              canvasActions.openCreateCanvasPageModal('body')
+            }
+            onAutoAssemble={handleSyncAllFamilyContent}
+            onOpenLaunchPreview={handleOpenLaunchPreview}
           />
-
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4">
-            <BookCanvasFloatingBar
-              readerState={{ ...readerToolbarState, totalPages }}
-              onJumpToPageNumber={(pageNo) => {
-                stageHandleRef.current?.jumpToPageNumber(pageNo);
-              }}
-              onZoomIn={() => stageHandleRef.current?.zoomIn()}
-              onZoomOut={() => stageHandleRef.current?.zoomOut()}
-              onToggleFitMode={() => stageHandleRef.current?.toggleFitMode()}
-              onToggleSpreadMode={() =>
-                stageHandleRef.current?.toggleSpreadMode()
-              }
-              onToggleProofWatermark={() =>
-                stageHandleRef.current?.toggleProofWatermark()
-              }
-              onOpenSearch={() => stageHandleRef.current?.openSearch()}
-              onToggleFullscreen={() =>
-                stageHandleRef.current?.toggleFullscreen()
-              }
-            />
-          </div>
         </div>
 
         <BookPreviewResizeHandle
@@ -816,9 +794,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             }
             onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
             selectedComponentId={canvasActions.selectedComponentId}
+            onSelectComponent={canvasActions.handleSelectCanvasComponent}
             onClearComponentSelection={() =>
               canvasActions.handleSelectCanvasComponent(null)
             }
+            onRemoveFixedPage={handleRemoveFixedPage}
             onCommitComponentText={canvasActions.handleCommitComponentText}
             onToggleComponentVisibility={
               canvasActions.handleToggleComponentVisibility
@@ -859,6 +839,19 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             articles: selectedArticles,
           });
           setChapterArticleModal(null);
+        }}
+      />
+
+      <AddLineageModal
+        open={quickLineageModalOpen}
+        projectId={activeProjectId}
+        lineageTree={lineageTree}
+        personsByChart={personsByChart}
+        graphIndexByChart={graphIndexByChart}
+        onClose={() => setQuickLineageModalOpen(false)}
+        onConfirm={(payload) => {
+          dispatchCatalogCommand(activeBook.id, { type: 'add_lineage_ref', volumeId: 'lineage', payload });
+          setQuickLineageModalOpen(false);
         }}
       />
 

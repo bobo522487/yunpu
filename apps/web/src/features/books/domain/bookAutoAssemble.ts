@@ -14,6 +14,7 @@ import type {
   CatalogSectionCode,
 } from '../types';
 import {
+  ALL_FIXED_BOOK_PAGE_KEYS,
   collectReferencedArticleIds,
   normalizeBookCatalogSections,
   type BookCatalogSections,
@@ -256,9 +257,15 @@ export function buildAutoAssembledBookSections(
     return vol;
   });
 
+  const nextFixedPages =
+    base.enabledFixedPages && base.enabledFixedPages.length > 0
+      ? base.enabledFixedPages
+      : [...ALL_FIXED_BOOK_PAGE_KEYS];
+
   return {
     sections: normalizeBookCatalogSections({
       ...base,
+      enabledFixedPages: nextFixedPages,
       volumes: nextVolumes,
     }),
     addedArticlesCount,

@@ -130,6 +130,8 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
     const workspaceSrc =
       readFileSync(resolve(__dirname, './BookWorkspace.tsx'), 'utf-8') +
       '\n' +
+      readFileSync(resolve(__dirname, './BookFocusedCanvasStage.tsx'), 'utf-8') +
+      '\n' +
       readFileSync(resolve(__dirname, './BookContentChecklist.tsx'), 'utf-8');
     expect(workspaceSrc).toContain('<BookWorkspaceTopBar');
     expect(workspaceSrc).toContain('hideTopBar');
@@ -194,10 +196,10 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
 });
 
 describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
-  it('defaults BookBasicInfoModal create mode to auto-assembling family content', () => {
+  it('defaults BookBasicInfoModal create mode to empty book container with optional auto-assemble (ADR-0204)', () => {
     const modal = readFileSync(resolve(__dirname, './BookBasicInfoModal.tsx'), 'utf-8');
     expect(modal).toContain('book-basic-auto-assemble-checkbox');
-    expect(modal).toContain('useState(true)');
+    expect(modal).toContain('useState(false)');
     expect(modal).toContain('autoAssemble');
   });
 
@@ -340,9 +342,9 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
     expect(checklistSrc).toContain('tocBindingInfo?.startPhysicalPage ?? 0');
     expect(checklistSrc).toContain('indexBindingInfo?.startPhysicalPage ?? 0');
     expect(checklistSrc).toContain("selectedTargetKey === 'binding:toc' && !tocBindingInfo");
-    // 谱书重编译导致同页索引重发时不得把右侧目录/索引设置面板踢回邻页
-    expect(workspaceSrc).toContain('lastActivePagesKeyRef');
-    expect(workspaceSrc).toContain('if (prevPagesKey === nextPagesKey) return;');
+    // ADR-0204：单页聚焦画布下 handleActivePagesChange 仅同步页码状态，不反向覆盖 selectedTarget
+    expect(workspaceSrc).toContain('BookFocusedCanvasStage');
+    expect(workspaceSrc).toContain('setActivePreviewPages(pages1Based)');
     // 左侧目录行去除「（自动生成）」后缀，右栏目录样式区在无目录时常驻置灰而非隐藏
     expect(checklistSrc).not.toContain('目录（自动生成）');
     const inlineInspectorSrc = readFileSync(

@@ -482,7 +482,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   );
 
   return (
-    <div ref={containerRef} className="w-full h-full relative border border-border">
+    <div ref={containerRef} className="w-full h-full relative">
       {/* 统一世次悬浮标尺（横向顶部跟随 / 竖向左侧跟随） */}
       {nodes.length > 0 && (
         <GenerationRuler
@@ -515,6 +515,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         maxZoom={MAX_ZOOM}
         defaultViewport={{ x: 64, y: 80, zoom: 1 }}
         onlyRenderVisibleElements
+        proOptions={{ hideAttribution: true }}
         className="touch-none fs-card-tree-stage"
       />
 

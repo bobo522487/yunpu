@@ -225,27 +225,20 @@ const ProjectSettingsPage: React.FC = () => {
           'mx-auto',
           isUnifiedWorkbench
             ? 'h-full flex flex-col p-0'
-            : 'px-6 py-8 md:px-10',
+            : 'px-6 py-5 md:px-10',
           containerWidthClass,
         )}
       >
-        {/* 统一页头：家族与版式工作台隐藏顶部标题以释放空间，其余分区保留页头 */}
+        {/* 顶部 48px 面包屑栏已展示「家族名 / 家族设置 / 分区名」，正文区不再重复大标题与家族胶囊 */}
         {!isUnifiedWorkbench && (
-          <header className="mb-7 border-b border-border pb-5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-lg font-semibold tracking-tight text-foreground">
-                {meta.title}
-              </h1>
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                {activeProject.name}
-              </span>
-            </div>
+          <>
+            <h1 className="sr-only">{meta.title}</h1>
             {meta.subtitle && (
-              <p className="mt-1.5 text-xs text-muted-foreground">
+              <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
                 {meta.subtitle}
               </p>
             )}
-          </header>
+          </>
         )}
 
         {/* 分区 1：家族信息（基本信息 + 管理员 + 参与者） */}

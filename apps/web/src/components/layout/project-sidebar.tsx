@@ -3,6 +3,7 @@ import { useLocation } from '@tanstack/react-router'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSearch } from '@/context/search-provider'
+import { FamilySwitcherDropdown } from './family-switcher-dropdown'
 import { BookListPanel } from '@/features/books/components/BookListPanel'
 import { ArticleTreePanel } from '@/features/project/components/ArticleTreePanel'
 import { FamilyManagementSidebar } from '@/features/project/components/FamilyManagementSidebar'
@@ -71,13 +72,19 @@ export function ProjectSidebar({
       <div
         data-testid='nc-sidebar-header'
         className={cn(
-          'relative flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar ps-3',
+          'relative flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-border bg-sidebar ps-2',
           inDrawer ? 'pe-11' : 'pe-2'
         )}
       >
-        <span className='truncate text-[14px] font-semibold text-foreground'>
-          {sectionTitles[section]}
-        </span>
+        {!isAccountRoute && projectId ? (
+          <div className='min-w-0 flex-1'>
+            <FamilySwitcherDropdown projectId={projectId} />
+          </div>
+        ) : (
+          <span className='truncate ps-1 text-[14px] font-semibold text-foreground'>
+            {sectionTitles[section]}
+          </span>
+        )}
         <div className='flex shrink-0 items-center gap-0.5'>
           <button
             type='button'

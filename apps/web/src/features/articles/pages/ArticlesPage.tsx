@@ -51,6 +51,13 @@ import { WordArticleEditor } from '../components/WordArticleEditor';
 import { ArticleConflictDialog } from '../components/ArticleConflictDialog';
 import { ArticleMetaModal } from '../components/ArticleMetaModal';
 
+function formatArticleUpdatedAt(raw: string): string {
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 const ArticlesPage: React.FC = () => {
   const navigate = useNavigate();
   const routeSearch = useSearch({
@@ -406,16 +413,7 @@ const ArticlesPage: React.FC = () => {
                   ({selectedArticleNode.children?.length || 0} 篇)
                 </span>
               </div>
-{canWrite && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setIsCreateArticleOpen(true)}
-                className="h-8 gap-1.5 text-[13px] whitespace-nowrap shrink-0"
-              >
-                <Plus size={14} /> 新建谱文
-              </Button>
-              )}
+
             </div>
 
             {selectedArticleNode.children?.length ? (
@@ -464,7 +462,7 @@ const ArticlesPage: React.FC = () => {
                         {doc?.updatedAt && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="truncate">{doc.updatedAt}</span>
+                            <span className="truncate">{formatArticleUpdatedAt(doc.updatedAt)}</span>
                           </>
                         )}
                       </div>

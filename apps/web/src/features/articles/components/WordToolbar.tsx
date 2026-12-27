@@ -255,10 +255,11 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
       className="border-b border-border bg-[var(--article-chrome-bg)] shrink-0 z-20 select-none"
     >
       {/* Main 4-Zone Hybrid Ribbon: Centered Editing Cluster (Left 2-Row | Center 1-Tall-Row Styles | Right 2-Row) + Far-Right Preview/PDF & Collapse */}
-      <div className="px-3 py-1.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+      <div className="px-3 py-1.5 flex items-center gap-2">
+        <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">
         <div
           data-testid="word-toolbar-center-cluster"
-          className="mx-auto flex items-center gap-2.5 shrink-0"
+          className="mx-auto flex w-max items-center gap-2.5 shrink-0"
         >
           {/* Zone 1 (Left, 2 stacked rows): Font Family + Size / Character Formatting */}
           <div className="flex flex-col gap-1 shrink-0">
@@ -665,6 +666,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               )}
             </div>
           </div>
+        </div>
         </div>
 
         {/* Zone 4 (Far Right): Preview & PDF + Trailing Slot + Collapse Toolbar */}

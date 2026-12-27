@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptyBookSections } from '@yunpu/shared';
+import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
 import { compileBookEdition } from '../bookCompiler';
 import { applyBookCatalogCommand } from '../domain/bookCatalog';
 import { buildPageRenderScene, type CanvasPageScene } from '../domain/bookPageScene';
@@ -20,7 +20,6 @@ import {
   serializeWorkspaceNodeParam,
 } from '../domain/bookWorkspaceSelection';
 import { drawCanvasPage } from '../domain/pdfCanvasPageRenderer';
-import { DEFAULT_BOOK_LAYOUT } from '../constants';
 import type { BookRecord, CompiledPage } from '../types';
 
 function makeTestBook(): BookRecord {
@@ -72,8 +71,8 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       type: 'add_canvas_page',
       volumeId: 'body',
       node: pageNode,
-    });
-    const bodyVol = afterAdd.volumes.find((v) => v.id === 'body');
+    }).sections;
+    const bodyVol = afterAdd.volumes?.find((v) => v.id === 'body') ?? afterAdd.body;
     expect(bodyVol?.items.some((i) => i.id === pageNode.id)).toBe(true);
 
     const extraWidget = createBookWidgetInstance('qr_card');
@@ -85,8 +84,9 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
         gridLayout: 'two_col',
         widgets: [...pageNode.widgets, extraWidget],
       },
-    });
-    const updatedVol = afterUpdate.volumes.find((v) => v.id === 'body');
+    }).sections;
+    const updatedVol =
+      afterUpdate.volumes?.find((v) => v.id === 'body') ?? afterUpdate.body;
     const updatedNode = updatedVol?.items.find((i) => i.id === pageNode.id);
     expect(updatedNode?.nodeType).toBe('canvas_page');
     if (updatedNode?.nodeType === 'canvas_page') {
@@ -105,7 +105,7 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       type: 'add_canvas_page',
       volumeId: 'body',
       node: pageNode,
-    });
+    }).sections;
 
     const edition = compileBookEdition({
       projectId: 'proj-1',
@@ -135,12 +135,12 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       tocPage?.tocEntries?.some((entry) => entry.title === '宗族概况'),
     ).toBe(true);
 
-    const scene = buildPageRenderScene(
-      canvasPage as CompiledPage,
+    const scene = buildPageRenderScene({
+      page: canvasPage as CompiledPage,
       book,
-      book.layoutConfig,
-      '义门堂',
-    );
+      layout: book.layoutConfig,
+      resolvedHall: '义门堂',
+    });
     expect(scene.body.kind).toBe('canvas_page');
     if (scene.body.kind === 'canvas_page') {
       expect(scene.body.widgets.length).toBe(pageNode.widgets.length);
@@ -154,7 +154,7 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       type: 'add_canvas_page',
       volumeId: 'body',
       node: pageNode,
-    });
+    }).sections;
     const firstWidgetId = pageNode.widgets[0]?.id;
 
     const target = {
@@ -177,6 +177,10 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
         {
           pageNo: 5,
           type: 'canvas_page',
+          sectionCode: 'body',
+          headerTitle: '宗族概况',
+          eyebrowTitle: '正文',
+          hallName: '义门堂',
           title: '宗族概况',
           sourceNodeId: pageNode.id,
         },
@@ -226,6 +230,7 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
     );
     const scene: CanvasPageScene = {
       kind: 'canvas_page',
+      title: '全组件测试页',
       gridLayout: 'hero_two_col',
       widgets: allWidgets,
       stats: { members: 128, generations: 14, charts: 3, articles: 9 },
@@ -234,7 +239,7 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
     expect(() =>
       drawCanvasPage(
         ctx as never,
-        { x: 60, y: 80, width: 520, height: 760 },
+        { x: 60, y: 80, w: 520, h: 760 },
         scene,
         DEFAULT_BOOK_LAYOUT,
         3.78,

@@ -329,34 +329,36 @@ export function applyBookCatalogCommand(
     }
 
     case 'add_canvas_page': {
-      const volumeId = command.volumeId ?? command.sectionCode ?? 'preface';
+      const volumeId = command.volumeId ?? command.sectionCode ?? 'body';
       return {
-        sections: buildUpdatedSections(
+        sections: appendNodesToVolume(
           sections,
-          insertLeafNodes(volumes, volumeId, [command.node], command.chapterId),
+          volumeId,
+          [command.node],
+          command.chapterId,
         ),
+        changed: true,
       };
     }
 
     case 'update_canvas_page': {
       const { nodeId, updates } = command;
       return {
-        sections: buildUpdatedSections(
-          sections,
-          mapLeafNodes(volumes, (node) => {
-            if (node.id === nodeId && node.nodeType === 'canvas_page') {
-              return {
-                ...node,
-                ...updates,
-                displayTitle:
-                  updates.displayTitle !== undefined
-                    ? updates.displayTitle.trim() || node.displayTitle
-                    : node.displayTitle,
-              };
-            }
-            return node;
-          }),
+        sections: mapVolumeItems(sections, (items) =>
+          mapSectionLeafNodes(items, (node) =>
+            node.id === nodeId && node.nodeType === 'canvas_page'
+              ? {
+                  ...node,
+                  ...updates,
+                  displayTitle:
+                    updates.displayTitle !== undefined
+                      ? updates.displayTitle.trim() || node.displayTitle
+                      : node.displayTitle,
+                }
+              : node,
+          ),
         ),
+        changed: true,
       };
     }
 

@@ -528,6 +528,27 @@ export interface OpenApiComponents {
     date?: OpenApiComponents["GregorianIsoDateSchema"] | null;
     lunar: OpenApiComponents["LunarPartsSchema"];
   };
+  BookWidgetInstanceSchema: {
+    id: string;
+    type: "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider";
+    hidden?: boolean;
+    span?: 1 | 2;
+    title?: string;
+    subtitle?: string;
+    body?: string;
+    align?: "left" | "center" | "right";
+    variant?: string;
+    metrics?: Array<"members" | "generations" | "charts" | "articles">;
+    items?: Array<OpenApiComponents["BookWidgetTimelineItemSchema"]>;
+    sealText?: string;
+    caption?: string;
+  };
+  BookWidgetTimelineItemSchema: {
+    id: string;
+    year: string;
+    title: string;
+    description?: string;
+  };
   CalendarTypeSchema: "gregorian" | "lunar";
   CatalogArticleNodeSchema: {
     id: string;
@@ -539,6 +560,15 @@ export interface OpenApiComponents {
     inToc?: boolean;
     pageBreakBefore?: boolean;
   };
+  CatalogCanvasPageNodeSchema: {
+    id: string;
+    nodeType: "canvas_page";
+    displayTitle: string;
+    inToc?: boolean;
+    pageBreakBefore?: boolean;
+    gridLayout?: "single" | "two_col" | "hero_two_col";
+    widgets: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
+  };
   CatalogChapterNodeSchema: {
     id: string;
     nodeType: "chapter";
@@ -548,7 +578,7 @@ export interface OpenApiComponents {
     pageBreakBefore?: boolean;
     children: Array<OpenApiComponents["CatalogLeafNodeSchema"]>;
   };
-  CatalogLeafNodeSchema: OpenApiComponents["CatalogArticleNodeSchema"] | OpenApiComponents["CatalogLineageNodeSchema"] | OpenApiComponents["CatalogSystemNodeSchema"];
+  CatalogLeafNodeSchema: OpenApiComponents["CatalogArticleNodeSchema"] | OpenApiComponents["CatalogLineageNodeSchema"] | OpenApiComponents["CatalogSystemNodeSchema"] | OpenApiComponents["CatalogCanvasPageNodeSchema"];
   CatalogLineageNodeSchema: {
     id: string;
     nodeType: "lineage";
@@ -566,7 +596,7 @@ export interface OpenApiComponents {
     diaoxianConfig: OpenApiComponents["LineageSubTableConfigSchema"];
     shixiConfig: OpenApiComponents["LineageSubTableConfigSchema"];
   };
-  CatalogNodeSchema: OpenApiComponents["CatalogChapterNodeSchema"] | OpenApiComponents["CatalogArticleNodeSchema"] | OpenApiComponents["CatalogLineageNodeSchema"] | OpenApiComponents["CatalogSystemNodeSchema"];
+  CatalogNodeSchema: OpenApiComponents["CatalogChapterNodeSchema"] | OpenApiComponents["CatalogArticleNodeSchema"] | OpenApiComponents["CatalogLineageNodeSchema"] | OpenApiComponents["CatalogSystemNodeSchema"] | OpenApiComponents["CatalogCanvasPageNodeSchema"];
   CatalogSectionStateSchema: {
     code: "preface" | "body" | "lineage" | "appendix";
     label: string;
@@ -785,7 +815,7 @@ export interface OpenApiComponents {
   CompiledPageSchema: {
     pageNo: number;
     sourceNodeId?: string;
-    type: "cover" | "cover_inside" | "title_page" | "copyright" | "back_cover_inside" | "back_cover" | "blank_spacer" | "toc" | "article" | "lineage_index" | "lineage_tree" | "lineage_table";
+    type: "cover" | "cover_inside" | "title_page" | "copyright" | "back_cover_inside" | "back_cover" | "blank_spacer" | "toc" | "article" | "lineage_index" | "lineage_tree" | "lineage_table" | "canvas_page";
     sectionCode: "preface" | "body" | "lineage" | "appendix" | "cover" | "cover_inside" | "title_page" | "copyright" | "back_cover_inside" | "back_cover" | "blank_spacer" | "toc";
     headerTitle: string;
     eyebrowTitle: string;

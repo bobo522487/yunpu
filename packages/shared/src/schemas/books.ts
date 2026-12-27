@@ -202,7 +202,9 @@ export const BookWidgetTimelineItemSchema = z.object({
   title: z.string().max(120),
   description: z.string().max(300).optional(),
 });
-export type BookWidgetTimelineItem = z.infer<typeof BookWidgetTimelineItemSchema>;
+export type BookWidgetTimelineItem = z.infer<
+  typeof BookWidgetTimelineItemSchema
+>;
 
 export const BookWidgetInstanceSchema = z.object({
   id: z.string().min(1).max(120),
@@ -259,6 +261,7 @@ export const CatalogNodeSchema = z.discriminatedUnion("nodeType", [
   CatalogArticleNodeSchema,
   CatalogLineageNodeSchema,
   CatalogSystemNodeSchema,
+  CatalogCanvasPageNodeSchema,
 ]);
 export type CatalogNode = z.infer<typeof CatalogNodeSchema>;
 

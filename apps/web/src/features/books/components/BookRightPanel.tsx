@@ -29,6 +29,7 @@ const PAGE_TYPE_LABELS: Record<CompiledPage['type'], string> = {
   lineage_index: '检索表',
   lineage_tree: '世系图',
   lineage_table: '世系表',
+  canvas_page: '组件页',
 };
 
 export const BookRightPanel: React.FC<BookRightPanelProps> = ({

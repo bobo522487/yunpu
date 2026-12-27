@@ -113,11 +113,13 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const memberIds = new Set<string>();
     const generations = new Set<number>();
     const chartKeys = Object.keys(personsByChart);
-    for (const list of Object.values(personsByChart)) {
+    for (const [chartId, list] of Object.entries(personsByChart)) {
+      const projection = graphIndexByChart[chartId]?.projectionByPerson;
       for (const p of list ?? []) {
         memberIds.add(p.id);
-        if (typeof p.generation === 'number' && p.generation > 0) {
-          generations.add(p.generation);
+        const gen = projection?.get(p.id)?.generation;
+        if (typeof gen === 'number' && gen > 0) {
+          generations.add(gen);
         }
       }
     }
@@ -143,7 +145,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       sectionCode,
       headerTitle: leaf.displayTitle,
       eyebrowTitle: chapterTitle || volumeTitle,
-      hallName: resolvedHall,
+      hallName: resolvedHall ?? '',
       title: leaf.displayTitle,
       canvasPage: {
         gridLayout: leaf.gridLayout ?? 'single',
@@ -157,7 +159,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         title: leaf.displayTitle,
         sectionLabel: volumeTitle,
         pageNo,
-        level: chapterTitle ? 3 : 2,
+        level: (chapterTitle ? 2 : 1) as 1 | 2,
       };
       if (sectionCode === 'preface') {
         prefaceTocEntries.push(entry);

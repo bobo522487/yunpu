@@ -131,7 +131,7 @@ export const BookPageComponentList: React.FC<BookPageComponentListProps> = ({
                         />
                       )}
                       {hidden && (
-                        <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-normal text-muted-foreground shrink-0">
+                        <span className="rounded bg-muted px-1 py-0.5 text-xs font-normal text-muted-foreground shrink-0">
                           已隐藏
                         </span>
                       )}

@@ -83,7 +83,7 @@ export const BookAddPageMenu: React.FC<BookAddPageMenuProps> = ({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} side={side} className="w-56">
-        <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+        <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground">
           固定页（系统页）
         </DropdownMenuLabel>
         <DropdownMenuGroup>
@@ -105,7 +105,7 @@ export const BookAddPageMenu: React.FC<BookAddPageMenuProps> = ({
                   <span className="truncate">{meta.label}</span>
                 </span>
                 {isAdded ? (
-                  <span className="inline-flex items-center gap-0.5 text-[11px] text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <span className="inline-flex items-center gap-0.5 text-xs text-emerald-600 dark:text-emerald-400 shrink-0">
                     <Check size={11} aria-hidden="true" />
                     已添加
                   </span>
@@ -117,7 +117,7 @@ export const BookAddPageMenu: React.FC<BookAddPageMenuProps> = ({
 
         <DropdownMenuSeparator />
 
-        <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground">
+        <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground">
           内容页面
         </DropdownMenuLabel>
         <DropdownMenuGroup>

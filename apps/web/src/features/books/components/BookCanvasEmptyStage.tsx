@@ -158,7 +158,7 @@ export const BookCanvasEmptyStage: React.FC<BookCanvasEmptyStageProps> = ({
                         {FIXED_ICONS[key]}
                         <span>{meta.label}</span>
                       </span>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {added ? '已添加' : '+ 添加'}
                       </span>
                     </button>

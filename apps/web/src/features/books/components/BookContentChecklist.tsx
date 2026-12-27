@@ -1153,7 +1153,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                 <Link
                   to="/projects/$projectId/articles"
                   params={{ projectId }}
-                  className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] text-foreground hover:bg-accent"
+                  className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs text-foreground hover:bg-accent"
                 >
                   <FilePlus size={11} />
                   <span>去写谱文</span>
@@ -1161,7 +1161,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                 <Link
                   to="/projects/$projectId/lineage"
                   params={{ projectId }}
-                  className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-[11px] text-foreground hover:bg-accent"
+                  className="inline-flex h-6 items-center gap-1 rounded border border-border bg-background px-2 text-xs text-foreground hover:bg-accent"
                 >
                   <GitFork size={11} />
                   <span>去录世系</span>

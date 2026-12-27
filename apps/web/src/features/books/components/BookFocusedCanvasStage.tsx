@@ -133,7 +133,7 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
         className="shrink-0 h-9 px-3 border-b border-border/70 bg-background/90 flex items-center justify-between gap-2 text-[12px]"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary shrink-0">
+          <span className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary shrink-0">
             编辑画布
           </span>
           <span className="truncate font-medium text-foreground">

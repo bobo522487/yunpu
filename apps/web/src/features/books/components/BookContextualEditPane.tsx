@@ -3,9 +3,12 @@ import { Link } from '@tanstack/react-router';
 import {
   ArrowUpRight,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   FilePlus,
   FileText,
   GitFork,
+  Layers,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -58,7 +61,10 @@ import {
 import { resolveFixedPageKeyFromTarget } from '../domain/bookFocusedCanvas';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import { BookCanvasPageInspector } from './BookCanvasPageInspector';
-import { BookPageComponentList } from './BookPageComponentList';
+import {
+  BookPageComponentList,
+  listClickableCanvasSpecsForTarget,
+} from './BookPageComponentList';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
 
@@ -96,83 +102,89 @@ export interface BookContextualEditPaneProps {
   ) => void;
 }
 
+interface InspectorBottomPaneConfig {
+  count: number;
+  content: React.ReactNode;
+}
+
 const InspectorPaneShell: React.FC<{
   section: string;
   title: string;
   scopeBadge?: string;
   testId?: string;
-  activeTab?: 'page' | 'component';
-  onTabChange?: (tab: 'page' | 'component') => void;
-  componentBadgeCount?: number;
+  hideHeader?: boolean;
+  bottomComponentList?: InspectorBottomPaneConfig;
   children: React.ReactNode;
 }> = ({
   section,
   title,
   scopeBadge,
   testId,
-  activeTab,
-  onTabChange,
+  hideHeader = false,
+  bottomComponentList,
   children,
 }) => {
   const drill = useBookInspectorDrill();
   const activeDrill = drill?.activeDrill;
+  const [componentListOpen, setComponentListOpen] = useState(true);
 
   return (
     <div
       data-testid={testId}
       className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background border-l border-[#E7E7E9] dark:border-border"
     >
-      <InspectorHeaderBar
-        testId="book-contextual-edit-header"
-        section={section}
-        title={activeDrill ? activeDrill.title : title}
-        badge={scopeBadge}
-        backLabel={activeDrill ? title : undefined}
-        onBack={activeDrill ? drill.closeDrill : undefined}
-      />
-      {!activeDrill && activeTab && onTabChange && (
+      <div
+        data-testid="book-inspector-upper-pane"
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        {!hideHeader && (
+          <InspectorHeaderBar
+            testId="book-contextual-edit-header"
+            section={section}
+            title={activeDrill ? activeDrill.title : title}
+            badge={scopeBadge}
+            backLabel={activeDrill ? title : undefined}
+            onBack={activeDrill ? drill.closeDrill : undefined}
+          />
+        )}
+        {activeDrill ? (
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background">
+            {activeDrill.render(drill.closeDrill)}
+          </div>
+        ) : (
+          children
+        )}
+      </div>
+
+      {!activeDrill && bottomComponentList && bottomComponentList.count > 0 && (
         <div
-          role="tablist"
-          aria-label="属性类型"
-          data-testid="book-inspector-dual-tabs"
-          className="shrink-0 grid grid-cols-2 gap-1 px-3 py-2 border-b border-border/75 bg-[var(--surface-subtle)]/50"
+          data-testid="book-inspector-component-list-pane"
+          className={`shrink-0 border-t border-border/80 bg-white dark:bg-background flex flex-col min-h-0 ${
+            componentListOpen ? 'max-h-[42%]' : ''
+          }`}
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={activeTab === 'page'}
-            data-testid="book-inspector-tab-page"
-            onClick={() => onTabChange('page')}
-            className={`h-7 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
-              activeTab === 'page'
-                ? 'bg-background text-foreground shadow-xs border border-border/75'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
+            aria-expanded={componentListOpen}
+            data-testid="book-inspector-component-list-toggle"
+            onClick={() => setComponentListOpen((open) => !open)}
+            className="shrink-0 h-9 px-3.5 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60 hover:bg-[var(--surface-subtle)] border-b border-border/60 text-left transition-colors cursor-pointer"
           >
-            页面属性
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Layers size={13} className="text-muted-foreground" aria-hidden="true" />
+              <span>组件清单</span>
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {bottomComponentList.count}
+              </span>
+            </span>
+            {componentListOpen ? (
+              <ChevronDown size={14} className="text-muted-foreground" aria-hidden="true" />
+            ) : (
+              <ChevronUp size={14} className="text-muted-foreground" aria-hidden="true" />
+            )}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'component'}
-            data-testid="book-inspector-tab-component"
-            onClick={() => onTabChange('component')}
-            className={`h-7 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
-              activeTab === 'component'
-                ? 'bg-background text-foreground shadow-xs border border-border/75'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            组件属性
-          </button>
+          {componentListOpen && bottomComponentList.content}
         </div>
-      )}
-      {activeDrill ? (
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background">
-          {activeDrill.render(drill.closeDrill)}
-        </div>
-      ) : (
-        children
       )}
     </div>
   );
@@ -828,60 +840,59 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     return spec?.category === 'front_matter_field' ? spec : null;
   }, [selectedComponentId]);
 
-  const supportsDualTabs =
-    target.kind !== 'global' &&
-    target.kind !== 'chapter' &&
-    target.kind !== 'blank_spacer';
-
-  const pageTargetIdentity =
-    target.kind === 'front_matter'
-      ? `fm:${target.pageKey}`
-      : target.kind === 'canvas_page'
-        ? `cp:${target.nodeId}`
-        : target.kind === 'article'
-          ? `art:${target.nodeId}`
-          : target.kind === 'lineage_node'
-            ? `ln:${target.nodeId}`
-            : target.kind;
-
-  const [inspectorTab, setInspectorTab] = useState<'page' | 'component'>(() =>
-    focusedCanvasSpec ||
-    (target.kind === 'canvas_page' && Boolean(target.widgetId))
-      ? 'component'
-      : 'page',
+  const clickableComponentSpecs = useMemo(
+    () => listClickableCanvasSpecsForTarget(target),
+    [target],
   );
 
+  // ADR-0206：按 Esc 键清空组件选中态，返回页面设置
   useEffect(() => {
-    if (
-      focusedCanvasSpec ||
-      (target.kind === 'canvas_page' && Boolean(target.widgetId))
-    ) {
-      setInspectorTab('component');
-    }
-  }, [focusedCanvasSpec, target]);
-
-  useEffect(() => {
-    if (
-      !focusedCanvasSpec &&
-      !(target.kind === 'canvas_page' && Boolean(target.widgetId))
-    ) {
-      setInspectorTab('page');
-    }
-  }, [pageTargetIdentity]);
+    const hasActiveComponent =
+      Boolean(focusedCanvasSpec) ||
+      (target.kind === 'canvas_page' && Boolean(target.widgetId));
+    if (!hasActiveComponent) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const el = document.activeElement;
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (focusedCanvasSpec && onClearComponentSelection) {
+        onClearComponentSelection();
+      } else if (target.kind === 'canvas_page' && target.widgetId) {
+        onSelectTarget({ kind: 'canvas_page', nodeId: target.nodeId });
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [focusedCanvasSpec, onClearComponentSelection, onSelectTarget, target]);
 
   const fixedPageKey = resolveFixedPageKeyFromTarget(target);
 
-  const handleTabChange = (nextTab: 'page' | 'component') => {
-    setInspectorTab(nextTab);
-    if (nextTab === 'page') {
-      if (selectedComponentId && onClearComponentSelection) {
-        onClearComponentSelection();
-      }
-      if (target.kind === 'canvas_page' && target.widgetId) {
-        onSelectTarget({ kind: 'canvas_page', nodeId: target.nodeId });
-      }
-    }
-  };
+  const frontMatterBottomComponentList: InspectorBottomPaneConfig | undefined =
+    clickableComponentSpecs.length > 0
+      ? {
+          count: clickableComponentSpecs.length,
+          content: (
+            <BookPageComponentList
+              target={target}
+              book={book}
+              layout={layout}
+              resolvedHall={hallName}
+              canWrite={canWrite}
+              selectedComponentId={selectedComponentId}
+              onSelectComponent={(compId) => onSelectComponent?.(compId)}
+              onClearComponentSelection={onClearComponentSelection}
+              onToggleVisibility={onToggleComponentVisibility}
+            />
+          ),
+        }
+      : undefined;
 
   const renderRemoveFixedPageFooter = () => {
     if (!fixedPageKey || !canWrite || !onRemoveFixedPage) return null;
@@ -903,43 +914,33 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   };
 
   const renderContent = () => {
-    if (supportsDualTabs && inspectorTab === 'component' && target.kind !== 'canvas_page') {
+    if (
+      focusedCanvasSpec &&
+      target.kind !== 'canvas_page' &&
+      onClearComponentSelection &&
+      onCommitComponentText &&
+      onToggleComponentVisibility &&
+      onUpdateComponentStyle
+    ) {
       return (
         <InspectorPaneShell
-          testId="book-context-component-tab-pane"
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-          scopeBadge={breadcrumb.scopeBadge}
-          activeTab={inspectorTab}
-          onTabChange={handleTabChange}
+          testId="book-context-component-inspector-pane"
+          section="组件设置"
+          title={focusedCanvasSpec.label}
+          hideHeader
+          bottomComponentList={frontMatterBottomComponentList}
         >
-          {focusedCanvasSpec &&
-          onClearComponentSelection &&
-          onCommitComponentText &&
-          onToggleComponentVisibility &&
-          onUpdateComponentStyle ? (
-            <BookCanvasComponentInspector
-              spec={focusedCanvasSpec}
-              book={book}
-              layout={layout}
-              resolvedHall={hallName}
-              canWrite={canWrite}
-              onBackToPage={onClearComponentSelection}
-              onCommitText={onCommitComponentText}
-              onToggleVisibility={onToggleComponentVisibility}
-              onUpdateStyle={onUpdateComponentStyle}
-            />
-          ) : (
-            <BookPageComponentList
-              target={target}
-              book={book}
-              layout={layout}
-              resolvedHall={hallName}
-              canWrite={canWrite}
-              onSelectComponent={(compId) => onSelectComponent?.(compId)}
-              onToggleVisibility={onToggleComponentVisibility}
-            />
-          )}
+          <BookCanvasComponentInspector
+            spec={focusedCanvasSpec}
+            book={book}
+            layout={layout}
+            resolvedHall={hallName}
+            canWrite={canWrite}
+            onBackToPage={onClearComponentSelection}
+            onCommitText={onCommitComponentText}
+            onToggleVisibility={onToggleComponentVisibility}
+            onUpdateStyle={onUpdateComponentStyle}
+          />
         </InspectorPaneShell>
       );
     }
@@ -965,8 +966,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           testId="book-context-canvas-page-shell"
           section={breadcrumb.section}
           title={breadcrumb.title}
-          activeTab={inspectorTab}
-          onTabChange={handleTabChange}
         >
         <BookCanvasPageInspector
           node={canvasNode}
@@ -1061,8 +1060,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
         <InspectorPaneShell
           section={breadcrumb.section}
           title={breadcrumb.title}
-          activeTab={inspectorTab}
-          onTabChange={handleTabChange}
         >
           <InlineArticleInspectorPanel
             projectId={projectId}
@@ -1216,8 +1213,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             section={breadcrumb.section}
             title={breadcrumb.title}
             scopeBadge={breadcrumb.scopeBadge}
-            activeTab={inspectorTab}
-            onTabChange={handleTabChange}
           >
             <BookInlineFamilyLayoutInspector
               projectId={projectId}
@@ -1261,20 +1256,22 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       );
     }
 
+    const isFrontMatterPage = target.kind === 'front_matter';
+
     return (
       <InspectorPaneShell
         testId={`book-context-settings-${contextSection}`}
-        section={breadcrumb.section}
+        section={isFrontMatterPage ? '页面设置' : breadcrumb.section}
         title={breadcrumb.title}
         scopeBadge={breadcrumb.scopeBadge}
-        activeTab={supportsDualTabs ? inspectorTab : undefined}
-        onTabChange={supportsDualTabs ? handleTabChange : undefined}
+        bottomComponentList={frontMatterBottomComponentList}
       >
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <BookSettingsPage
             key={`${book.id}-${contextSection}`}
             bookId={book.id}
             contextSection={contextSection}
+            pageVisualOnly={isFrontMatterPage}
             embeddedFooter={
               contextSection === 'global' && canEditFamilyLayout ? (
                 <BookInlineFamilyLayoutInspector

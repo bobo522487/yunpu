@@ -18,6 +18,13 @@ import {
   type CoverTitleSlipStyle,
 } from '../domain/bookCover';
 import {
+  COVER_BG_PRESETS,
+  encodeCoverBgPresetToken,
+  getCoverBgPresetDataUri,
+  isCoverBgPresetToken,
+  parseCoverBgPresetId,
+} from '../domain/bookCoverBgPresets';
+import {
   COVER_TEMPLATE_CARDS,
   TITLE_TEMPLATE_CARDS,
 } from '../components/frontMatterFields';
@@ -47,6 +54,8 @@ export interface FrontMatterSettingsFormProps {
   visiblePage?: FrontMatterBgPageKey;
   /** 仅渲染本册文案与字段显隐，隐藏颜色/底图/暗纹/题签框/模板等视觉母版控件（ADR-0193） */
   contentOnly?: boolean;
+  /** 仅渲染页面级非画布点击属性（颜色、背景图片预设/上传、暗纹、题签框等），隐藏画布可点击组件字段（ADR-0206） */
+  pageVisualOnly?: boolean;
   showCopyrightQrToggle?: boolean;
   showCopyrightBookNameInput?: boolean;
   onChangeText: (patch: FrontMatterTextFieldPatch) => void;
@@ -64,6 +73,129 @@ export interface FrontMatterSettingsFormProps {
   onFocusSpread: (spreadId: UnifiedPreviewSpreadId) => void;
 }
 
+interface BgPresetPickerProps {
+  pageKey: FrontMatterBgPageKey;
+  switchIdPrefix: string;
+  bgCustom: boolean;
+  imageUrl?: string;
+  disabled: boolean;
+  onSelectPreset: (token: string) => void;
+  onClearBgImage: () => void;
+  onUploadFile: WorkbenchAssetUploader;
+  onImageChange: (url: string | undefined) => void;
+  onFocus: () => void;
+}
+
+const BgPresetPicker: React.FC<BgPresetPickerProps> = ({
+  pageKey,
+  switchIdPrefix,
+  bgCustom,
+  imageUrl,
+  disabled,
+  onSelectPreset,
+  onClearBgImage,
+  onUploadFile,
+  onImageChange,
+  onFocus,
+}) => {
+  const activePresetId = bgCustom ? parseCoverBgPresetId(imageUrl) : null;
+  const customUploadedUrl =
+    bgCustom && imageUrl && !isCoverBgPresetToken(imageUrl)
+      ? imageUrl
+      : undefined;
+
+  return (
+    <div
+      data-testid={`${switchIdPrefix}-bg-presets-${pageKey}`}
+      className="flex flex-col gap-2 pt-1"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
+          背景图片
+        </span>
+        {bgCustom && (
+          <button
+            type="button"
+            disabled={disabled}
+            data-testid={`${switchIdPrefix}-bg-clear-${pageKey}`}
+            onClick={() => {
+              onFocus();
+              onClearBgImage();
+            }}
+            className="text-xs text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-50"
+          >
+            恢复默认底色
+          </button>
+        )}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label="预设背景图片"
+        className="grid grid-cols-3 gap-1.5"
+      >
+        {COVER_BG_PRESETS.map((preset) => {
+          const active = activePresetId === preset.id;
+          const previewUri = getCoverBgPresetDataUri(preset.id);
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              title={preset.description}
+              disabled={disabled}
+              data-testid={`bg-preset-${pageKey}-${preset.id}`}
+              onClick={() => {
+                onFocus();
+                onSelectPreset(encodeCoverBgPresetToken(preset.id));
+              }}
+              className={`group flex flex-col items-stretch overflow-hidden rounded-[7px] border text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                active
+                  ? 'border-primary ring-1 ring-primary/30 bg-primary/[0.04]'
+                  : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card hover:border-[#D1D5DB]'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="relative h-9 w-full block border-b border-black/10 bg-cover bg-center"
+                style={{
+                  backgroundColor: preset.swatchColor,
+                  backgroundImage: `url("${previewUri}")`,
+                }}
+              >
+                {active && (
+                  <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs">
+                    <Check size={10} />
+                  </span>
+                )}
+              </span>
+              <span className="px-1.5 py-1 text-xs font-medium truncate text-[#374151] dark:text-foreground">
+                {preset.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <CustomBgUploadRow
+        pageKey={pageKey}
+        testId={`${switchIdPrefix}-bg-upload-${pageKey}`}
+        imageUrl={customUploadedUrl}
+        disabled={disabled}
+        onUploadFile={onUploadFile}
+        onImageChange={(u) => {
+          onFocus();
+          if (u) {
+            onSelectPreset(u);
+          } else {
+            onImageChange(undefined);
+          }
+        }}
+        onFocus={onFocus}
+      />
+    </div>
+  );
+};
+
 /**
  * 封面扉页 6 组（封一 / 封二 / 扉页 / 牌记 / 封三 / 封四）共享表单（ADR-0199 扁平 NocoDB 规范）：
  * 家族默认版式与单册谱书设置共用同一套控件、布局与交互语义。
@@ -76,6 +208,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   values,
   visiblePage,
   contentOnly = false,
+  pageVisualOnly = false,
   showCopyrightQrToggle = false,
   showCopyrightBookNameInput = false,
   onChangeText,
@@ -111,6 +244,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           title={!visiblePage ? '封一' : undefined}
           onPointerDown={() => onFocusSpread('cover')}
         >
+          {!pageVisualOnly && (
+            <>
           <MiniInputRow
             id={`${idPrefix}-fm-book-name`}
             label="谱名"
@@ -161,6 +296,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             onFocus={() => onFocusSpread('cover')}
             onBlur={onFlushText}
           />
+            </>
+          )}
 
           {!contentOnly && (
             <>
@@ -234,17 +371,26 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                 </div>
               </div>
 
-              {coverBgCustom ? (
-                <CustomBgUploadRow
-                  pageKey="cover"
-                  testId={`${switchIdPrefix}-bg-upload-cover`}
-                  imageUrl={values.customPageImages.cover}
-                  disabled={disabled}
-                  onUploadFile={onUploadFile}
-                  onImageChange={(u) => onChangeBgImage('cover', u)}
-                  onFocus={() => onFocusSpread('cover')}
-                />
-              ) : (
+              <BgPresetPicker
+                pageKey="cover"
+                switchIdPrefix={switchIdPrefix}
+                bgCustom={coverBgCustom}
+                imageUrl={values.customPageImages.cover}
+                disabled={disabled}
+                onSelectPreset={(val) => {
+                  onChangeBgMode('cover', 'custom');
+                  onChangeBgImage('cover', val);
+                }}
+                onClearBgImage={() => {
+                  onChangeBgMode('cover', 'default');
+                  onChangeBgImage('cover', undefined);
+                }}
+                onUploadFile={onUploadFile}
+                onImageChange={(u) => onChangeBgImage('cover', u)}
+                onFocus={() => onFocusSpread('cover')}
+              />
+
+              {!coverBgCustom && (
                 <InspectorPropertyRow label="暗纹">
                   <FormSelect
                     size="sm"
@@ -283,7 +429,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             </>
           )}
 
-          {(
+          {!pageVisualOnly && (
             [
               {
                 key: 'showCoverJunwang',
@@ -341,17 +487,24 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               }}
             />
           </InspectorPropertyRow>
-          {coverInsideBgCustom && (
-            <CustomBgUploadRow
-              pageKey="cover_inside"
-              testId={`${switchIdPrefix}-bg-upload-cover_inside`}
-              imageUrl={values.customPageImages.cover_inside}
-              disabled={disabled}
-              onUploadFile={onUploadFile}
-              onImageChange={(u) => onChangeBgImage('cover_inside', u)}
-              onFocus={() => onFocusSpread('cover_inside_title')}
-            />
-          )}
+          <BgPresetPicker
+            pageKey="cover_inside"
+            switchIdPrefix={switchIdPrefix}
+            bgCustom={coverInsideBgCustom}
+            imageUrl={values.customPageImages.cover_inside}
+            disabled={disabled}
+            onSelectPreset={(val) => {
+              onChangeBgMode('cover_inside', 'custom');
+              onChangeBgImage('cover_inside', val);
+            }}
+            onClearBgImage={() => {
+              onChangeBgMode('cover_inside', 'default');
+              onChangeBgImage('cover_inside', undefined);
+            }}
+            onUploadFile={onUploadFile}
+            onImageChange={(u) => onChangeBgImage('cover_inside', u)}
+            onFocus={() => onFocusSpread('cover_inside_title')}
+          />
         </InspectorSection>
       )}
 
@@ -427,42 +580,53 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                   </button>
                 </div>
               </div>
-              {titleBgCustom && (
-                <CustomBgUploadRow
-                  pageKey="title_page"
-                  testId={`${switchIdPrefix}-bg-upload-title_page`}
-                  imageUrl={values.customPageImages.title_page}
-                  disabled={disabled}
-                  onUploadFile={onUploadFile}
-                  onImageChange={(u) => onChangeBgImage('title_page', u)}
-                  onFocus={() => onFocusSpread('cover_inside_title')}
-                />
-              )}
+              <BgPresetPicker
+                pageKey="title_page"
+                switchIdPrefix={switchIdPrefix}
+                bgCustom={titleBgCustom}
+                imageUrl={values.customPageImages.title_page}
+                disabled={disabled}
+                onSelectPreset={(val) => {
+                  onChangeBgMode('title_page', 'custom');
+                  onChangeBgImage('title_page', val);
+                }}
+                onClearBgImage={() => {
+                  onChangeBgMode('title_page', 'default');
+                  onChangeBgImage('title_page', undefined);
+                }}
+                onUploadFile={onUploadFile}
+                onImageChange={(u) => onChangeBgImage('title_page', u)}
+                onFocus={() => onFocusSpread('cover_inside_title')}
+              />
             </>
           )}
-          {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
-            <InspectorSwitchRow
-              key={item.key}
-              id={`${idPrefix}-fm-${item.key}`}
-              label={item.label}
-              disabled={disabled}
-              checked={values[item.key]}
-              onCheckedChange={(checked) => {
-                onFocusSpread('cover_inside_title');
-                onChangeStyle({ [item.key]: checked }, true);
-              }}
-            />
-          ))}
-          <MiniInputRow
-            id={`${idPrefix}-fm-compilation-date`}
-            label="编撰日期"
-            disabled={disabled}
-            maxLength={40}
-            value={values.compilationDate}
-            onChange={(v) => onChangeText({ compilationDate: v })}
-            onFocus={() => onFocusSpread('cover_inside_title')}
-            onBlur={onFlushText}
-          />
+          {!pageVisualOnly && (
+            <>
+              {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
+                <InspectorSwitchRow
+                  key={item.key}
+                  id={`${idPrefix}-fm-${item.key}`}
+                  label={item.label}
+                  disabled={disabled}
+                  checked={values[item.key]}
+                  onCheckedChange={(checked) => {
+                    onFocusSpread('cover_inside_title');
+                    onChangeStyle({ [item.key]: checked }, true);
+                  }}
+                />
+              ))}
+              <MiniInputRow
+                id={`${idPrefix}-fm-compilation-date`}
+                label="编撰日期"
+                disabled={disabled}
+                maxLength={40}
+                value={values.compilationDate}
+                onChange={(v) => onChangeText({ compilationDate: v })}
+                onFocus={() => onFocusSpread('cover_inside_title')}
+                onBlur={onFlushText}
+              />
+            </>
+          )}
         </InspectorSection>
       )}
 
@@ -497,19 +661,28 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                   }}
                 />
               </InspectorPropertyRow>
-              {copyrightBgCustom && (
-                <CustomBgUploadRow
-                  pageKey="copyright"
-                  testId={`${switchIdPrefix}-bg-upload-copyright`}
-                  imageUrl={values.customPageImages.copyright}
-                  disabled={disabled}
-                  onUploadFile={onUploadFile}
-                  onImageChange={(u) => onChangeBgImage('copyright', u)}
-                  onFocus={() => onFocusSpread('copyright_toc')}
-                />
-              )}
+              <BgPresetPicker
+                pageKey="copyright"
+                switchIdPrefix={switchIdPrefix}
+                bgCustom={copyrightBgCustom}
+                imageUrl={values.customPageImages.copyright}
+                disabled={disabled}
+                onSelectPreset={(val) => {
+                  onChangeBgMode('copyright', 'custom');
+                  onChangeBgImage('copyright', val);
+                }}
+                onClearBgImage={() => {
+                  onChangeBgMode('copyright', 'default');
+                  onChangeBgImage('copyright', undefined);
+                }}
+                onUploadFile={onUploadFile}
+                onImageChange={(u) => onChangeBgImage('copyright', u)}
+                onFocus={() => onFocusSpread('copyright_toc')}
+              />
             </>
           )}
+          {!pageVisualOnly && (
+            <>
           {showCopyrightBookNameInput && (
             <MiniInputRow
               id={`${idPrefix}-fm-cp-book-name`}
@@ -575,6 +748,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             onFocus={() => onFocusSpread('copyright_toc')}
             onBlur={onFlushText}
           />
+            </>
+          )}
           {showCopyrightQrToggle && (
             <InspectorSwitchRow
               id={`${switchIdPrefix}-showCopyrightQr`}
@@ -645,17 +820,24 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               }}
             />
           </InspectorPropertyRow>
-          {backCoverInsideBgCustom && (
-            <CustomBgUploadRow
-              pageKey="back_cover_inside"
-              testId={`${switchIdPrefix}-bg-upload-back_cover_inside`}
-              imageUrl={values.customPageImages.back_cover_inside}
-              disabled={disabled}
-              onUploadFile={onUploadFile}
-              onImageChange={(u) => onChangeBgImage('back_cover_inside', u)}
-              onFocus={() => onFocusSpread('back_cover_inside')}
-            />
-          )}
+          <BgPresetPicker
+            pageKey="back_cover_inside"
+            switchIdPrefix={switchIdPrefix}
+            bgCustom={backCoverInsideBgCustom}
+            imageUrl={values.customPageImages.back_cover_inside}
+            disabled={disabled}
+            onSelectPreset={(val) => {
+              onChangeBgMode('back_cover_inside', 'custom');
+              onChangeBgImage('back_cover_inside', val);
+            }}
+            onClearBgImage={() => {
+              onChangeBgMode('back_cover_inside', 'default');
+              onChangeBgImage('back_cover_inside', undefined);
+            }}
+            onUploadFile={onUploadFile}
+            onImageChange={(u) => onChangeBgImage('back_cover_inside', u)}
+            onFocus={() => onFocusSpread('back_cover_inside')}
+          />
         </InspectorSection>
       )}
 
@@ -736,19 +918,28 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                   </button>
                 </div>
               </div>
-              {backCoverBgCustom && (
-                <CustomBgUploadRow
-                  pageKey="back_cover"
-                  testId={`${switchIdPrefix}-bg-upload-back_cover`}
-                  imageUrl={values.customPageImages.back_cover}
-                  disabled={disabled}
-                  onUploadFile={onUploadFile}
-                  onImageChange={(u) => onChangeBgImage('back_cover', u)}
-                  onFocus={() => onFocusSpread('back_cover')}
-                />
-              )}
+              <BgPresetPicker
+                pageKey="back_cover"
+                switchIdPrefix={switchIdPrefix}
+                bgCustom={backCoverBgCustom}
+                imageUrl={values.customPageImages.back_cover}
+                disabled={disabled}
+                onSelectPreset={(val) => {
+                  onChangeBgMode('back_cover', 'custom');
+                  onChangeBgImage('back_cover', val);
+                }}
+                onClearBgImage={() => {
+                  onChangeBgMode('back_cover', 'default');
+                  onChangeBgImage('back_cover', undefined);
+                }}
+                onUploadFile={onUploadFile}
+                onImageChange={(u) => onChangeBgImage('back_cover', u)}
+                onFocus={() => onFocusSpread('back_cover')}
+              />
             </>
           )}
+          {!pageVisualOnly && (
+            <>
           <InspectorSwitchRow
             id={`${switchIdPrefix}-showBackCoverJunwang`}
             label="郡望"
@@ -800,6 +991,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               onFocus={() => onFocusSpread('back_cover')}
               onBlur={onFlushText}
             />
+          )}
+            </>
           )}
         </InspectorSection>
       )}

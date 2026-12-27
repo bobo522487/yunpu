@@ -14,6 +14,10 @@ import type { BookRecord, CompiledPage } from '../types';
 import { hasEnabledFixedPage } from './bookCatalogNormalize';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
+  isCoverBgPresetToken,
+  resolveCoverBgImageUrl,
+} from './bookCoverBgPresets';
+import {
   buildEyebrow,
   buildSealText,
   formatChineseYearMonth,
@@ -195,9 +199,10 @@ export function buildFrontMatterPages(
     pub?.coverTitleSlipStyle ?? layout.coverTitleSlipStyle ?? 'white';
   const resolveBgUrl = (key: 'cover' | 'cover_inside' | 'back_cover_inside' | 'back_cover' | 'title_page' | 'copyright') => {
     const mode = pub?.customPageBgModes?.[key] ?? 'default';
-    if (mode !== 'custom') return undefined;
     const raw = (pub?.customPageImages?.[key] ?? '').trim();
-    return raw || undefined;
+    if (!raw) return undefined;
+    if (mode !== 'custom' && !isCoverBgPresetToken(raw)) return undefined;
+    return resolveCoverBgImageUrl(raw);
   };
   const coverBgUrl = resolveBgUrl('cover');
   const coverInsideBgUrl = resolveBgUrl('cover_inside');

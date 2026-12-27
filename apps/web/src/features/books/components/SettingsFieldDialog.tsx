@@ -59,6 +59,7 @@ export const SettingsValueRow: React.FC<SettingsValueRowProps> = ({
       placeholder={placeholder}
       disabled={disabled}
       onClick={onClick}
+      className="yp-touch-target"
     />
   </InspectorPropertyRow>
 );

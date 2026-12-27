@@ -998,3 +998,27 @@
   border-color: var(--primary);
   color: var(--primary);
 }
+
+/* NocoDB flow canvas container — explicit max-width & centering (immune to utility purge/override) */
+.article-flow-container {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 772px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 44px 40px 112px;
+  transition: max-width 200ms ease, padding 200ms ease;
+}
+
+.article-flow-container[data-full-width='true'] {
+  max-width: none;
+  padding-left: 56px;
+  padding-right: 56px;
+}
+
+@media (max-width: 640px) {
+  .article-flow-container,
+  .article-flow-container[data-full-width='true'] {
+    padding: 32px 24px 96px;
+  }
+}

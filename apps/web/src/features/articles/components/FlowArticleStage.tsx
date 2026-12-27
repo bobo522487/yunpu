@@ -127,11 +127,9 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
       }
     >
       <div
-        className={`mx-auto w-full transition-[max-width] duration-200 ${
-          fullWidth
-            ? 'max-w-none px-8 sm:px-14'
-            : 'max-w-[772px] px-6 sm:px-10'
-        } pt-10 pb-28`}
+        data-testid="article-flow-container"
+        data-full-width={fullWidth ? 'true' : 'false'}
+        className="article-flow-container"
       >
         {/* NocoDB-style inline document title header (no decorative Add cover) */}
         <header className="mb-7">

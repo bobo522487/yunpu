@@ -730,11 +730,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           onChangeWritingModeOverride={handleChangeWritingModeOverride}
           onConvertScript={handleConvertScript}
           onOpenImageLibrary={() => setImageLibraryOpen(true)}
-          onPreviewTypeset={handleOpenSlicePreview}
-          onPrint={handlePrint}
-          toolbarTrailingSlot={toolbarTrailingSlot}
           onCollapseToolbar={() => handleToggleToolbarCollapsed(true)}
-          pdfExporting={pdfExporting}
         />
       )}
 

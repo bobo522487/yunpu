@@ -711,6 +711,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onResetComponentStyle={(id) =>
               canvasActions.handleUpdateComponentStyle(id, null)
             }
+            onUpdateComponentBox={canvasActions.handleUpdateComponentBox}
             onReorderCanvasWidgets={canvasActions.handleReorderCanvasWidgets}
             onCopyCanvasWidget={canvasActions.handleCopyCanvasWidget}
             onAddFixedPage={handleAddFixedPage}

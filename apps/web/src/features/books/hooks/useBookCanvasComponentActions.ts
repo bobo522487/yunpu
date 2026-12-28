@@ -193,6 +193,38 @@ export function useBookCanvasComponentActions({
     [book, canWrite, history, layout, updateBookMeta],
   );
 
+  const handleUpdateComponentBox = useCallback(
+    (
+      componentId: string,
+      boxPatch: { x?: number; y?: number; width?: number; height?: number },
+    ) => {
+      if (!book || !canWrite) return;
+      if (componentId.startsWith('widget:')) {
+        if (selectedTarget.kind !== 'canvas_page') return;
+        const widgetId = componentId.slice('widget:'.length);
+        const found = findCatalogNode(book, selectedTarget.nodeId);
+        if (found?.leaf?.nodeType !== 'canvas_page') return;
+        const nextWidgets = (found.leaf.widgets ?? []).map((w) =>
+          w.id === widgetId ? { ...w, ...boxPatch } : w,
+        );
+        dispatchCatalogCommand(book.id, {
+          type: 'update_canvas_page',
+          nodeId: found.leaf.id,
+          updates: { widgets: nextWidgets },
+        });
+        return;
+      }
+      handleUpdateComponentStyle(componentId, boxPatch);
+    },
+    [
+      book,
+      canWrite,
+      dispatchCatalogCommand,
+      handleUpdateComponentStyle,
+      selectedTarget,
+    ],
+  );
+
   const openCreateCanvasPageModal = useCallback((volumeId: string) => {
     setWidgetPalette({ open: true, mode: 'template', volumeId });
   }, []);
@@ -298,6 +330,7 @@ export function useBookCanvasComponentActions({
     handleCommitComponentText,
     handleToggleComponentVisibility,
     handleUpdateComponentStyle,
+    handleUpdateComponentBox,
     widgetPalette,
     openCreateCanvasPageModal,
     openAddCanvasWidgetModal,

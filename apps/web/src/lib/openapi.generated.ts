@@ -557,6 +557,8 @@ export interface OpenApiComponents {
     height?: number;
     backgroundColor?: string;
     backgroundImage?: string;
+    writingMode?: "horizontal" | "vertical";
+    opacity?: number;
     color?: string;
     fontFamily?: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
     fontSize?: number;
@@ -1375,6 +1377,8 @@ export interface OpenApiComponents {
     height?: number;
     backgroundColor?: string;
     backgroundImage?: string;
+    writingMode?: "horizontal" | "vertical";
+    opacity?: number;
   };
   FrontMatterFontFamilySchema: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
   FrontMatterPageDirectionsSchema: {

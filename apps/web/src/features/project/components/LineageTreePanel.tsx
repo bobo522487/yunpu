@@ -12,8 +12,8 @@ import { LineageTreeIcon } from '@/components/icons/lineage-tree-icon';
 import {
   NocoFolderIcon,
   NocoFolderOpenIcon,
-  NocoPlusCircleIcon,
 } from '@/components/icons/nocodb-tree-icons';
+import { SidebarCreateButton } from '@/components/layout/sidebar-create-button';
 import { Tree } from '../../../components/common/Tree/Tree';
 import {
   diffTreeCollapseState,
@@ -517,14 +517,7 @@ export const LineageTreePanel: React.FC = () => {
           <div className="px-2.5 pt-2.5 pb-1.5 shrink-0">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  data-testid="lineage-tree-create-btn"
-                  className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg border border-border/70 bg-background/80 px-2.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  <NocoPlusCircleIcon size={16} className="shrink-0 text-primary" />
-                  <span>新建</span>
-                </button>
+                <SidebarCreateButton data-testid="lineage-tree-create-btn" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuItem

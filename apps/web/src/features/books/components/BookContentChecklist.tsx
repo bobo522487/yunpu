@@ -81,6 +81,7 @@ import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import { BookAddPageMenu } from './BookAddPageMenu';
 import { BookContentChecklistVolume } from './BookContentChecklistVolume';
+import { BookSidebarTree } from './BookSidebarTree';
 
 export interface BookChecklistExternalAction {
   id: number;
@@ -258,13 +259,31 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     fromSections: BookRecord['sections'];
   } | null>(null);
 
+  const classifiedFixedParts = useMemo(
+    () => classifyBookFixedParts(compiledPages),
+    [compiledPages],
+  );
   const {
     coverItems: coverBindingItems,
     titlePageItems: titleBindingItems,
     tocInfo: tocBindingInfo,
     indexInfo: indexBindingInfo,
     backCoverItems: backBindingItems,
-  } = useMemo(() => classifyBookFixedParts(compiledPages), [compiledPages]);
+  } = classifiedFixedParts;
+
+  const lineageNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    const walk = (nodes: readonly TreeItem[]) => {
+      for (const node of nodes) {
+        if (node.type !== 'folder' && node.data?.name) {
+          map.set(String(node.id), String(node.data.name));
+        }
+        if (node.children?.length) walk(node.children);
+      }
+    };
+    walk(lineageTree);
+    return map;
+  }, [lineageTree]);
 
   const lineageSubRanges = useMemo(
     () => computeLineageSubSegmentRanges(compiledPages),
@@ -794,14 +813,83 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         </div>
       )}
 
-      {/* 主体：封面 + 编排四段（可折叠文件夹/章节/拖拽）+ 封底 */}
-      <div
-        className={
-          isFlatTree
-            ? 'space-y-0.5 py-0.5'
-            : 'flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3'
-        }
-      >
+      {/* 主体：sidebar-tree 模式下统一使用共享 Tree 原语（ADR-0209）；standalone 模式保留独立回退视图 */}
+      {isFlatTree ? (
+        <div className="space-y-0.5 py-0.5">
+          <BookSidebarTree
+            book={book}
+            volumes={volumes}
+            fixedParts={classifiedFixedParts}
+            hasTocFixedPage={hasTocFixedPage}
+            hasIndexFixedPage={hasIndexFixedPage}
+            collapsedFolders={collapsedSections}
+            onToggleFolderCollapse={toggleSection}
+            onExpandAllFolders={() => setCollapsedSections({})}
+            onCollapseAllFolders={() => {
+              const next: Record<string, boolean> = {
+                'folder:front_cover': true,
+                'folder:title_page': true,
+                'folder:back_cover': true,
+              };
+              for (const vol of volumes) {
+                next[`vol:${vol.id}`] = true;
+                for (const item of vol.items) {
+                  if (item.nodeType === 'chapter') {
+                    next[`chapter:${vol.id}:${item.id}`] = true;
+                  }
+                }
+              }
+              setCollapsedSections(next);
+            }}
+            activeItemKey={activeItemKey}
+            pageRanges={pageRanges}
+            physicalPageRanges={physicalPageRanges}
+            articlesByKey={articlesByKey}
+            lineageNameById={lineageNameById}
+            issueByArticleId={issueByArticleId}
+            lineageIssueByNodeId={lineageIssueByNodeId}
+            onSelectChecklistKey={(key, physicalPage) =>
+              selectAndJump(key, physicalPage ?? 0)
+            }
+            onDispatchCommand={runCommand}
+            onOpenAddArticle={(volume, chapter) =>
+              setArticleModalTarget({
+                volume,
+                chapterId: chapter?.id,
+                chapterTitle: chapter?.title,
+              })
+            }
+            onOpenAddLineage={(volume) => setLineageModalTarget(volume)}
+            onRequestAddCanvasPage={onRequestAddCanvasPage}
+            onRequestDeleteNode={(target) => setPendingDelete(target)}
+            onRemoveFixedPage={handleRemoveFixedPage}
+          />
+          {enabledFixedPages.length === 0 && totalItems === 0 && (
+            <div
+              data-testid="book-checklist-empty-guide"
+              className="rounded-md border border-dashed border-border/80 bg-[var(--surface-subtle)]/60 p-2 text-center space-y-1.5 mt-1"
+            >
+              <p className="text-[12px] text-muted-foreground leading-relaxed">
+                当前为空白谱书，点击谱书右侧「+」加入页面。
+              </p>
+              {familyCounts.totalCount > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="book-empty-auto-assemble-btn"
+                  onClick={onSyncAllFamilyContent}
+                  className="yp-touch-target h-7 gap-1 text-[12px] w-full"
+                >
+                  <Sparkles size={12} />
+                  <span>一键自动成书</span>
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
         {[
           {
             id: '__front_matter__',
@@ -1171,6 +1259,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* 静默异常/增量提醒条（ADR-0196）：仅存在审计异常或未入册新内容时出现 */}
       {hideGlobalActions &&

@@ -104,6 +104,12 @@ interface TreeProps {
   items: TreeItemType[];
   onItemsChange: (items: TreeItemType[]) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
+  renderTrailing?: (item: FlattenedItem) => React.ReactNode;
+  hideTrailingOnHover?: boolean;
+  renderAfterRow?: (item: FlattenedItem) => React.ReactNode;
+  getRowTestId?: (item: FlattenedItem) => string | undefined;
+  allowFolderActive?: boolean;
+  canDragItem?: (item: FlattenedItem) => boolean;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
   renderMenuContent?: (item: FlattenedItem, helpers: TreeMenuRenderHelpers) => React.ReactNode;
   alwaysShowActions?: boolean;
@@ -139,6 +145,12 @@ function DraggableTree({
   items: initialItems,
   onItemsChange,
   renderIcon,
+  renderTrailing,
+  hideTrailingOnHover,
+  renderAfterRow,
+  getRowTestId,
+  allowFolderActive,
+  canDragItem,
   renderActions,
   renderMenuContent,
   alwaysShowActions,
@@ -448,6 +460,11 @@ function DraggableTree({
                 onAdd={showAdd ? onAdd : undefined}
                 onDuplicate={onDuplicate}
                 renderIcon={renderIcon}
+                renderTrailing={renderTrailing}
+                hideTrailingOnHover={hideTrailingOnHover}
+                renderAfterRow={renderAfterRow}
+                rowTestId={getRowTestId ? getRowTestId(item) : undefined}
+                allowFolderActive={allowFolderActive}
                 renderActions={renderActions}
                 renderMenuContent={renderMenuContent}
                 alwaysShowActions={alwaysShowActions}
@@ -455,7 +472,7 @@ function DraggableTree({
                 onClick={onSelect}
                 activeId={selectedId}
                 hideCollapseButton={hideCollapseButton}
-                draggable={draggable}
+                draggable={canDragItem ? Boolean(draggable && canDragItem(item)) : draggable}
               />
             );
           })}

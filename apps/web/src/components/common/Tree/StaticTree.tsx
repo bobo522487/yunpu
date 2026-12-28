@@ -8,6 +8,11 @@ export interface StaticTreeProps {
   items: TreeItemType[];
   onItemsChange: (items: TreeItemType[]) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
+  renderTrailing?: (item: FlattenedItem) => React.ReactNode;
+  hideTrailingOnHover?: boolean;
+  renderAfterRow?: (item: FlattenedItem) => React.ReactNode;
+  getRowTestId?: (item: FlattenedItem) => string | undefined;
+  allowFolderActive?: boolean;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
   renderMenuContent?: (item: FlattenedItem, helpers: TreeMenuRenderHelpers) => React.ReactNode;
   alwaysShowActions?: boolean;
@@ -35,6 +40,11 @@ export function StaticTree({
   items: initialItems,
   onItemsChange,
   renderIcon,
+  renderTrailing,
+  hideTrailingOnHover,
+  renderAfterRow,
+  getRowTestId,
+  allowFolderActive,
   renderActions,
   renderMenuContent,
   alwaysShowActions,
@@ -114,6 +124,11 @@ export function StaticTree({
             onAdd={showAdd ? onAdd : undefined}
             onDuplicate={onDuplicate}
             renderIcon={renderIcon}
+            renderTrailing={renderTrailing}
+            hideTrailingOnHover={hideTrailingOnHover}
+            renderAfterRow={renderAfterRow}
+            rowTestId={getRowTestId ? getRowTestId(item) : undefined}
+            allowFolderActive={allowFolderActive}
             renderActions={renderActions}
             renderMenuContent={renderMenuContent}
             alwaysShowActions={alwaysShowActions}

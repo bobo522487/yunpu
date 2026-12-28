@@ -1,5 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Image as ImageIcon, List, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, FileText, GitFork, Image as ImageIcon, List, Search, X } from 'lucide-react';
+import { NocoFolderIcon } from '@/components/icons/nocodb-tree-icons';
+import { StaticTree } from '@/components/common/Tree/StaticTree';
+import type { TreeItem } from '@/components/common/Tree/types';
 import {
   resolvePageBanxinSide,
   type BookOpenDirection,
@@ -173,9 +176,34 @@ export const BookUnifiedReaderSidebar: React.FC<
   searchHits,
   searchInputRef,
 }) => {
-  if (!open) return null;
+  const activeSet = useMemo(
+    () => new Set(activePageIndices),
+    [activePageIndices],
+  );
 
-  const activeSet = new Set(activePageIndices);
+  const outlineTreeItems = useMemo<TreeItem[]>(
+    () =>
+      tocItems.map((item, idx) => ({
+        id: `outline:${idx}:${item.pageIndex}`,
+        type: item.kind,
+        data: {
+          name: item.label,
+          pageIndex: item.pageIndex,
+          kind: item.kind,
+        },
+        children: [],
+      })),
+    [tocItems],
+  );
+
+  const activeOutlineId = useMemo(() => {
+    const matched = outlineTreeItems.find((item) =>
+      activeSet.has(Number(item.data?.pageIndex)),
+    );
+    return matched ? String(matched.id) : null;
+  }, [outlineTreeItems, activeSet]);
+
+  if (!open) return null;
 
   const railItems: Array<{
     id: UnifiedReaderSidebarTab;
@@ -231,40 +259,48 @@ export const BookUnifiedReaderSidebar: React.FC<
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {/* Tab Panel Body */}
         {activeTab === 'outline' && (
-          <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2.5 space-y-0.5">
-            {tocItems.length === 0 ? (
+          <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
+            {outlineTreeItems.length === 0 ? (
               <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">
                 当前文档无大纲目录
               </div>
             ) : (
-              tocItems.map((item) => {
-                const isActive = activeSet.has(item.pageIndex);
-                const isSectionHeader =
-                  item.kind === 'front' || item.kind === 'back';
-                return (
-                  <button
-                    key={`${item.label}-${item.pageIndex}`}
-                    type="button"
-                    onClick={() => onJumpToPageIndex(item.pageIndex)}
-                    className={`w-full text-left px-3 py-1.5 rounded text-[13px] leading-snug flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
-                      isActive
-                        ? 'bg-primary/10 text-primary font-medium'
-                        : isSectionHeader
-                          ? 'text-foreground font-medium hover:bg-accent/70'
-                          : 'text-foreground/85 hover:bg-accent/70 hover:text-foreground'
-                    }`}
-                  >
-                    <span className="truncate">{item.label}</span>
+              <StaticTree
+                items={outlineTreeItems}
+                onItemsChange={() => {}}
+                activeId={activeOutlineId}
+                onSelect={(item) => {
+                  const idx = Number(item.data?.pageIndex);
+                  if (!Number.isNaN(idx)) onJumpToPageIndex(idx);
+                }}
+                renderIcon={(item) => {
+                  const kind = String(item.data?.kind ?? '');
+                  if (kind === 'front' || kind === 'back') {
+                    return <NocoFolderIcon size={16} tinted />;
+                  }
+                  if (kind === 'lineage') {
+                    return <GitFork size={15} />;
+                  }
+                  if (kind === 'toc') {
+                    return <BookOpen size={15} />;
+                  }
+                  return <FileText size={15} />;
+                }}
+                renderTrailing={(item) => {
+                  const pageIndex = Number(item.data?.pageIndex);
+                  if (Number.isNaN(pageIndex)) return null;
+                  const isActive = activeSet.has(pageIndex);
+                  return (
                     <span
-                      className={`text-[12px] tabular-nums shrink-0 ${
-                        isActive ? 'text-primary' : 'text-muted-foreground'
+                      className={`text-[12px] font-mono tabular-nums ${
+                        isActive ? 'text-primary' : 'text-muted-foreground/75'
                       }`}
                     >
-                      {item.pageIndex + 1}
+                      {pageIndex + 1}
                     </span>
-                  </button>
-                );
-              })
+                  );
+                }}
+              />
             )}
           </div>
         )}

@@ -70,18 +70,23 @@ function resolveLeafTitle(
   articlesByKey: Record<string, ArticleDocument>,
   lineageNameById: ReadonlyMap<string, string>,
 ): string {
-  if (leaf.displayTitle?.trim()) return leaf.displayTitle.trim();
   if (leaf.nodeType === 'article') {
+    if (leaf.displayTitle?.trim()) return leaf.displayTitle.trim();
     const doc = articlesByKey[leaf.sourceArticleId];
-    return doc?.title || '未命名谱文';
+    return doc?.title || leaf.sourceTitle || '未命名谱文';
   }
   if (leaf.nodeType === 'lineage') {
-    return lineageNameById.get(leaf.chartId) || '未命名世系';
+    return (
+      leaf.totalTitle?.trim() ||
+      lineageNameById.get(leaf.chartId) ||
+      leaf.chartName ||
+      '未命名世系'
+    );
   }
   if (leaf.nodeType === 'canvas_page') {
-    return '自定义页面';
+    return leaf.displayTitle?.trim() || '自定义页面';
   }
-  return leaf.systemType === 'toc' ? '目录' : '索引';
+  return leaf.displayTitle?.trim() || (leaf.kind === 'title_page' ? '扉页' : '字辈派语');
 }
 
 function buildBindingFolderItem(
@@ -178,7 +183,7 @@ function buildLeafTreeItem(
       pageRangeLabel,
       hasIssue,
       issueTooltip,
-      inToc: leaf.inToc,
+      inToc: 'inToc' in leaf ? leaf.inToc : true,
     } satisfies BookSidebarTreeNodeData,
     children: [],
   };

@@ -30,18 +30,21 @@ export const WorkspaceLogoIcon: React.FC<{ className?: string }> = ({
       strokeOpacity="0.28"
       strokeWidth="1"
     />
-    {/* Lineage root & branches + archival scroll strokes */}
-    <path
-      d="M14 6.75V12.25M14 12.25H8.75C8.33579 12.25 8 12.5858 8 13V16.5M14 12.25H19.25C19.6642 12.25 20 12.5858 20 13V16.5M14 12.25V16.5"
+    {/* 云谱「上 1 下 3」纯描边圆角方框品牌图形 */}
+    <g
+      transform="translate(4.4 4.4) scale(0.8)"
       stroke="#FAF7F2"
-      strokeWidth="1.75"
+      strokeWidth="2.1"
       strokeLinecap="round"
       strokeLinejoin="round"
-    />
-    <circle cx="14" cy="6.75" r="1.6" fill="#FAF7F2" />
-    <rect x="6.5" y="17.75" width="3" height="3.2" rx="0.9" fill="#FAF7F2" />
-    <rect x="12.5" y="17.75" width="3" height="3.2" rx="0.9" fill="#FAF7F2" />
-    <rect x="18.5" y="17.75" width="3" height="3.2" rx="0.9" fill="#FAF7F2" />
+    >
+      <rect x="10" y="2" width="4" height="4" rx="1" />
+      <rect x="2" y="17" width="4" height="4" rx="1" />
+      <rect x="10" y="17" width="4" height="4" rx="1" />
+      <rect x="18" y="17" width="4" height="4" rx="1" />
+      <path d="M12 6v11" />
+      <path d="M4 17v-4a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4" />
+    </g>
     <defs>
       <linearGradient id="yp-seal-grad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
         <stop stopColor="#A63821" />

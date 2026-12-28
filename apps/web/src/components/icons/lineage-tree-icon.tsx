@@ -6,7 +6,8 @@ export interface LineageTreeIconProps extends SVGProps<SVGSVGElement> {
 }
 
 /**
- * 云谱三分支世系树图标（源自品牌 Logo 徽标，兼容 LucideIcon 的 size / strokeWidth / className 接口）。
+ * 云谱品牌与世系「上 1 下 3」节点图标（源自 Lucide Network 描边方框几何语言，
+ * 兼容 LucideIcon 的 size / strokeWidth / className 接口）。
  */
 export function LineageTreeIcon({
   size = 18,
@@ -20,25 +21,21 @@ export function LineageTreeIcon({
       height={size}
       viewBox='0 0 24 24'
       fill='none'
+      stroke='currentColor'
+      strokeWidth={strokeWidth}
+      strokeLinecap='round'
+      strokeLinejoin='round'
       xmlns='http://www.w3.org/2000/svg'
       aria-hidden='true'
       className={className}
       {...props}
     >
-      {/* 顶部祖源节点 */}
-      <circle cx='12' cy='5.5' r='2.25' fill='currentColor' />
-      {/* 主干与三支世系连线 */}
-      <path
-        d='M12 7.75V12M12 12H6.5V15.5M12 12H17.5V15.5M12 12V16'
-        stroke='currentColor'
-        strokeWidth={strokeWidth}
-        strokeLinecap='round'
-        strokeLinejoin='round'
-      />
-      {/* 下级三房节点 */}
-      <circle cx='6.5' cy='17.75' r='2' fill='currentColor' />
-      <circle cx='12' cy='18.25' r='2' fill='currentColor' />
-      <circle cx='17.5' cy='17.75' r='2' fill='currentColor' />
+      <rect x='10' y='2' width='4' height='4' rx='1' />
+      <rect x='2' y='17' width='4' height='4' rx='1' />
+      <rect x='10' y='17' width='4' height='4' rx='1' />
+      <rect x='18' y='17' width='4' height='4' rx='1' />
+      <path d='M12 6v11' />
+      <path d='M4 17v-4a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4' />
     </svg>
   )
 }

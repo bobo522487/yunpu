@@ -192,8 +192,8 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
     )
 
     for (const svgSrc of [iconSrc, yunpuIconsSrc, faviconLightMode, faviconDarkMode]) {
-      expect(svgSrc).toContain('M12 6v11')
-      expect(svgSrc).toContain('M4 17v-4a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4')
+      expect(svgSrc).toContain('M14 9v10')
+      expect(svgSrc).toContain('M5 19v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4')
     }
     expect(iconSrc).not.toContain('<circle')
     expect(appTitleSrc).toContain('LineageTreeIcon')

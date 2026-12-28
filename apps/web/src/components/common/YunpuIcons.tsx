@@ -30,20 +30,21 @@ export const WorkspaceLogoIcon: React.FC<{ className?: string }> = ({
       strokeOpacity="0.28"
       strokeWidth="1"
     />
-    {/* 云谱「上 1 下 3」纯描边圆角方框品牌图形 */}
+    {/* 云谱「上 1 下 3」大空心圆角方框品牌图形 */}
     <g
-      transform="translate(4.4 4.4) scale(0.8)"
+      transform="translate(4.2 4.2) scale(0.7)"
+      fill="none"
       stroke="#FAF7F2"
-      strokeWidth="2.1"
+      strokeWidth="2.2"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <rect x="10" y="2" width="4" height="4" rx="1" />
-      <rect x="2" y="17" width="4" height="4" rx="1" />
-      <rect x="10" y="17" width="4" height="4" rx="1" />
-      <rect x="18" y="17" width="4" height="4" rx="1" />
-      <path d="M12 6v11" />
-      <path d="M4 17v-4a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4" />
+      <rect x="11" y="3" width="6" height="6" rx="1" />
+      <rect x="2" y="19" width="6" height="6" rx="1" />
+      <rect x="11" y="19" width="6" height="6" rx="1" />
+      <rect x="20" y="19" width="6" height="6" rx="1" />
+      <path d="M14 9v10" />
+      <path d="M5 19v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4" />
     </g>
     <defs>
       <linearGradient id="yp-seal-grad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">

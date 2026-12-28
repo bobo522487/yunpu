@@ -1,15 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { useActiveProject } from '../../../hooks/useActiveProject';
-import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
-import { createEmptyBookSections } from '@yunpu/shared';
-import { buildAutoAssembledBookSections, countFamilyBookableAssets } from '../domain/bookAutoAssemble';
+import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
 import { resolveEnabledFixedPages } from '../domain/bookCatalog';
 import { resolveFocusedCanvasPages, resolveTargetForFixedPage } from '../domain/bookFocusedCanvas';
 import {
@@ -22,20 +19,15 @@ import { useBookCanvasComponentActions } from '../hooks/useBookCanvasComponentAc
 import { useBookUrlSelectionSync } from '../hooks/useBookUrlSelectionSync';
 import { useBookWorkspaceLiveCompile } from '../hooks/useBookWorkspaceLiveCompile';
 import { useBookWorkspacePublishBridge } from '../hooks/useBookWorkspacePublishBridge';
+import { useBookWorkspaceState } from '../hooks/useBookWorkspaceState';
 import {
   resolveChecklistKeyFromTarget,
-  resolveInitialWorkspaceTarget,
   resolveWorkspaceTargetFromNodeId,
   serializeWorkspaceNodeParam,
   serializeWorkspaceTargetParam,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
-import {
-  resolveBookWorkspaceStep,
-  resolveBookWorkspaceViewMode,
-  type BookWorkspaceSearch,
-  type BookWorkspaceViewMode,
-} from '../domain/bookWorkspaceStep';
+import type { BookWorkspaceSearch } from '../domain/bookWorkspaceStep';
 import {
   invalidateBooksList,
   resetBookSave,
@@ -47,7 +39,7 @@ import {
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
-import type { BookMetaInput, CatalogChapterNode, FixedBookPageKey } from '../types';
+import type { FixedBookPageKey } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import { BookFocusedCanvasStage } from './BookFocusedCanvasStage';
@@ -59,10 +51,7 @@ import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
 import { BookPublishPopover } from './BookPublishPopover';
 import { BookSharePopover } from './BookSharePopover';
-import {
-  type BookReaderToolbarState,
-  type BookUnifiedReaderStageHandle,
-} from './BookUnifiedReaderStage';
+import { type BookUnifiedReaderStageHandle } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
 import { BookWidgetPaletteModal } from './BookWidgetPaletteModal';
 import {
@@ -110,17 +99,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const selectBook = useBookStore((s) => s.selectBook);
   const queryClient = useQueryClient();
 
-  const activeStep = resolveBookWorkspaceStep(search.step);
-  const [selectedTarget, setSelectedTarget] = useState<BookWorkspaceTarget>(
-    () => resolveInitialWorkspaceTarget(search),
-  );
-  const [chapterArticleModal, setChapterArticleModal] = useState<{
-    volumeId: string;
-    chapter?: CatalogChapterNode;
-  } | null>(null);
-  const [quickLineageModalOpen, setQuickLineageModalOpen] = useState(false);
-  const [focusedSubIndex, setFocusedSubIndex] = useState(0);
-
   const bookActions = useBookActions(activeProjectId);
   const {
     createBook,
@@ -132,36 +110,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const { data: familyLayoutRecord } =
     useFamilyLayoutConfigQuery(activeProjectId);
 
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [creatingBook, setCreatingBook] = useState(false);
-  const [createBookError, setCreateBookError] = useState<string | null>(null);
-  const [publishModalOpen, setPublishModalOpen] = useState(
-    activeStep === 'editions',
-  );
-  const [launchPreviewOpen, setLaunchPreviewOpen] = useState(
-    search.mode === 'launch',
-  );
-  const [mobilePane, setMobilePane] = useState<'outline' | 'edit' | 'preview'>(
-    () => (resolveBookWorkspaceViewMode(search) === 'edit' ? 'edit' : 'preview'),
-  );
-  const [checklistCollapsed, setChecklistCollapsed] = useState(false);
-  const [previewTargetPage, setPreviewTargetPage] = useState<number | null>(
-    null,
-  );
-  const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
   const [activePreviewPages, setActivePreviewPages] = useState<number[]>([1]);
-  const [readerToolbarState, setReaderToolbarState] =
-    useState<BookReaderToolbarState>({
-      currentPageNumber: 1,
-      totalPages: 0,
-      zoomPct: 100,
-      fitMode: 'page',
-      spreadMode: false,
-      showProofWatermark: false,
-      isFullscreen: false,
-      sidebarOpen: false,
-    });
-
   const stageHandleRef = useRef<BookUnifiedReaderStageHandle | null>(null);
   const lastRestoredNodeKeyRef = useRef<string>('');
 
@@ -205,32 +154,52 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     onSearchChange,
   });
 
-  useEffect(() => {
-    if (search.mode === 'launch') {
-      setLaunchPreviewOpen(true);
-    } else if (
-      search.mode === 'edit' ||
-      search.panel === 'cover' ||
-      search.panel === 'layout'
-    ) {
-      setLaunchPreviewOpen(false);
-      setMobilePane('edit');
-    } else if (search.mode === 'preview') {
-      setLaunchPreviewOpen(false);
-      setMobilePane('preview');
-    }
-    if (
-      search.target ||
-      search.panel === 'cover' ||
-      search.panel === 'layout'
-    ) {
-      setSelectedTarget(resolveInitialWorkspaceTarget(search));
-    }
-  }, [search.mode, search.target, search.panel]);
-
-  useEffect(() => {
-    if (search.step === 'editions') setPublishModalOpen(true);
-  }, [search.step]);
+  const {
+    selectedTarget,
+    setSelectedTarget,
+    chapterArticleModal,
+    setChapterArticleModal,
+    quickLineageModalOpen,
+    setQuickLineageModalOpen,
+    focusedSubIndex,
+    setFocusedSubIndex,
+    createModalOpen,
+    setCreateModalOpen,
+    creatingBook,
+    createBookError,
+    setCreateBookError,
+    publishModalOpen,
+    setPublishModalOpen,
+    launchPreviewOpen,
+    mobilePane,
+    setMobilePane,
+    checklistCollapsed,
+    setChecklistCollapsed,
+    previewTargetPage,
+    previewTargetSeq,
+    readerToolbarState,
+    setReaderToolbarState,
+    handleEmptyCreateBook,
+    jumpPreviewSilently,
+    handleJumpToPage,
+    handleOpenGlobalSettings,
+    handleOpenLaunchPreview,
+    handleExitLaunchPreview,
+    handleMobilePaneChange,
+    openBuildModal,
+  } = useBookWorkspaceState({
+    activeProjectId,
+    activeBook,
+    search,
+    onSearchChange,
+    createBook,
+    selectBook,
+    articleTree,
+    articlesByKey,
+    lineageTree,
+    personsByChart,
+    graphIndexByChart,
+  });
 
   const resolvedHall = activeProject?.hallName || '';
 
@@ -296,60 +265,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     onSyncAllFamilyContent: handleSyncAllFamilyContent,
   });
 
-  const handleEmptyCreateBook = async (values: BookMetaInput) => {
-    setCreatingBook(true);
-    setCreateBookError(null);
-    try {
-      const assembled =
-        values.autoAssemble === true
-          ? buildAutoAssembledBookSections({
-              projectId: activeProjectId,
-              articleTree,
-              articlesByKey,
-              lineageTree,
-              personsByChart,
-              graphIndexByChart,
-            })
-          : null;
-      const blankSections = createEmptyBookSections({
-        enabledFixedPages: [],
-      });
-      const createdId = await createBook(
-        assembled && assembled.totalAdded > 0
-          ? { ...values, sections: assembled.sections }
-          : { ...values, sections: blankSections },
-      );
-      if (createdId) {
-        selectBook(activeProjectId, createdId);
-        toast.success(
-          assembled && assembled.totalAdded > 0
-            ? `已新建谱书「${values.bookName}」，自动收入 ${assembled.addedArticlesCount} 篇谱文、${assembled.addedLineagesCount} 个世系`
-            : `已新建谱书「${values.bookName}」`,
-        );
-        setCreateModalOpen(false);
-      }
-    } catch (err) {
-      const msg = errorMessage(err);
-      setCreateBookError(msg);
-      toast.error(msg);
-    } finally {
-      setCreatingBook(false);
-    }
-  };
-
-  const jumpPreviewSilently = useCallback((pageNo: number) => {
-    setPreviewTargetPage(pageNo);
-    setPreviewTargetSeq((s) => s + 1);
-  }, []);
-
-  const handleJumpToPage = useCallback(
-    (pageNo: number) => {
-      jumpPreviewSilently(pageNo);
-      setMobilePane('preview');
-    },
-    [jumpPreviewSilently],
-  );
-
   const handleActivePagesChange = useCallback((pages1Based: number[]) => {
     setActivePreviewPages(pages1Based);
   }, []);
@@ -369,7 +284,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       lastRestoredNodeKeyRef.current = restoreKey;
       jumpPreviewSilently(startPage);
     }
-  }, [activeBook, search.node, physicalPageRanges, jumpPreviewSilently]);
+  }, [activeBook, search.node, physicalPageRanges, jumpPreviewSilently, setSelectedTarget]);
 
   const handleSelectTarget = (
     nextTarget: BookWorkspaceTarget,
@@ -397,56 +312,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       );
     }
   };
-
-  const handleOpenGlobalSettings = () => {
-    setSelectedTarget({ kind: 'global' });
-    setMobilePane('edit');
-    if (activeBook) {
-      onSearchChange(
-        { book: activeBook.id, mode: 'edit', target: 'global' },
-        { replace: true },
-      );
-    }
-  };
-
-  const handleOpenLaunchPreview = () => {
-    setLaunchPreviewOpen(true);
-    if (activeBook) {
-      onSearchChange({ book: activeBook.id, mode: 'launch' }, { replace: true });
-    }
-  };
-
-  const handleExitLaunchPreview = () => {
-    setLaunchPreviewOpen(false);
-    if (activeBook) {
-      onSearchChange(
-        {
-          book: activeBook.id,
-          target: serializeWorkspaceTargetParam(selectedTarget),
-          node: serializeWorkspaceNodeParam(selectedTarget),
-        },
-        { replace: true },
-      );
-    }
-  };
-
-  const handleMobilePaneChange = (pane: 'outline' | 'edit' | 'preview') => {
-    setMobilePane(pane);
-    if (activeBook && (pane === 'edit' || pane === 'preview')) {
-      const nextMode: BookWorkspaceViewMode = pane;
-      onSearchChange(
-        {
-          book: activeBook.id,
-          mode: nextMode,
-          target: serializeWorkspaceTargetParam(selectedTarget),
-          node: serializeWorkspaceNodeParam(selectedTarget),
-        },
-        { replace: true },
-      );
-    }
-  };
-
-  const openBuildModal = () => setPublishModalOpen(true);
 
   const canvasActions = useBookCanvasComponentActions({
     book: activeBook ?? null,

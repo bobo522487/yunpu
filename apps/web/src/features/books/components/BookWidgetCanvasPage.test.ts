@@ -8,6 +8,8 @@ import { buildPageRenderScene, type CanvasPageScene } from '../domain/bookPageSc
 import {
   BOOK_CANVAS_PAGE_TEMPLATES,
   BOOK_WIDGET_DEFINITIONS,
+  LEGACY_BOOK_WIDGET_DEFINITIONS,
+  isLegacyBookWidgetType,
   cloneBookWidgetInstance,
   cloneCanvasPageNode,
   createBookWidgetInstance,
@@ -45,31 +47,22 @@ function makeTestBook(): BookRecord {
 }
 
 describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
-  it('registers all 9 genealogy widgets and 5 starter page templates (P1 + P2)', () => {
+  it('registers only basic widgets (text, image) and blank template while keeping legacy definitions readable (ADR-0207)', () => {
     expect(BOOK_WIDGET_DEFINITIONS.map((d) => d.type)).toEqual([
-      'heading_plaque',
-      'rich_text',
-      'family_stats',
-      'lineage_excerpt',
-      'person_roster',
-      'generation_poem',
-      'timeline',
-      'qr_card',
-      'seal_divider',
+      'text',
+      'image',
     ]);
-    expect(BOOK_CANVAS_PAGE_TEMPLATES.map((t) => t.id)).toEqual([
-      'family_overview',
-      'branch_spotlight',
-      'ancestors_gallery',
-      'chronicle',
-      'blank',
-    ]);
+    expect(BOOK_CANVAS_PAGE_TEMPLATES.map((t) => t.id)).toEqual(['blank']);
+    expect(isLegacyBookWidgetType('family_stats')).toBe(true);
+    expect(isLegacyBookWidgetType('text')).toBe(false);
+    expect(isLegacyBookWidgetType('image')).toBe(false);
 
-    const overview = createCanvasPageNode('family_overview', '陈氏家族概况');
-    expect(overview.nodeType).toBe('canvas_page');
-    expect(overview.displayTitle).toBe('陈氏家族概况');
-    expect(overview.gridLayout).toBe('hero_two_col');
-    expect(overview.widgets.length).toBeGreaterThanOrEqual(4);
+    const blankPage = createCanvasPageNode('blank', '卷首图文页');
+    expect(blankPage.nodeType).toBe('canvas_page');
+    expect(blankPage.displayTitle).toBe('卷首图文页');
+    expect(blankPage.gridLayout).toBe('single');
+    expect(blankPage.widgets.length).toBeGreaterThanOrEqual(1);
+    expect(blankPage.widgets[0]?.type).toBe('text');
   });
 
   it('adds and updates canvas_page nodes via catalog commands', () => {
@@ -131,7 +124,7 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       (p) => p.type === 'canvas_page' && p.sourceNodeId === pageNode.id,
     );
     expect(canvasPage).toBeDefined();
-    expect(canvasPage?.canvasPage?.gridLayout).toBe('hero_two_col');
+    expect(canvasPage?.canvasPage?.gridLayout).toBe('single');
     expect(canvasPage?.canvasPage?.stats).toEqual({
       members: 0,
       generations: 0,
@@ -234,9 +227,10 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       textBaseline: 'top',
     };
 
-    const allWidgets = BOOK_WIDGET_DEFINITIONS.map((def) =>
-      createBookWidgetInstance(def.type),
-    );
+    const allWidgets = [
+      ...BOOK_WIDGET_DEFINITIONS,
+      ...LEGACY_BOOK_WIDGET_DEFINITIONS,
+    ].map((def) => createBookWidgetInstance(def.type));
     const scene: CanvasPageScene = {
       kind: 'canvas_page',
       title: '全组件测试页',
@@ -482,7 +476,14 @@ describe('P2 Data-Bound Widgets, DnD Reorder & Cross-Page Clipboard (ADR-0203)',
 
   it('supports reorder_canvas_widgets, duplicate_canvas_page, and cross-page widget cloning', () => {
     const book = makeTestBook();
-    const page = createCanvasPageNode('branch_spotlight', '文祥支系源流');
+    const page = {
+      ...createCanvasPageNode('blank', '文祥支系源流'),
+      widgets: [
+        createBookWidgetInstance('text', 'r0'),
+        createBookWidgetInstance('image', 'r1'),
+        createBookWidgetInstance('text', 'r2'),
+      ],
+    };
     const [w0, w1, w2] = page.widgets;
     expect(w0 && w1 && w2).toBeTruthy();
 
@@ -544,5 +545,138 @@ describe('P2 Data-Bound Widgets, DnD Reorder & Cross-Page Clipboard (ADR-0203)',
     expect(glossary).toContain('数据绑定组件（Data-Bound Widget）');
     expect(glossary).toContain('组件编译快照（Canvas Widget Resolved Snapshot）');
     expect(glossary).toContain('跨页组件剪贴板（Cross-Page Widget Clipboard）');
+  });
+});
+
+
+describe('ADR-0207 Unified Component Inspector & Physical mm Box Model', () => {
+  it('draws basic text/image widgets with absolute mm box in pdfCanvasPageRenderer', () => {
+    const ctx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      arc: vi.fn(),
+      closePath: vi.fn(),
+      stroke: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      fillText: vi.fn(),
+      measureText: vi.fn((text: string) => ({ width: text.length * 10 })),
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      textAlign: 'left',
+      textBaseline: 'top',
+    };
+
+    const scene: CanvasPageScene = {
+      kind: 'canvas_page',
+      title: '基础组件测试页',
+      gridLayout: 'single',
+      widgets: [
+        {
+          id: 'w_text_abs',
+          type: 'text',
+          x: 20,
+          y: 30,
+          width: 120,
+          height: 40,
+          backgroundColor: '#FAF7F2',
+          color: '#8C221C',
+          fontFamily: 'zhaohua',
+          fontSize: 20,
+          textAlign: 'center',
+          fontWeight: 'bold',
+          fontStyle: 'italic',
+          letterSpacing: 2,
+          body: '敬宗收族',
+        },
+        {
+          id: 'w_img_abs',
+          type: 'image',
+          x: 20,
+          y: 80,
+          width: 100,
+          height: 60,
+          imageUrl: 'preset:xuan_gold',
+          imageFit: 'contain',
+        },
+      ],
+    };
+
+    expect(() =>
+      drawCanvasPage(
+        ctx as never,
+        { x: 60, y: 80, w: 520, h: 760 },
+        scene,
+        DEFAULT_BOOK_LAYOUT,
+        3.78,
+      ),
+    ).not.toThrow();
+
+    expect(ctx.fillRect).toHaveBeenCalled();
+    expect(ctx.fillText).toHaveBeenCalled();
+    expect(ctx.strokeRect).toHaveBeenCalled();
+  });
+
+  it('upholds ADR-0207 docs, GLOSSARY, and inspector UI guardrails', () => {
+    const repoRoot = resolve(process.cwd(), '../..');
+    const adr = readFileSync(
+      resolve(repoRoot, 'docs/adr/ADR-0207-unified-book-component-inspector.md'),
+      'utf-8',
+    );
+    expect(adr).toContain('ADR-0207');
+
+    const glossary = readFileSync(resolve(repoRoot, 'GLOSSARY.md'), 'utf-8');
+    expect(glossary).toContain('基础组件（Basic Component）');
+    expect(glossary).toContain('族谱组件（Genealogy Component）');
+
+    const commonSrc = readFileSync(
+      resolve(
+        repoRoot,
+        'apps/web/src/features/books/components/BookComponentCommonPropertySections.tsx',
+      ),
+      'utf-8',
+    );
+    const compInspectorSrc = readFileSync(
+      resolve(
+        repoRoot,
+        'apps/web/src/features/books/components/BookCanvasComponentInspector.tsx',
+      ),
+      'utf-8',
+    );
+    const pageInspectorSrc = readFileSync(
+      resolve(
+        repoRoot,
+        'apps/web/src/features/books/components/BookCanvasPageInspector.tsx',
+      ),
+      'utf-8',
+    );
+    const paletteSrc = readFileSync(
+      resolve(
+        repoRoot,
+        'apps/web/src/features/books/components/BookWidgetPaletteModal.tsx',
+      ),
+      'utf-8',
+    );
+
+    expect(commonSrc).toContain('ComponentBoxGeometrySection');
+    expect(commonSrc).toContain('ComponentAppearanceSection');
+    expect(commonSrc).toContain('ComponentTextStyleSection');
+    expect(commonSrc).toContain('ComponentImageFieldsSection');
+    expect(compInspectorSrc).toContain('ComponentBoxGeometrySection');
+    expect(compInspectorSrc).toContain('ComponentTextStyleSection');
+    expect(pageInspectorSrc).toContain('ComponentImageFieldsSection');
+    expect(paletteSrc).toContain('基础组件');
+
+    for (const src of [commonSrc, compInspectorSrc, pageInspectorSrc, paletteSrc]) {
+      expect(src).not.toMatch(/text-\[1[01]px\]/);
+      expect(src).not.toContain('谱系');
+      expect(src).not.toContain('族员');
+    }
   });
 });

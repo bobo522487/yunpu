@@ -33,12 +33,32 @@ export interface FrontMatterFieldTypography {
   fontFamily?: FrontMatterFontFamily | string;
   fontSize?: number;
   letterSpacing?: number;
+  color?: string;
+  textAlign?: "left" | "center" | "right";
+  fontWeight?: "normal" | "bold";
+  fontStyle?: "normal" | "italic";
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  backgroundColor?: string;
+  backgroundImage?: string;
 }
 
 export interface ResolvedFieldTypography {
   fontFamily: FrontMatterFontFamily;
   fontSize: number;
   letterSpacing: number;
+  color?: string;
+  textAlign?: "left" | "center" | "right";
+  fontWeight?: "normal" | "bold";
+  fontStyle?: "normal" | "italic";
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  backgroundColor?: string;
+  backgroundImage?: string;
 }
 
 export const FRONT_MATTER_CUSTODY_NOTE = "内部资料·妥善珍藏";
@@ -228,6 +248,13 @@ export function resolveFieldTypography(
     VALID_FRONT_MATTER_FONTS.has(custom.fontFamily.trim().toLowerCase())
       ? resolveEffectiveFontId(custom.fontFamily)
       : defaultFont;
+  const clampMm = (val: unknown, min: number): number | undefined =>
+    typeof val === "number" && Number.isFinite(val)
+      ? Math.min(500, Math.max(min, val))
+      : undefined;
+  const cleanStr = (val: unknown): string | undefined =>
+    typeof val === "string" && val.trim().length > 0 ? val.trim() : undefined;
+
   return {
     fontFamily: resolvedFont,
     fontSize:
@@ -239,6 +266,27 @@ export function resolveFieldTypography(
       Number.isFinite(custom.letterSpacing)
         ? Math.min(40, Math.max(-4, custom.letterSpacing))
         : base.letterSpacing,
+    color: cleanStr(custom?.color),
+    textAlign:
+      custom?.textAlign === "left" ||
+      custom?.textAlign === "center" ||
+      custom?.textAlign === "right"
+        ? custom.textAlign
+        : undefined,
+    fontWeight:
+      custom?.fontWeight === "bold" || custom?.fontWeight === "normal"
+        ? custom.fontWeight
+        : undefined,
+    fontStyle:
+      custom?.fontStyle === "italic" || custom?.fontStyle === "normal"
+        ? custom.fontStyle
+        : undefined,
+    x: clampMm(custom?.x, 0),
+    y: clampMm(custom?.y, 0),
+    width: clampMm(custom?.width, 1),
+    height: clampMm(custom?.height, 1),
+    backgroundColor: cleanStr(custom?.backgroundColor),
+    backgroundImage: cleanStr(custom?.backgroundImage),
   };
 }
 

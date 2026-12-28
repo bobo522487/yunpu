@@ -5,31 +5,34 @@ import {
   InspectorHeaderBar,
   InspectorPropertyRow,
   InspectorSection,
-  InspectorSwitchRow,
 } from '@/components/ui/inspector-primitives';
 import {
-  CHINESE_FONT_SIZE_OPTIONS,
-  FRONT_MATTER_FONT_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
   resolveFieldTypography,
-  snapToChineseFontSize,
 } from '../domain/bookCover';
 import {
   hasCanvasComponentStyleOverride,
   isCanvasComponentHideable,
   isCanvasComponentHidden,
+  isCanvasComponentTextStyled,
   readCanvasComponentText,
+  resolveCanvasComponentStyleKey,
   type CanvasComponentSpec,
 } from '../domain/bookCanvasComponentRegistry';
 import type {
   BookLayoutConfig,
   BookRecord,
   FrontMatterFieldTypography,
-  FrontMatterFontFamily,
 } from '../types';
+import {
+  ComponentAppearanceSection,
+  ComponentBoxGeometrySection,
+  ComponentTextStyleSection,
+} from './BookComponentCommonPropertySections';
 
 export interface BookCanvasComponentInspectorProps {
+  projectId?: string;
   spec: CanvasComponentSpec;
   book: BookRecord;
   layout: BookLayoutConfig;
@@ -45,13 +48,15 @@ export interface BookCanvasComponentInspectorProps {
 }
 
 /**
- * 右侧检查器单组件聚焦视图（ADR-0201）：
- * - 顶部面包屑（如「封面 › 书名」）一键返回页面级完整属性；
- * - 集中呈现内容、字形样式覆盖（带蓝点与一键「恢复默认」）及显隐开关。
+ * 右侧检查器单组件聚焦视图（ADR-0201 / ADR-0207）：
+ * - 统一呈现：位置（X/Y mm）→ 尺寸（宽/高 mm）→ 样式（隐藏、背景颜色、背景图片）；
+ * - 文本类族谱组件紧随呈现：文本内容 + 文本样式（颜色、字体、字号、对齐、加粗、斜体、字间距）；
+ * - 带覆写状态点与一键「恢复默认」。
  */
 export const BookCanvasComponentInspector: React.FC<
   BookCanvasComponentInspectorProps
 > = ({
+  projectId,
   spec,
   book,
   layout,
@@ -69,19 +74,20 @@ export const BookCanvasComponentInspector: React.FC<
     setDraftText(currentText);
   }, [currentText, spec.id]);
 
-  const isTitlePageField = spec.id.startsWith('title.') || spec.id.startsWith('copyright.');
+  const isTitlePageField =
+    spec.id.startsWith('title.') || spec.id.startsWith('copyright.');
   const frontMatterStyle = isTitlePageField
     ? normalizeTitleStyle(layout.publishingMeta?.pageTemplates?.title)
     : normalizeCoverStyle(layout.publishingMeta?.pageTemplates?.cover);
 
+  const styleKey = resolveCanvasComponentStyleKey(spec);
   const styleOverrideActive = hasCanvasComponentStyleOverride(spec, layout);
-  const resolvedTypography = spec.fieldStyleKey
-    ? resolveFieldTypography(
-        spec.fieldStyleKey,
-        frontMatterStyle,
-        layout.publishingMeta?.fieldStyles,
-      )
-    : null;
+  const resolvedTypography = resolveFieldTypography(
+    styleKey,
+    frontMatterStyle,
+    layout.publishingMeta?.fieldStyles,
+  );
+  const textStyled = isCanvasComponentTextStyled(spec);
 
   const hideable = isCanvasComponentHideable(spec);
   const isHidden = isCanvasComponentHidden(spec, layout);
@@ -101,140 +107,122 @@ export const BookCanvasComponentInspector: React.FC<
     >
       <InspectorHeaderBar
         testId="book-canvas-component-inspector-header"
-        section={spec.pageLabel}
+        section={`${spec.pageLabel} · 族谱组件`}
         title={spec.label}
         backLabel={spec.pageLabel}
         onBack={onBackToPage}
       />
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 space-y-5">
+        {/* 覆写状态与一键恢复 */}
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3 text-[12px]">
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            {styleOverrideActive ? (
+              <>
+                <span
+                  data-testid="canvas-style-override-dot"
+                  className="h-2 w-2 rounded-full bg-primary"
+                />
+                <span className="font-medium text-primary">
+                  已覆盖全书默认
+                </span>
+              </>
+            ) : (
+              <span>跟随全书默认主题</span>
+            )}
+          </span>
+
+          {styleOverrideActive && canWrite && (
+            <button
+              type="button"
+              data-testid="canvas-style-reset-btn"
+              onClick={() => onUpdateStyle(spec.id, null)}
+              className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[12px] font-medium text-primary transition-[background-color] duration-150 hover:bg-primary/10"
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              <span>恢复默认</span>
+            </button>
+          )}
+        </div>
+
+        {/* 通用属性：位置（X/Y）与尺寸（宽/高） */}
+        <ComponentBoxGeometrySection
+          values={{
+            x: resolvedTypography.x,
+            y: resolvedTypography.y,
+            width: resolvedTypography.width,
+            height: resolvedTypography.height,
+          }}
+          disabled={!canWrite}
+          onChange={(patch) => onUpdateStyle(spec.id, patch)}
+        />
+
+        {/* 通用属性：样式（隐藏、背景颜色、背景图片） */}
+        <ComponentAppearanceSection
+          projectId={projectId ?? book.projectId}
+          values={{
+            hidden: isHidden,
+            backgroundColor: resolvedTypography.backgroundColor,
+            backgroundImage: resolvedTypography.backgroundImage,
+          }}
+          hideable={hideable}
+          disabled={!canWrite}
+          onToggleHidden={(hidden) => onToggleVisibility(spec.id, !hidden)}
+          onChangeAppearance={(patch) => onUpdateStyle(spec.id, patch)}
+        />
+
+        {/* 文本内容（绑定谱书元数据） */}
         {spec.textBinding && (
-          <InspectorSection title="内容">
+          <InspectorSection title="文本内容">
             <InspectorPropertyRow label={spec.label}>
-              <input
-                type="text"
-                data-testid="canvas-inspector-text-input"
-                value={draftText}
-                disabled={!canWrite}
-                placeholder={spec.placeholder ?? `请输入${spec.label}`}
-                onChange={(e) => setDraftText(e.target.value)}
-                onBlur={commitIfChanged}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                  }
-                }}
-                className={INSPECTOR_INPUT_CLASS}
-              />
-            </InspectorPropertyRow>
-          </InspectorSection>
-        )}
-
-        {spec.fieldStyleKey && resolvedTypography && (
-          <InspectorSection title="字形与样式">
-            <div className="mb-2 flex items-center justify-between gap-2 text-[12px]">
-              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                {styleOverrideActive ? (
-                  <>
-                    <span
-                      data-testid="canvas-style-override-dot"
-                      className="h-2 w-2 rounded-full bg-primary"
-                    />
-                    <span className="font-medium text-primary">
-                      已覆盖全书默认
-                    </span>
-                  </>
-                ) : (
-                  <span>跟随全书默认主题</span>
-                )}
-              </span>
-
-              {styleOverrideActive && canWrite && (
-                <button
-                  type="button"
-                  data-testid="canvas-style-reset-btn"
-                  onClick={() => onUpdateStyle(spec.id, null)}
-                  className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[12px] font-medium text-primary transition-[background-color] duration-150 hover:bg-primary/10"
-                >
-                  <RotateCcw size={12} aria-hidden="true" />
-                  <span>恢复默认</span>
-                </button>
+              {spec.multiline ? (
+                <textarea
+                  rows={3}
+                  data-testid="canvas-inspector-text-input"
+                  value={draftText}
+                  disabled={!canWrite}
+                  placeholder={spec.placeholder ?? `请输入${spec.label}`}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  onBlur={commitIfChanged}
+                  className={`${INSPECTOR_INPUT_CLASS} h-auto py-1.5`}
+                />
+              ) : (
+                <input
+                  type="text"
+                  data-testid="canvas-inspector-text-input"
+                  value={draftText}
+                  disabled={!canWrite}
+                  placeholder={spec.placeholder ?? `请输入${spec.label}`}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  onBlur={commitIfChanged}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className={INSPECTOR_INPUT_CLASS}
+                />
               )}
-            </div>
-
-            <InspectorPropertyRow label="字体">
-              <select
-                aria-label={`${spec.label}字体`}
-                disabled={!canWrite}
-                value={resolvedTypography.fontFamily}
-                onChange={(e) =>
-                  onUpdateStyle(spec.id, {
-                    fontFamily: e.target.value as FrontMatterFontFamily,
-                  })
-                }
-                className={INSPECTOR_INPUT_CLASS}
-              >
-                {FRONT_MATTER_FONT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </InspectorPropertyRow>
-
-            <InspectorPropertyRow label="字号">
-              <select
-                aria-label={`${spec.label}字号`}
-                disabled={!canWrite}
-                value={snapToChineseFontSize(resolvedTypography.fontSize)}
-                onChange={(e) =>
-                  onUpdateStyle(spec.id, {
-                    fontSize: Number(e.target.value),
-                  })
-                }
-                className={INSPECTOR_INPUT_CLASS}
-              >
-                {CHINESE_FONT_SIZE_OPTIONS.map((opt) => (
-                  <option key={opt.px} value={opt.px}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </InspectorPropertyRow>
-
-            <InspectorPropertyRow label="字距 (px)">
-              <input
-                type="number"
-                aria-label={`${spec.label}字距`}
-                disabled={!canWrite}
-                min={0}
-                max={40}
-                value={resolvedTypography.letterSpacing ?? 0}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  if (Number.isFinite(next)) {
-                    onUpdateStyle(spec.id, {
-                      letterSpacing: Math.max(0, Math.min(40, next)),
-                    });
-                  }
-                }}
-                className={`${INSPECTOR_INPUT_CLASS} tabular-nums`}
-              />
             </InspectorPropertyRow>
           </InspectorSection>
         )}
 
-        {hideable && (
-          <InspectorSection title="显示控制">
-            <InspectorSwitchRow
-              label={`在${spec.pageLabel}显示`}
-              checked={!isHidden}
-              disabled={!canWrite}
-              onCheckedChange={(checked) =>
-                onToggleVisibility(spec.id, checked)
-              }
-            />
-          </InspectorSection>
+        {/* 文本样式（颜色、字体、字号、对齐、加粗、斜体、字间距） */}
+        {textStyled && (
+          <ComponentTextStyleSection
+            labelPrefix={spec.label}
+            values={{
+              color: resolvedTypography.color,
+              fontFamily: resolvedTypography.fontFamily,
+              fontSize: resolvedTypography.fontSize,
+              textAlign: resolvedTypography.textAlign,
+              fontWeight: resolvedTypography.fontWeight,
+              fontStyle: resolvedTypography.fontStyle,
+              letterSpacing: resolvedTypography.letterSpacing,
+            }}
+            disabled={!canWrite}
+            onChange={(patch) => onUpdateStyle(spec.id, patch)}
+          />
         )}
       </div>
     </div>

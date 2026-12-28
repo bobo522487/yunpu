@@ -13,7 +13,9 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GitFork, GripVertical, QrCode, ScrollText, Users } from 'lucide-react';
+import { GitFork, GripVertical, Image as ImageIcon, QrCode, ScrollText, Users } from 'lucide-react';
+import { getFrontMatterFontStack } from '../domain/bookCover';
+import { isCoverBgPresetToken, resolveCoverBgImageUrl } from '../domain/bookCoverBgPresets';
 import type { CanvasPageScene } from '../domain/bookPageScene';
 import type { BookWidgetInstance } from '../types';
 
@@ -43,11 +45,95 @@ const STAT_META: Record<
   articles: { label: '收录谱文', unit: '篇' },
 };
 
+function resolveWidgetImageSrc(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (isCoverBgPresetToken(trimmed)) {
+    return resolveCoverBgImageUrl(trimmed) ?? null;
+  }
+  return trimmed;
+}
+
+function buildWidgetContainerStyle(widget: BookWidgetInstance): React.CSSProperties {
+  const bgSrc = resolveWidgetImageSrc(widget.backgroundImage);
+  const hasAbsPos = widget.x !== undefined || widget.y !== undefined;
+  return {
+    ...(widget.backgroundColor ? { backgroundColor: widget.backgroundColor } : {}),
+    ...(bgSrc
+      ? {
+          backgroundImage: `url("${bgSrc}")`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : {}),
+    ...(hasAbsPos
+      ? {
+          position: 'absolute' as const,
+          left: widget.x !== undefined ? `${widget.x}mm` : undefined,
+          top: widget.y !== undefined ? `${widget.y}mm` : undefined,
+          zIndex: 10,
+        }
+      : {}),
+    ...(widget.width !== undefined ? { width: `${widget.width}mm` } : {}),
+    ...(widget.height !== undefined ? { height: `${widget.height}mm` } : {}),
+  };
+}
+
 function renderWidgetContent(
   widget: BookWidgetInstance,
   body: CanvasPageScene,
 ): React.ReactNode {
   switch (widget.type) {
+    case 'text': {
+      const textAlign = widget.textAlign ?? widget.align ?? 'left';
+      return (
+        <div
+          className="h-full w-full rounded-sm p-2.5"
+          style={{
+            color: widget.color ?? '#1c1815',
+            fontFamily: widget.fontFamily
+              ? getFrontMatterFontStack(widget.fontFamily)
+              : undefined,
+            fontSize: `${widget.fontSize ?? 16}px`,
+            fontWeight: widget.fontWeight === 'bold' ? 700 : 400,
+            fontStyle: widget.fontStyle === 'italic' ? 'italic' : 'normal',
+            letterSpacing:
+              widget.letterSpacing !== undefined
+                ? `${widget.letterSpacing}px`
+                : undefined,
+            textAlign,
+          }}
+        >
+          <p className="whitespace-pre-line leading-[1.75]">
+            {widget.body || '双击或在右侧属性面板输入文本内容'}
+          </p>
+        </div>
+      );
+    }
+
+    case 'image': {
+      const imgSrc = resolveWidgetImageSrc(widget.imageUrl);
+      const fit = widget.imageFit ?? 'cover';
+      return (
+        <div className="h-full w-full overflow-hidden rounded-sm">
+          {imgSrc ? (
+            <img
+              src={imgSrc}
+              alt={widget.title || '谱书插图'}
+              className="h-full w-full min-h-[120px]"
+              style={{ objectFit: fit }}
+            />
+          ) : (
+            <div className="flex min-h-[120px] h-full w-full flex-col items-center justify-center gap-1.5 rounded-sm border border-dashed border-[#cfc6b8] bg-[#faf8f4] p-4 text-center text-[#7a7167]">
+              <ImageIcon size={20} aria-hidden="true" />
+              <span className="text-[12px]">请在右侧选择或上传图片</span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
     case 'heading_plaque': {
       const alignClass =
         widget.align === 'left'
@@ -493,11 +579,13 @@ const SortableCanvasWidgetItem: React.FC<SortableCanvasWidgetItemProps> = ({
     isDragging,
   } = useSortable({ id: widget.id });
 
+  const containerStyle = buildWidgetContainerStyle(widget);
   const style: React.CSSProperties = {
+    ...containerStyle,
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.65 : 1,
-    zIndex: isDragging ? 20 : undefined,
+    zIndex: isDragging ? 20 : containerStyle.zIndex,
   };
 
   return (
@@ -581,7 +669,7 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
         >
           <div
             data-testid="compiled-canvas-page-body"
-            className={`grid gap-3 content-start ${
+            className={`relative grid gap-3 content-start ${
               isTwoCol ? 'grid-cols-2' : 'grid-cols-1'
             }`}
           >
@@ -610,7 +698,7 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
   return (
     <div
       data-testid="compiled-canvas-page-body"
-      className={`grid gap-3 content-start ${
+      className={`relative grid gap-3 content-start ${
         isTwoCol ? 'grid-cols-2' : 'grid-cols-1'
       }`}
     >
@@ -625,6 +713,7 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
             key={widget.id}
             data-canvas-widget={widget.id}
             data-canvas-widget-type={widget.type}
+            style={buildWidgetContainerStyle(widget)}
             className={`${spanClass} min-w-0`}
           >
             {renderWidgetContent(widget, body)}

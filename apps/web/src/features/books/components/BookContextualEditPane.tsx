@@ -933,6 +933,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
               bottomComponentList={frontMatterBottomComponentList}
             >
               <BookCanvasComponentInspector
+                projectId={projectId}
                 spec={upperPane.spec}
                 book={book}
                 layout={layout}
@@ -966,6 +967,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             title={breadcrumb.title}
           >
             <BookCanvasPageInspector
+              projectId={projectId}
               node={upperPane.node}
               selectedWidgetId={upperPane.selectedWidgetId}
               canWrite={canWrite}

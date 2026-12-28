@@ -196,7 +196,25 @@ export const BOOK_CANVAS_GRID_LAYOUTS = [
 ] as const;
 export type BookCanvasGridLayout = (typeof BOOK_CANVAS_GRID_LAYOUTS)[number];
 
+export const BOOK_IMAGE_FIT_MODES = ["cover", "contain", "fill"] as const;
+export const BookImageFitModeSchema = z.enum(BOOK_IMAGE_FIT_MODES);
+export type BookImageFitMode = z.infer<typeof BookImageFitModeSchema>;
+
+export const BOOK_TEXT_ALIGNS = ["left", "center", "right"] as const;
+export const BookTextAlignSchema = z.enum(BOOK_TEXT_ALIGNS);
+export type BookTextAlign = z.infer<typeof BookTextAlignSchema>;
+
+export const BOOK_FONT_WEIGHTS = ["normal", "bold"] as const;
+export const BookFontWeightSchema = z.enum(BOOK_FONT_WEIGHTS);
+export type BookFontWeight = z.infer<typeof BookFontWeightSchema>;
+
+export const BOOK_FONT_STYLES = ["normal", "italic"] as const;
+export const BookFontStyleSchema = z.enum(BOOK_FONT_STYLES);
+export type BookFontStyle = z.infer<typeof BookFontStyleSchema>;
+
 export const BOOK_WIDGET_TYPES = [
+  "text",
+  "image",
   "heading_plaque",
   "rich_text",
   "family_stats",
@@ -248,6 +266,35 @@ export const BookWidgetInstanceSchema = z.object({
     .optional(),
   showLifespan: z.boolean().optional(),
   showSpouse: z.boolean().optional(),
+  // ADR-0207：全组件通用位置/尺寸（物理毫米 mm，可选覆写）与外观样式
+  x: z.coerce.number().min(0).max(500).optional(),
+  y: z.coerce.number().min(0).max(500).optional(),
+  width: z.coerce.number().min(1).max(500).optional(),
+  height: z.coerce.number().min(1).max(500).optional(),
+  backgroundColor: z.string().max(32).optional(),
+  backgroundImage: z.string().max(1000).optional(),
+  // ADR-0207：文本个性化样式
+  color: z.string().max(32).optional(),
+  fontFamily: z
+    .enum([
+      "zhaohua",
+      "kinghwa",
+      "song",
+      "hei",
+      "qijic",
+      "kai",
+      "mashanzheng",
+      "fangsong",
+    ])
+    .optional(),
+  fontSize: z.coerce.number().min(8).max(72).optional(),
+  textAlign: BookTextAlignSchema.optional(),
+  fontWeight: BookFontWeightSchema.optional(),
+  fontStyle: BookFontStyleSchema.optional(),
+  letterSpacing: z.coerce.number().min(-4).max(40).optional(),
+  // ADR-0207：图片个性化属性
+  imageUrl: z.string().max(1000).optional(),
+  imageFit: BookImageFitModeSchema.optional(),
 });
 export type BookWidgetInstance = z.infer<typeof BookWidgetInstanceSchema>;
 
@@ -360,6 +407,18 @@ export const FrontMatterFieldTypographySchema = z.object({
   fontFamily: FrontMatterFontFamilySchema.optional(),
   fontSize: z.coerce.number().min(8).max(72).optional(),
   letterSpacing: z.coerce.number().min(-4).max(40).optional(),
+  // ADR-0207：完整文本样式扩展
+  color: z.string().max(32).optional(),
+  textAlign: BookTextAlignSchema.optional(),
+  fontWeight: BookFontWeightSchema.optional(),
+  fontStyle: BookFontStyleSchema.optional(),
+  // ADR-0207：全组件通用位置/尺寸（物理毫米 mm，可选覆写）与外观样式
+  x: z.coerce.number().min(0).max(500).optional(),
+  y: z.coerce.number().min(0).max(500).optional(),
+  width: z.coerce.number().min(1).max(500).optional(),
+  height: z.coerce.number().min(1).max(500).optional(),
+  backgroundColor: z.string().max(32).optional(),
+  backgroundImage: z.string().max(1000).optional(),
 });
 export type FrontMatterFieldTypography = z.infer<
   typeof FrontMatterFieldTypographySchema

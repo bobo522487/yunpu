@@ -5984,12 +5984,15 @@
         },
         "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","publishedAt","layoutSnapshot","createdAt"]
       },
+      "BookFontStyleSchema": {"type":"string","enum":["normal","italic"]},
+      "BookFontWeightSchema": {"type":"string","enum":["normal","bold"]},
       "BookFrontMatterStyleSchema": {"type":"string","enum":["pine_gold","indigo_gold","ochre_ivory","cinnabar_gold","traditional","song_landscape","palace_dragon","modern"]},
       "BookIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"bookId":{"$ref":"#/components/schemas/Uuid"}},
         "required": ["projectId","bookId"]
       },
+      "BookImageFitModeSchema": {"type":"string","enum":["cover","contain","fill"]},
       "BookLayoutConfigSchema": {
         "type": "object",
         "properties": {
@@ -6345,6 +6348,7 @@
         },
         "required": ["preface","body","lineage","appendix"]
       },
+      "BookTextAlignSchema": {"type":"string","enum":["left","center","right"]},
       "BookTocTypographySchema": {
         "type": "object",
         "properties": {
@@ -6357,7 +6361,7 @@
         "type": "object",
         "properties": {
           "id": {"type":"string","minLength":1,"maxLength":120},
-          "type": {"type":"string","enum":["heading_plaque","rich_text","family_stats","timeline","qr_card","seal_divider","lineage_excerpt","person_roster","generation_poem"]},
+          "type": {"type":"string","enum":["text","image","heading_plaque","rich_text","family_stats","timeline","qr_card","seal_divider","lineage_excerpt","person_roster","generation_poem"]},
           "hidden": {"type":"boolean"},
           "span": {"anyOf":[{"type":"number","const":1},{"type":"number","const":2}]},
           "title": {"type":"string","maxLength":120},
@@ -6389,7 +6393,22 @@
             ]
           },
           "showLifespan": {"type":"boolean"},
-          "showSpouse": {"type":"boolean"}
+          "showSpouse": {"type":"boolean"},
+          "x": {"type":"number","minimum":0,"maximum":500},
+          "y": {"type":"number","minimum":0,"maximum":500},
+          "width": {"type":"number","minimum":1,"maximum":500},
+          "height": {"type":"number","minimum":1,"maximum":500},
+          "backgroundColor": {"type":"string","maxLength":32},
+          "backgroundImage": {"type":"string","maxLength":1000},
+          "color": {"type":"string","maxLength":32},
+          "fontFamily": {"type":"string","enum":["zhaohua","kinghwa","song","hei","qijic","kai","mashanzheng","fangsong"]},
+          "fontSize": {"type":"number","minimum":8,"maximum":72},
+          "textAlign": {"$ref":"#/components/schemas/BookTextAlignSchema"},
+          "fontWeight": {"$ref":"#/components/schemas/BookFontWeightSchema"},
+          "fontStyle": {"$ref":"#/components/schemas/BookFontStyleSchema"},
+          "letterSpacing": {"type":"number","minimum":-4,"maximum":40},
+          "imageUrl": {"type":"string","maxLength":1000},
+          "imageFit": {"$ref":"#/components/schemas/BookImageFitModeSchema"}
         },
         "required": ["id","type"]
       },
@@ -7534,7 +7553,17 @@
         "properties": {
           "fontFamily": {"$ref":"#/components/schemas/FrontMatterFontFamilySchema"},
           "fontSize": {"type":"number","minimum":8,"maximum":72},
-          "letterSpacing": {"type":"number","minimum":-4,"maximum":40}
+          "letterSpacing": {"type":"number","minimum":-4,"maximum":40},
+          "color": {"type":"string","maxLength":32},
+          "textAlign": {"$ref":"#/components/schemas/BookTextAlignSchema"},
+          "fontWeight": {"$ref":"#/components/schemas/BookFontWeightSchema"},
+          "fontStyle": {"$ref":"#/components/schemas/BookFontStyleSchema"},
+          "x": {"type":"number","minimum":0,"maximum":500},
+          "y": {"type":"number","minimum":0,"maximum":500},
+          "width": {"type":"number","minimum":1,"maximum":500},
+          "height": {"type":"number","minimum":1,"maximum":500},
+          "backgroundColor": {"type":"string","maxLength":32},
+          "backgroundImage": {"type":"string","maxLength":1000}
         }
       },
       "FrontMatterFontFamilySchema": {"type":"string","enum":["zhaohua","kinghwa","song","hei","qijic","kai","mashanzheng","fangsong"]},

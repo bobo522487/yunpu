@@ -28,6 +28,17 @@ export YUNPU_ENV_DIR="${YUNPU_ENV_DIR:-/opt/yunpu}"
 DEPLOY_ENV_FILE="${YUNPU_ENV_DIR}/deploy.env"
 CONTAINER_CLI="${CONTAINER_CLI:-podman}"
 
+# Prevent concurrent deploy executions (e.g. overlapping CD and manual runs).
+DEPLOY_LOCK_FILE="${DEPLOY_LOCK_FILE:-${YUNPU_ENV_DIR}/deploy.lock}"
+if command -v flock >/dev/null 2>&1; then
+  mkdir -p "$(dirname "${DEPLOY_LOCK_FILE}")"
+  exec 9>"${DEPLOY_LOCK_FILE}"
+  if ! flock -n 9; then
+    echo "ERROR: another deploy is already running (lock: ${DEPLOY_LOCK_FILE})" >&2
+    exit 1
+  fi
+fi
+
 if [[ -f "${DEPLOY_ENV_FILE}" ]]; then
   set -a
   # shellcheck disable=SC1090

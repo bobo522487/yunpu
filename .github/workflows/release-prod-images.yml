@@ -1,12 +1,16 @@
 name: release-prod-images
 
-# 构建并推送生产 OCI 镜像（yunpu-api / yunpu-web）至阿里云 ACR 个人版（ADR-0090）。
+# 构建并推送生产 OCI 镜像（yunpu-api / yunpu-web）至阿里云 ACR 个人版，随后通过 SSH 自动发布至 ECS（ADR-0090）。
 # 触发方式：打发布标签 v*（如 v1.0.0）或手动 workflow_dispatch。
 # 需在 GitHub Repository Secrets 配置：
 #   ACR_REGISTRY  — 例如 registry.cn-hangzhou.aliyuncs.com
 #   ACR_NAMESPACE — ACR 命名空间，例如 yunpu
 #   ACR_USERNAME  — ACR 登录用户名
 #   ACR_PASSWORD  — ACR 登录密码
+#   ECS_HOST      — 生产 ECS 公网 IP 或域名
+#   ECS_USER      — SSH 部署用户名（例如 root）
+#   ECS_SSH_KEY   — 专用部署 SSH 私钥内容（对应公钥写入 ECS ~/.ssh/authorized_keys）
+#   ECS_PORT      — 可选 SSH 端口（默认 22）
 on:
   push:
     tags:
@@ -128,3 +132,75 @@ jobs:
         run: |
           echo "Published ${{ matrix.name }} tag: ${{ steps.meta.outputs.primary_tag }}"
           echo "Run on 2C1G ECS: /root/yunpu/scripts/prod/deploy.sh ${{ steps.meta.outputs.primary_tag }}"
+
+  deploy:
+    needs: build-and-push
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: prod-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Resolve target image tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TARGET_TAG="sha-${SHORT_SHA}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TARGET_TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_IMAGE_TAG}" ]]; then
+            TARGET_TAG="${INPUT_IMAGE_TAG}"
+          fi
+          if [[ ! "${TARGET_TAG}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "ERROR: invalid image tag '${TARGET_TAG}' (allowed: A-Z a-z 0-9 . _ -)" >&2
+            exit 1
+          fi
+          echo "target_tag=${TARGET_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to production ECS via SSH
+        shell: bash
+        env:
+          ECS_HOST: ${{ secrets.ECS_HOST }}
+          ECS_USER: ${{ secrets.ECS_USER }}
+          ECS_SSH_KEY: ${{ secrets.ECS_SSH_KEY }}
+          ECS_PORT: ${{ secrets.ECS_PORT }}
+          TARGET_TAG: ${{ steps.meta.outputs.target_tag }}
+        run: |
+          set -euo pipefail
+
+          missing=()
+          [[ -n "${ECS_HOST}" ]] || missing+=("ECS_HOST")
+          [[ -n "${ECS_USER}" ]] || missing+=("ECS_USER")
+          [[ -n "${ECS_SSH_KEY}" ]] || missing+=("ECS_SSH_KEY")
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "ERROR: missing required GitHub Secrets: ${missing[*]}" >&2
+            exit 1
+          fi
+
+          PORT="${ECS_PORT:-22}"
+          if [[ ! "${PORT}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: ECS_PORT must be numeric (got '${PORT}')" >&2
+            exit 1
+          fi
+
+          SSH_DIR="$(mktemp -d)"
+          trap 'rm -rf "${SSH_DIR}"' EXIT
+          KEY_FILE="${SSH_DIR}/id_deploy"
+          printf '%s\n' "${ECS_SSH_KEY}" > "${KEY_FILE}"
+          chmod 600 "${KEY_FILE}"
+
+          echo "Deploying tag ${TARGET_TAG} to ${ECS_USER}@${ECS_HOST}:${PORT}..."
+          ssh \
+            -i "${KEY_FILE}" \
+            -p "${PORT}" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=accept-new \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
+            "${ECS_USER}@${ECS_HOST}" \
+            "cd /root/yunpu && git pull --ff-only origin main && /root/yunpu/scripts/prod/deploy.sh \"${TARGET_TAG}\""

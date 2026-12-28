@@ -6405,6 +6405,8 @@
           "height": {"type":"number","minimum":1,"maximum":500},
           "backgroundColor": {"type":"string","maxLength":32},
           "backgroundImage": {"type":"string","maxLength":1000},
+          "writingMode": {"type":"string","enum":["horizontal","vertical"]},
+          "opacity": {"type":"number","minimum":0,"maximum":100},
           "color": {"type":"string","maxLength":32},
           "fontFamily": {"type":"string","enum":["zhaohua","kinghwa","song","hei","qijic","kai","mashanzheng","fangsong"]},
           "fontSize": {"type":"number","minimum":8,"maximum":72},
@@ -7585,7 +7587,9 @@
           "width": {"type":"number","minimum":1,"maximum":500},
           "height": {"type":"number","minimum":1,"maximum":500},
           "backgroundColor": {"type":"string","maxLength":32},
-          "backgroundImage": {"type":"string","maxLength":1000}
+          "backgroundImage": {"type":"string","maxLength":1000},
+          "writingMode": {"type":"string","enum":["horizontal","vertical"]},
+          "opacity": {"type":"number","minimum":0,"maximum":100}
         }
       },
       "FrontMatterFontFamilySchema": {"type":"string","enum":["zhaohua","kinghwa","song","hei","qijic","kai","mashanzheng","fangsong"]},

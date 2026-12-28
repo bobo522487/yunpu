@@ -235,11 +235,14 @@ export interface OpenApiComponents {
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
     createdAt: OpenApiComponents["IsoDateTime"];
   };
+  BookFontStyleSchema: "normal" | "italic";
+  BookFontWeightSchema: "normal" | "bold";
   BookFrontMatterStyleSchema: "pine_gold" | "indigo_gold" | "ochre_ivory" | "cinnabar_gold" | "traditional" | "song_landscape" | "palace_dragon" | "modern";
   BookIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
   };
+  BookImageFitModeSchema: "cover" | "contain" | "fill";
   BookLayoutConfigSchema: {
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
@@ -513,6 +516,7 @@ export interface OpenApiComponents {
     volumes?: Array<OpenApiComponents["CatalogVolumeSchema"]>;
     enabledFixedPages?: Array<OpenApiComponents["FixedBookPageKeySchema"]>;
   };
+  BookTextAlignSchema: "left" | "center" | "right";
   BookTocTypographySchema: {
     title?: OpenApiComponents["BookProseTextStyleSchema"];
     chapter?: OpenApiComponents["BookProseTextStyleSchema"];
@@ -520,7 +524,7 @@ export interface OpenApiComponents {
   };
   BookWidgetInstanceSchema: {
     id: string;
-    type: "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider" | "lineage_excerpt" | "person_roster" | "generation_poem";
+    type: "text" | "image" | "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider" | "lineage_excerpt" | "person_roster" | "generation_poem";
     hidden?: boolean;
     span?: 1 | 2;
     title?: string;
@@ -542,6 +546,21 @@ export interface OpenApiComponents {
     charsPerLine?: 4 | 5 | 7 | 8;
     showLifespan?: boolean;
     showSpouse?: boolean;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    backgroundColor?: string;
+    backgroundImage?: string;
+    color?: string;
+    fontFamily?: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
+    fontSize?: number;
+    textAlign?: OpenApiComponents["BookTextAlignSchema"];
+    fontWeight?: OpenApiComponents["BookFontWeightSchema"];
+    fontStyle?: OpenApiComponents["BookFontStyleSchema"];
+    letterSpacing?: number;
+    imageUrl?: string;
+    imageFit?: OpenApiComponents["BookImageFitModeSchema"];
   };
   BookWidgetTimelineItemSchema: {
     id: string;
@@ -1327,6 +1346,16 @@ export interface OpenApiComponents {
     fontFamily?: OpenApiComponents["FrontMatterFontFamilySchema"];
     fontSize?: number;
     letterSpacing?: number;
+    color?: string;
+    textAlign?: OpenApiComponents["BookTextAlignSchema"];
+    fontWeight?: OpenApiComponents["BookFontWeightSchema"];
+    fontStyle?: OpenApiComponents["BookFontStyleSchema"];
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    backgroundColor?: string;
+    backgroundImage?: string;
   };
   FrontMatterFontFamilySchema: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
   GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "UNSUPPORTED_RECORD_SKIPPED" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";

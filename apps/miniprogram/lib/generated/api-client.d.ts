@@ -147,7 +147,10 @@ export interface ApiComponents {
     layoutSnapshot: ApiComponents["BookLayoutConfigSchema"];
     createdAt: ApiComponents["IsoDateTime"];
   };
+  BookFontStyleSchema: "normal" | "italic";
+  BookFontWeightSchema: "normal" | "bold";
   BookFrontMatterStyleSchema: "pine_gold" | "indigo_gold" | "ochre_ivory" | "cinnabar_gold" | "traditional" | "song_landscape" | "palace_dragon" | "modern";
+  BookImageFitModeSchema: "cover" | "contain" | "fill";
   BookLayoutConfigSchema: {
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
@@ -378,6 +381,7 @@ export interface ApiComponents {
     volumes?: Array<ApiComponents["CatalogVolumeSchema"]>;
     enabledFixedPages?: Array<ApiComponents["FixedBookPageKeySchema"]>;
   };
+  BookTextAlignSchema: "left" | "center" | "right";
   BookTocTypographySchema: {
     title?: ApiComponents["BookProseTextStyleSchema"];
     chapter?: ApiComponents["BookProseTextStyleSchema"];
@@ -385,7 +389,7 @@ export interface ApiComponents {
   };
   BookWidgetInstanceSchema: {
     id: string;
-    type: "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider" | "lineage_excerpt" | "person_roster" | "generation_poem";
+    type: "text" | "image" | "heading_plaque" | "rich_text" | "family_stats" | "timeline" | "qr_card" | "seal_divider" | "lineage_excerpt" | "person_roster" | "generation_poem";
     hidden?: boolean;
     span?: 1 | 2;
     title?: string;
@@ -407,6 +411,21 @@ export interface ApiComponents {
     charsPerLine?: 4 | 5 | 7 | 8;
     showLifespan?: boolean;
     showSpouse?: boolean;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    backgroundColor?: string;
+    backgroundImage?: string;
+    color?: string;
+    fontFamily?: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
+    fontSize?: number;
+    textAlign?: ApiComponents["BookTextAlignSchema"];
+    fontWeight?: ApiComponents["BookFontWeightSchema"];
+    fontStyle?: ApiComponents["BookFontStyleSchema"];
+    letterSpacing?: number;
+    imageUrl?: string;
+    imageFit?: ApiComponents["BookImageFitModeSchema"];
   };
   BookWidgetTimelineItemSchema: {
     id: string;
@@ -878,6 +897,16 @@ export interface ApiComponents {
     fontFamily?: ApiComponents["FrontMatterFontFamilySchema"];
     fontSize?: number;
     letterSpacing?: number;
+    color?: string;
+    textAlign?: ApiComponents["BookTextAlignSchema"];
+    fontWeight?: ApiComponents["BookFontWeightSchema"];
+    fontStyle?: ApiComponents["BookFontStyleSchema"];
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    backgroundColor?: string;
+    backgroundImage?: string;
   };
   FrontMatterFontFamilySchema: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
   GenealogyDateSchema: {

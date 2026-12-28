@@ -6,7 +6,7 @@ import {
 } from '../domain/bookCover';
 import {
   isCoverBgPresetToken,
-  resolveCoverBgPresetDataUri,
+  resolveCoverBgImageUrl,
 } from '../domain/bookCoverBgPresets';
 import type { BookFrontMatterStyle } from '../types';
 
@@ -29,7 +29,7 @@ function resolveBgImageCss(raw?: string): string | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
   const src = isCoverBgPresetToken(trimmed)
-    ? resolveCoverBgPresetDataUri(trimmed)
+    ? resolveCoverBgImageUrl(trimmed)
     : trimmed;
   return src ? `url("${src}")` : undefined;
 }

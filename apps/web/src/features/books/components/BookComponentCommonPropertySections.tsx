@@ -26,9 +26,11 @@ import {
   snapToChineseFontSize,
 } from '../domain/bookCover';
 import {
-  BOOK_COVER_BG_PRESETS,
+  COVER_BG_PRESETS,
+  encodeCoverBgPresetToken,
+  getCoverBgPresetDataUri,
   isCoverBgPresetToken,
-  resolveCoverBgPresetDataUri,
+  resolveCoverBgImageUrl,
 } from '../domain/bookCoverBgPresets';
 import type {
   BookFontStyle,
@@ -111,7 +113,7 @@ function resolvePreviewImageSrc(raw?: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (isCoverBgPresetToken(trimmed)) {
-    return resolveCoverBgPresetDataUri(trimmed) ?? null;
+    return resolveCoverBgImageUrl(trimmed) ?? null;
   }
   return trimmed;
 }
@@ -314,7 +316,7 @@ const InspectorImageSourcePicker: React.FC<ImageSourcePickerProps> = ({
           />
           <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
             {isCoverBgPresetToken(value)
-              ? BOOK_COVER_BG_PRESETS.find((p) => p.token === value)?.label ?? '内置预设'
+              ? COVER_BG_PRESETS.find((p) => encodeCoverBgPresetToken(p.id) === value)?.label ?? '内置预设'
               : value}
           </span>
           {!disabled && (
@@ -356,16 +358,17 @@ const InspectorImageSourcePicker: React.FC<ImageSourcePickerProps> = ({
 
       {sourceTab === 'preset' && (
         <div className="grid grid-cols-3 gap-1.5">
-          {BOOK_COVER_BG_PRESETS.map((preset) => {
-            const active = value === preset.token;
-            const uri = resolveCoverBgPresetDataUri(preset.token);
+          {COVER_BG_PRESETS.map((preset) => {
+            const token = encodeCoverBgPresetToken(preset.id);
+            const active = value === token;
+            const uri = getCoverBgPresetDataUri(preset.id);
             return (
               <button
                 key={preset.id}
                 type="button"
                 disabled={disabled}
                 aria-pressed={active}
-                onClick={() => onChange(preset.token)}
+                onClick={() => onChange(token)}
                 className={`yp-touch-target flex cursor-pointer flex-col items-center gap-1 rounded-md border p-1 text-center transition-[border-color,background-color] duration-150 disabled:cursor-not-allowed ${
                   active
                     ? 'border-primary bg-primary/5 text-primary'

@@ -15,7 +15,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { GitFork, GripVertical, Image as ImageIcon, QrCode, ScrollText, Users } from 'lucide-react';
 import { getFrontMatterFontStack } from '../domain/bookCover';
-import { isCoverBgPresetToken, resolveCoverBgPresetDataUri } from '../domain/bookCoverBgPresets';
+import { isCoverBgPresetToken, resolveCoverBgImageUrl } from '../domain/bookCoverBgPresets';
 import type { CanvasPageScene } from '../domain/bookPageScene';
 import type { BookWidgetInstance } from '../types';
 
@@ -50,7 +50,7 @@ function resolveWidgetImageSrc(raw?: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (isCoverBgPresetToken(trimmed)) {
-    return resolveCoverBgPresetDataUri(trimmed) ?? null;
+    return resolveCoverBgImageUrl(trimmed) ?? null;
   }
   return trimmed;
 }

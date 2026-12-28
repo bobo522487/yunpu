@@ -686,38 +686,30 @@ describe('ADR-0207 Unified Component Inspector & Physical mm Box Model', () => {
 describe('ADR-0208 Unified Page Properties (preset / direction / backgroundColor / backgroundImage)', () => {
   it('persists unified page properties via update_canvas_page and compiles into scene & PDF', () => {
     const baseSections = createEmptyBookSections();
-    const blankPage = createBlankCanvasPageNode('宗族题记');
-    const added = applyCatalogCommand(
-      baseSections,
-      {
-        type: 'add_canvas_page',
-        sectionCode: 'preface',
-        node: blankPage,
+    const blankPage = createCanvasPageNode('blank', '宗族题记');
+    const added = applyBookCatalogCommand(baseSections, {
+      type: 'add_canvas_page',
+      sectionCode: 'preface',
+      node: blankPage,
+    });
+    const updated = applyBookCatalogCommand(added.sections, {
+      type: 'update_canvas_page',
+      nodeId: blankPage.id,
+      updates: {
+        preset: 'title_page',
+        direction: 'vertical',
+        backgroundColor: '#FAF7F2',
+        backgroundImage: 'preset:xuan_gold',
       },
-      DEFAULT_BOOK_LAYOUT,
-    );
-    const updated = applyCatalogCommand(
-      added.sections,
-      {
-        type: 'update_canvas_page',
-        nodeId: blankPage.id,
-        updates: {
-          preset: 'title_page',
-          direction: 'vertical',
-          backgroundColor: '#FAF7F2',
-          backgroundImage: 'preset:xuan_gold',
-        },
-      },
-      DEFAULT_BOOK_LAYOUT,
-    );
+    });
 
-    const book = makeBook({ sections: updated.sections });
-    const pages = compileBookPages({
+    const book: BookRecord = { ...makeTestBook(), sections: updated.sections };
+    const { pages } = compileBookEdition({
       book,
-      layout: DEFAULT_BOOK_LAYOUT,
-      articlesByKey: {},
+      articlesById: {},
       lineageTree: [],
       personsByChart: {},
+      graphIndexByChart: {},
     });
     const compiled = pages.find(
       (p) => p.type === 'canvas_page' && p.sourceNodeId === blankPage.id,

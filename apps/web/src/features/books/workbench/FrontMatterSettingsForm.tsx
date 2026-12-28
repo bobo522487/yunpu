@@ -281,10 +281,10 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
     };
     const spreadId = spreadByPage[visiblePage];
     const coverPresetOptions: readonly PagePresetOption[] = COVER_TEMPLATE_CARDS.map(
-      (c) => ({ value: c.value, label: c.label }),
+      (c) => ({ value: c.style, label: c.name }),
     );
     const titlePresetOptions: readonly PagePresetOption[] = TITLE_TEMPLATE_CARDS.map(
-      (c) => ({ value: c.value, label: c.label }),
+      (c) => ({ value: c.style, label: c.name }),
     );
     const isCoverGroup = visiblePage === 'cover' || visiblePage === 'back_cover';
     const isTitleGroup =
@@ -357,11 +357,11 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               <>
                 <InspectorPropertyRow label="纹样">
                   <FormSelect
-                    ariaLabel="封面纹样"
+                    aria-label="封面纹样"
                     disabled={disabled}
                     value={values.coverPattern}
                     options={COVER_PATTERN_OPTIONS.map((opt) => ({
-                      value: opt.value,
+                      value: opt.id,
                       label: opt.label,
                     }))}
                     onValueChange={(v) => {
@@ -376,7 +376,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                     value={values.coverTitleSlipStyle}
                     disabled={disabled}
                     options={COVER_TITLE_SLIP_OPTIONS.map((opt) => ({
-                      value: opt.value,
+                      value: opt.id as CoverTitleSlipStyle,
                       label: opt.label,
                     }))}
                     onChange={(next) => {
@@ -392,11 +392,11 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             ) : visiblePage === 'back_cover' ? (
               <InspectorPropertyRow label="纹样">
                 <FormSelect
-                  ariaLabel="封底纹样"
+                  aria-label="封底纹样"
                   disabled={disabled}
                   value={values.coverPattern}
                   options={COVER_PATTERN_OPTIONS.map((opt) => ({
-                    value: opt.value,
+                    value: opt.id,
                     label: opt.label,
                   }))}
                   onValueChange={(v) => {

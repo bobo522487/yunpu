@@ -36,7 +36,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
       const bgUrl =
         scene.background.kind === 'custom_image' ? scene.background.url : null;
       const bgColor =
-        scene.background.kind === 'solid'
+        scene.background.kind === 'solid' || scene.background.kind === 'cloth'
           ? scene.background.color
           : scene.background.fallbackColor;
       return (

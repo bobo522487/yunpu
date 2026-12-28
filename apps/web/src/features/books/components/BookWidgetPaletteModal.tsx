@@ -24,9 +24,9 @@ export interface BookWidgetPaletteModalProps {
 }
 
 /**
- * 基础组件库与空白组件页新建弹窗（ADR-0207）：
+ * 标准组件库与空白组件页新建弹窗（ADR-0207）：
  * - mode="template"：新建空白组件页；
- * - mode="widget"：向当前组件页插入基础组件（文本、图片）。
+ * - mode="widget"：向当前组件页插入标准组件（文本、图片）。
  */
 export const BookWidgetPaletteModal: React.FC<BookWidgetPaletteModalProps> = ({
   open,
@@ -43,7 +43,7 @@ export const BookWidgetPaletteModal: React.FC<BookWidgetPaletteModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={mode === 'template' ? '新建组件页' : '添加基础组件'}
+      aria-label={mode === 'template' ? '新建组件页' : '添加标准组件'}
       data-testid="book-widget-palette-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
       onClick={onClose}
@@ -56,7 +56,7 @@ export const BookWidgetPaletteModal: React.FC<BookWidgetPaletteModalProps> = ({
           <div className="flex items-center gap-2">
             <LayoutGrid size={16} className="text-primary" aria-hidden="true" />
             <h2 className="text-[14px] font-semibold text-foreground">
-              {mode === 'template' ? '新建组件页' : '添加基础组件'}
+              {mode === 'template' ? '新建组件页' : '添加标准组件'}
             </h2>
           </div>
           <button
@@ -112,7 +112,7 @@ export const BookWidgetPaletteModal: React.FC<BookWidgetPaletteModalProps> = ({
           ) : (
             <div className="space-y-2.5">
               <div className="text-[12px] font-medium text-muted-foreground">
-                基础组件
+                标准组件
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 {BOOK_WIDGET_DEFINITIONS.map((def) => (

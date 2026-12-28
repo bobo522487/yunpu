@@ -633,7 +633,7 @@ describe('ADR-0207 Unified Component Inspector & Physical mm Box Model', () => {
     expect(adr).toContain('ADR-0207');
 
     const glossary = readFileSync(resolve(repoRoot, 'GLOSSARY.md'), 'utf-8');
-    expect(glossary).toContain('基础组件（Basic Component）');
+    expect(glossary).toContain('标准组件（Standard Component）');
     expect(glossary).toContain('族谱组件（Genealogy Component）');
 
     const commonSrc = readFileSync(
@@ -672,7 +672,7 @@ describe('ADR-0207 Unified Component Inspector & Physical mm Box Model', () => {
     expect(compInspectorSrc).toContain('ComponentBoxGeometrySection');
     expect(compInspectorSrc).toContain('ComponentTextStyleSection');
     expect(pageInspectorSrc).toContain('ComponentImageFieldsSection');
-    expect(paletteSrc).toContain('基础组件');
+    expect(paletteSrc).toContain('标准组件');
 
     for (const src of [commonSrc, compInspectorSrc, pageInspectorSrc, paletteSrc]) {
       expect(src).not.toMatch(/text-\[1[01]px\]/);

@@ -3,12 +3,9 @@ import { Link } from '@tanstack/react-router';
 import {
   ArrowUpRight,
   BookOpen,
-  ChevronDown,
-  ChevronUp,
   FilePlus,
   FileText,
   GitFork,
-  Layers,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -60,7 +57,6 @@ import {
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import { BookCanvasPageInspector } from './BookCanvasPageInspector';
 import { BookPageCommonPropertySections } from './BookPageCommonPropertySections';
-import { BookPageComponentList } from './BookPageComponentList';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
 
@@ -98,31 +94,22 @@ export interface BookContextualEditPaneProps {
   ) => void;
 }
 
-interface InspectorBottomPaneConfig {
-  count: number;
-  content: React.ReactNode;
-}
-
 const InspectorPaneShell: React.FC<{
-  section: string;
+  section?: string;
   title: string;
   scopeBadge?: string;
   testId?: string;
   hideHeader?: boolean;
-  bottomComponentList?: InspectorBottomPaneConfig;
   children: React.ReactNode;
 }> = ({
-  section,
   title,
   scopeBadge,
   testId,
   hideHeader = false,
-  bottomComponentList,
   children,
 }) => {
   const drill = useBookInspectorDrill();
   const activeDrill = drill?.activeDrill;
-  const [componentListOpen, setComponentListOpen] = useState(true);
 
   return (
     <div
@@ -136,7 +123,6 @@ const InspectorPaneShell: React.FC<{
         {(!hideHeader || Boolean(activeDrill)) && (
           <InspectorHeaderBar
             testId="book-contextual-edit-header"
-            section={section}
             title={activeDrill ? activeDrill.title : title}
             badge={scopeBadge}
             backLabel={activeDrill ? title : undefined}
@@ -151,37 +137,6 @@ const InspectorPaneShell: React.FC<{
           children
         )}
       </div>
-
-      {!activeDrill && bottomComponentList && bottomComponentList.count > 0 && (
-        <div
-          data-testid="book-inspector-component-list-pane"
-          className={`shrink-0 border-t border-border/80 bg-white dark:bg-background flex flex-col min-h-0 ${
-            componentListOpen ? 'max-h-[42%]' : ''
-          }`}
-        >
-          <button
-            type="button"
-            aria-expanded={componentListOpen}
-            data-testid="book-inspector-component-list-toggle"
-            onClick={() => setComponentListOpen((open) => !open)}
-            className="shrink-0 h-9 px-3.5 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60 hover:bg-[var(--surface-subtle)] border-b border-border/60 text-left transition-colors cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <Layers size={13} className="text-muted-foreground" aria-hidden="true" />
-              <span>组件清单</span>
-              <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-                {bottomComponentList.count}
-              </span>
-            </span>
-            {componentListOpen ? (
-              <ChevronDown size={14} className="text-muted-foreground" aria-hidden="true" />
-            ) : (
-              <ChevronUp size={14} className="text-muted-foreground" aria-hidden="true" />
-            )}
-          </button>
-          {componentListOpen && bottomComponentList.content}
-        </div>
-      )}
     </div>
   );
 };
@@ -837,7 +792,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   onRequestAddArticle,
   onRequestAddCanvasWidget,
   selectedComponentId = null,
-  onSelectComponent,
+  onSelectComponent: _onSelectComponent,
   onClearComponentSelection,
   onRemoveFixedPage,
   onCommitComponentText,
@@ -868,7 +823,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     ],
   );
 
-  const { breadcrumb, fixedPageKey, bottomComponents, upperPane } = inspectorState;
+  const { breadcrumb, fixedPageKey, upperPane } = inspectorState;
   const drillResetKey = `${book.id}:${JSON.stringify(target)}`;
 
   // ADR-0206：按 Esc 键清空组件选中态，返回页面设置
@@ -895,27 +850,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [inspectorState, onClearComponentSelection, onSelectTarget]);
-
-  const frontMatterBottomComponentList: InspectorBottomPaneConfig | undefined =
-    bottomComponents.length > 0
-      ? {
-          count: bottomComponents.length,
-          content: (
-            <BookPageComponentList
-              target={target}
-              specs={bottomComponents}
-              book={book}
-              layout={layout}
-              resolvedHall={hallName}
-              canWrite={canWrite}
-              selectedComponentId={selectedComponentId}
-              onSelectComponent={(compId) => onSelectComponent?.(compId)}
-              onClearComponentSelection={onClearComponentSelection}
-              onToggleVisibility={onToggleComponentVisibility}
-            />
-          ),
-        }
-      : undefined;
 
   const renderRemoveFixedPageFooter = () => {
     if (!fixedPageKey || !canWrite || !onRemoveFixedPage) return null;
@@ -951,7 +885,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
               section="组件设置"
               title={upperPane.spec.label}
               hideHeader
-              bottomComponentList={frontMatterBottomComponentList}
             >
               <BookCanvasComponentInspector
                 projectId={projectId}
@@ -1222,7 +1155,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             section={upperPane.isFrontMatterPage ? '页面设置' : breadcrumb.section}
             title={breadcrumb.title}
             scopeBadge={breadcrumb.scopeBadge}
-            bottomComponentList={frontMatterBottomComponentList}
           >
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               <BookSettingsPage

@@ -58,10 +58,10 @@ export interface UseBookWorkspacePublishBridgeParams {
 }
 
 /**
- * 桥接 BookWorkspace 与 ProjectSidebar 谱书树及顶部「发布 / 分享」状态（ADR-0200）：
- * - 管理桌面端 Portal 槽位判定；
- * - 计算当前谱书线上发布状态并同步蓝点至左侧树；
- * - 消费左侧谱书行 `+` / `...` 快捷动作并封装一键发布/下线 Toast 反馈。
+ * 桥接 BookWorkspace 与 ProjectSidebar 谱书树、组件树及顶部「发布 / 分享」状态（ADR-0200 / ADR-0210）：
+ * - 管理桌面端页面树与组件树双 Portal 槽位判定；
+ * - 区分 `isSidebarMounted`（桌面侧栏已挂载）与 `isPortaledToSidebar`（当前谱书已展开），避免谱书收缩时回退渲染旧版独立编辑页；
+ * - 计算当前谱书线上发布状态并同步蓝点至左侧树，消费左侧谱书行 `+` / `...` 快捷动作。
  */
 export function useBookWorkspacePublishBridge({
   activeBook,
@@ -80,8 +80,15 @@ export function useBookWorkspacePublishBridge({
     getDesktopLgSnapshot,
     () => true,
   );
+  const sidebarMounted = useBookSidebarSlotStore((s) => s.sidebarMounted);
   const portalHost = useBookSidebarSlotStore((s) => s.portalHost);
   const portalBookId = useBookSidebarSlotStore((s) => s.portalBookId);
+  const componentPortalHost = useBookSidebarSlotStore(
+    (s) => s.componentPortalHost,
+  );
+  const componentPortalBookId = useBookSidebarSlotStore(
+    (s) => s.componentPortalBookId,
+  );
   const setBookStatus = useBookSidebarSlotStore((s) => s.setBookStatus);
   const pendingSidebarAction = useBookSidebarSlotStore((s) => s.pendingAction);
   const clearPendingAction = useBookSidebarSlotStore(
@@ -166,13 +173,23 @@ export function useBookWorkspacePublishBridge({
     handleUnpublishFromMiniProgram,
   ]);
 
+  const isSidebarMounted = Boolean(isDesktopLg && sidebarMounted);
   const isPortaledToSidebar = Boolean(
     activeBook && isDesktopLg && portalHost && portalBookId === activeBook.id,
   );
+  const isComponentPortaledToSidebar = Boolean(
+    activeBook &&
+      isDesktopLg &&
+      componentPortalHost &&
+      componentPortalBookId === activeBook.id,
+  );
 
   return {
+    isSidebarMounted,
     portalHost,
     isPortaledToSidebar,
+    componentPortalHost,
+    isComponentPortaledToSidebar,
     checklistExternalAction,
     publishWorkflow,
     publishedEditionSeq,

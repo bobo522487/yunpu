@@ -64,7 +64,7 @@ export const BookCanvasComponentInspector: React.FC<
   layout,
   resolvedHall,
   canWrite,
-  onBackToPage,
+  onBackToPage: _onBackToPage,
   onCommitText,
   onToggleVisibility,
   onUpdateStyle,
@@ -109,10 +109,7 @@ export const BookCanvasComponentInspector: React.FC<
     >
       <InspectorHeaderBar
         testId="book-canvas-component-inspector-header"
-        section={`${spec.pageLabel} · 族谱组件`}
         title={spec.label}
-        backLabel={spec.pageLabel}
-        onBack={onBackToPage}
       />
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">

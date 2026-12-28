@@ -229,13 +229,12 @@ describe('ADR-0206: 右侧互斥属性面板、上下分栏组件清单、装帧
       'lockHighlightToSelection={!launchPreviewOpen}',
     );
 
-    // Q1/Q2/Q5: 移除顶部双 Tab，改为上互斥属性区 + 下可折叠组件清单
+    // Q1/Q2/Q5 + ADR-0210: 移除顶部双 Tab 与右侧重复组件清单，右侧专注属性检查器，组件目录树迁至左侧栏下半区
     expect(paneSrc).not.toContain('book-inspector-dual-tabs');
     expect(paneSrc).not.toContain('book-inspector-tab-page');
     expect(paneSrc).not.toContain('book-inspector-tab-component');
     expect(paneSrc).toContain('book-inspector-upper-pane');
-    expect(paneSrc).toContain('book-inspector-component-list-pane');
-    expect(paneSrc).toContain('book-inspector-component-list-toggle');
+    expect(paneSrc).not.toContain('book-inspector-component-list-pane');
     expect(paneSrc).toContain('resolveBookInspectorState');
     expect(paneSrc).toContain('frontMatterSurfaceMode={upperPane.frontMatterSurfaceMode}');
 

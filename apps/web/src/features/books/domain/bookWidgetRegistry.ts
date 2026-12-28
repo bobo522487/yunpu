@@ -42,8 +42,8 @@ export const BOOK_CANVAS_GRID_LAYOUT_OPTIONS: readonly {
 ] as const;
 
 /**
- * 基础组件注册表（ADR-0207）：
- * 组件页新增入口仅提供两类通用基础组件——文本与图片。
+ * 标准组件注册表（ADR-0207）：
+ * 组件页新增入口仅提供两类通用标准组件——文本与图片。
  */
 export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   {

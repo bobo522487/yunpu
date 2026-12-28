@@ -7,6 +7,7 @@ import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
+import { resolveClickableCanvasSpecsForTarget } from '../domain/bookCanvasComponentRegistry';
 import { resolveEnabledFixedPages } from '../domain/bookCatalog';
 import { resolveFocusedCanvasPages, resolveTargetForFixedPage } from '../domain/bookFocusedCanvas';
 import {
@@ -21,6 +22,7 @@ import { useBookWorkspaceLiveCompile } from '../hooks/useBookWorkspaceLiveCompil
 import { useBookWorkspacePublishBridge } from '../hooks/useBookWorkspacePublishBridge';
 import { useBookWorkspaceState } from '../hooks/useBookWorkspaceState';
 import {
+  findCatalogNode,
   resolveChecklistKeyFromTarget,
   resolveWorkspaceTargetFromNodeId,
   serializeWorkspaceNodeParam,
@@ -50,7 +52,9 @@ import { BookLaunchPreviewOverlay } from './BookLaunchPreviewOverlay';
 import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
 import { BookPublishPopover } from './BookPublishPopover';
+import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import { BookSharePopover } from './BookSharePopover';
+import { BookSidebarComponentTree } from './BookSidebarComponentTree';
 import { type BookUnifiedReaderStageHandle } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
 import { BookWidgetPaletteModal } from './BookWidgetPaletteModal';
@@ -244,8 +248,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   } = useBookPaneRatios({ leftCollapsed: checklistCollapsed });
 
   const {
+    isSidebarMounted,
     portalHost,
     isPortaledToSidebar,
+    componentPortalHost,
+    isComponentPortaledToSidebar,
     checklistExternalAction,
     publishWorkflow,
     publishedEditionSeq,
@@ -264,6 +271,33 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     actions: bookActions,
     onSyncAllFamilyContent: handleSyncAllFamilyContent,
   });
+
+  const setHasComponents = useBookSidebarSlotStore((s) => s.setHasComponents);
+
+  const activeCanvasPageNode = useMemo(() => {
+    if (!activeBook || selectedTarget.kind !== 'canvas_page') return null;
+    const found = findCatalogNode(activeBook, selectedTarget.nodeId);
+    return found?.leaf?.nodeType === 'canvas_page' ? found.leaf : null;
+  }, [activeBook, selectedTarget]);
+
+  const sidebarFrontMatterSpecs = useMemo(
+    () =>
+      selectedTarget.kind === 'canvas_page'
+        ? []
+        : resolveClickableCanvasSpecsForTarget(selectedTarget),
+    [selectedTarget],
+  );
+
+  const hasSidebarComponents = Boolean(
+    activeCanvasPageNode || sidebarFrontMatterSpecs.length > 0,
+  );
+
+  useEffect(() => {
+    setHasComponents(activeBook?.id ?? null, hasSidebarComponents);
+    return () => {
+      setHasComponents(null, false);
+    };
+  }, [activeBook?.id, hasSidebarComponents, setHasComponents]);
 
   const handleActivePagesChange = useCallback((pages1Based: number[]) => {
     setActivePreviewPages(pages1Based);
@@ -498,6 +532,44 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       {isPortaledToSidebar && portalHost
         ? createPortal(renderChecklist('sidebar-tree'), portalHost)
         : null}
+      {isComponentPortaledToSidebar &&
+      componentPortalHost &&
+      hasSidebarComponents
+        ? createPortal(
+            <BookSidebarComponentTree
+              target={selectedTarget}
+              canvasPageNode={activeCanvasPageNode}
+              frontMatterSpecs={sidebarFrontMatterSpecs}
+              layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+              canWrite={canWrite}
+              selectedComponentId={canvasActions.selectedComponentId}
+              selectedCanvasWidgetId={
+                selectedTarget.kind === 'canvas_page'
+                  ? (selectedTarget.widgetId ?? null)
+                  : null
+              }
+              onSelectComponent={canvasActions.handleSelectCanvasComponent}
+              onClearComponentSelection={() =>
+                canvasActions.handleSelectCanvasComponent(null)
+              }
+              onToggleComponentVisibility={
+                canvasActions.handleToggleComponentVisibility
+              }
+              onSelectCanvasWidget={(nodeId, widgetId) =>
+                handleSelectTarget({
+                  kind: 'canvas_page',
+                  nodeId,
+                  widgetId: widgetId ?? undefined,
+                })
+              }
+              onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
+              onDispatchCatalogCommand={(command) =>
+                dispatchCatalogCommand(activeBook.id, command)
+              }
+            />,
+            componentPortalHost,
+          )
+        : null}
 
       <BookWorkspaceTopBar
         book={activeBook}
@@ -531,7 +603,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         ref={splitContainerRef}
         className="flex-1 min-h-0 flex overflow-hidden"
       >
-        {!isPortaledToSidebar && (
+        {!isSidebarMounted && (
           <>
             <div
               data-testid="book-workspace-left-pane-outline"
@@ -549,7 +621,44 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 mobilePane === 'outline' ? 'flex w-full' : 'hidden'
               } lg:flex lg:grow-0 lg:shrink lg:w-[var(--book-checklist-basis)] lg:min-w-[var(--book-checklist-min)] min-w-0 h-full min-h-0 flex-col`}
             >
-              {renderChecklist('standalone')}
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                {renderChecklist('standalone')}
+              </div>
+              {hasSidebarComponents && !checklistCollapsed && (
+                <div className="h-[38%] min-h-[140px] shrink-0 border-t border-border/75 flex flex-col overflow-hidden">
+                  <BookSidebarComponentTree
+                    target={selectedTarget}
+                    canvasPageNode={activeCanvasPageNode}
+                    frontMatterSpecs={sidebarFrontMatterSpecs}
+                    layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+                    canWrite={canWrite}
+                    selectedComponentId={canvasActions.selectedComponentId}
+                    selectedCanvasWidgetId={
+                      selectedTarget.kind === 'canvas_page'
+                        ? (selectedTarget.widgetId ?? null)
+                        : null
+                    }
+                    onSelectComponent={canvasActions.handleSelectCanvasComponent}
+                    onClearComponentSelection={() =>
+                      canvasActions.handleSelectCanvasComponent(null)
+                    }
+                    onToggleComponentVisibility={
+                      canvasActions.handleToggleComponentVisibility
+                    }
+                    onSelectCanvasWidget={(nodeId, widgetId) =>
+                      handleSelectTarget({
+                        kind: 'canvas_page',
+                        nodeId,
+                        widgetId: widgetId ?? undefined,
+                      })
+                    }
+                    onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
+                    onDispatchCatalogCommand={(command) =>
+                      dispatchCatalogCommand(activeBook.id, command)
+                    }
+                  />
+                </div>
+              )}
             </div>
             {!checklistCollapsed && (
               <BookPreviewResizeHandle

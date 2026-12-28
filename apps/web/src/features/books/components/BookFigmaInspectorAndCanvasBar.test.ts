@@ -75,7 +75,7 @@ describe('ADR-0211 Simplified Page Properties (Thumbnail Presets + Background Pi
       }),
     );
 
-    expect(html).toContain('data-testid="page-common-properties-cover"');
+    expect(html).toContain('data-testid="book-page-properties-cover"');
     expect(html).toContain('预设');
     expect(html).toContain('背景');
     expect(html).toContain('data-testid="page-preset-card-cover-cover"');

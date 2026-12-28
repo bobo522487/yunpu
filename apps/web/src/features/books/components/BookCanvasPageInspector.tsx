@@ -66,9 +66,9 @@ export interface BookCanvasPageInspectorProps {
 }
 
 /**
- * 组件页（Canvas Page）右侧属性检查器（ADR-0202 / ADR-0207 / ADR-0208）：
- * - 页面态：统一三段单行页面属性（页面[预设/标题] · 布局[排向] · 样式[背景颜色/背景图片]）+ 组件清单；
- * - 单组件聚焦态：严格单行位置/尺寸/样式通用区 + 基础文本/图片个性化区；
+ * 组件页（Canvas Page）右侧属性检查器（ADR-0202 / ADR-0207 / ADR-0208 / ADR-0211）：
+ * - 页面态：极简双段页面属性（预设缩略图网格 + Figma 背景胶囊）+ 页面操作；
+ * - 单组件聚焦态：Figma 紧凑 2 列几何网格（X/Y · W/H · 横排/竖排）+ 图层 + 文本/图片个性化 + 填充；
  * - 历史存量旧微件：只读容错提示 + 隐藏/删除操作。
  */
 export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = ({
@@ -141,23 +141,25 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
             </div>
           ) : (
             <>
-              {/* 通用属性：位置（起点 X / 起点 Y）与尺寸（宽度 / 高度） */}
+              {/* 几何双列网格：X/Y · W/H · 横排/竖排 */}
               <ComponentBoxGeometrySection
                 values={{
                   x: activeWidget.x,
                   y: activeWidget.y,
                   width: activeWidget.width,
                   height: activeWidget.height,
+                  writingMode: activeWidget.writingMode,
                 }}
                 disabled={!canWrite}
                 onChange={(patch) => updateWidget(activeWidget.id, patch)}
               />
 
-              {/* 通用属性：样式（隐藏、背景颜色、背景图片） */}
+              {/* 图层（显隐 + 不透明度）与背景填充 */}
               <ComponentAppearanceSection
                 projectId={projectId}
                 values={{
                   hidden: Boolean(activeWidget.hidden),
+                  opacity: activeWidget.opacity,
                   backgroundColor: activeWidget.backgroundColor,
                   backgroundImage: activeWidget.backgroundImage,
                 }}
@@ -170,24 +172,9 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                 }
               />
 
-              {/* 文本组件个性化：文本内容（单行下钻）+ 文本样式 */}
+              {/* 文本组件个性化：文本样式 + 填充 + 内容 */}
               {isTextWidget && (
                 <>
-                  <InspectorSection title="文本内容">
-                    <InspectorMultilineTextDrillRow
-                      drillId={`canvas-widget-text-${activeWidget.id}`}
-                      rowLabel="内容"
-                      title="文本内容"
-                      testId="canvas-widget-text-body-input"
-                      value={activeWidget.body ?? ''}
-                      placeholder="请输入文本内容"
-                      disabled={!canWrite}
-                      onChange={(next) =>
-                        updateWidget(activeWidget.id, { body: next })
-                      }
-                    />
-                  </InspectorSection>
-
                   <ComponentTextStyleSection
                     labelPrefix="文本"
                     values={{
@@ -208,6 +195,21 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                       })
                     }
                   />
+
+                  <InspectorSection title="文本内容">
+                    <InspectorMultilineTextDrillRow
+                      drillId={`canvas-widget-text-${activeWidget.id}`}
+                      rowLabel="内容"
+                      title="文本内容"
+                      testId="canvas-widget-text-body-input"
+                      value={activeWidget.body ?? ''}
+                      placeholder="请输入文本内容"
+                      disabled={!canWrite}
+                      onChange={(next) =>
+                        updateWidget(activeWidget.id, { body: next })
+                      }
+                    />
+                  </InspectorSection>
                 </>
               )}
 
@@ -357,20 +359,15 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                   </span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={onRemovePage}
+                className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-destructive/30 text-[12px] font-medium text-destructive transition-colors hover:bg-destructive/10"
+              >
+                <Trash2 size={13} aria-hidden="true" />
+                <span>删除此组件页</span>
+              </button>
             </div>
-          </InspectorSection>
-        )}
-
-        {canWrite && (
-          <InspectorSection title="页面操作">
-            <button
-              type="button"
-              onClick={onRemovePage}
-              className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-destructive/30 text-[12px] font-medium text-destructive transition-colors hover:bg-destructive/10"
-            >
-              <Trash2 size={13} aria-hidden="true" />
-              <span>删除此组件页</span>
-            </button>
           </InspectorSection>
         )}
       </div>

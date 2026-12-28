@@ -49,10 +49,8 @@ export interface BookCanvasComponentInspectorProps {
 }
 
 /**
- * 右侧检查器单组件聚焦视图（ADR-0201 / ADR-0207 / ADR-0208）：
- * - 严格遵循人物详情检查器单行 UI/UE 规范（`inspector-primitives.tsx`）；
- * - 统一呈现：位置（起点 X / 起点 Y）→ 尺寸（宽度 / 高度）→ 样式（隐藏 / 背景颜色 / 背景图片）；
- * - 文本类族谱组件紧随呈现：文本内容 + 文本样式（颜色、字体、字号、对齐、加粗、斜体、字间距）；
+ * 右侧检查器单组件聚焦视图（ADR-0201 / ADR-0207 / ADR-0208 / ADR-0211）：
+ * - 紧凑 2 列几何网格（X/Y · W/H · 横排/竖排）→ 图层（显隐 + 不透明度）→ 文本 → 填充；
  * - 带覆写状态提示与一键「恢复默认」。
  */
 export const BookCanvasComponentInspector: React.FC<
@@ -136,23 +134,25 @@ export const BookCanvasComponentInspector: React.FC<
           </div>
         )}
 
-        {/* 通用属性：位置（起点 X / 起点 Y）与尺寸（宽度 / 高度） */}
+        {/* 几何双列网格：X/Y · W/H · 横排/竖排 */}
         <ComponentBoxGeometrySection
           values={{
             x: resolvedTypography.x,
             y: resolvedTypography.y,
             width: resolvedTypography.width,
             height: resolvedTypography.height,
+            writingMode: resolvedTypography.writingMode,
           }}
           disabled={!canWrite}
           onChange={(patch) => onUpdateStyle(spec.id, patch)}
         />
 
-        {/* 通用属性：样式（隐藏、背景颜色、背景图片） */}
+        {/* 图层（显隐 + 不透明度）与背景填充 */}
         <ComponentAppearanceSection
           projectId={projectId ?? book.projectId}
           values={{
             hidden: isHidden,
+            opacity: resolvedTypography.opacity,
             backgroundColor: resolvedTypography.backgroundColor,
             backgroundImage: resolvedTypography.backgroundImage,
           }}
@@ -161,6 +161,24 @@ export const BookCanvasComponentInspector: React.FC<
           onToggleHidden={(hidden) => onToggleVisibility(spec.id, !hidden)}
           onChangeAppearance={(patch) => onUpdateStyle(spec.id, patch)}
         />
+
+        {/* 文本样式与文字填充 */}
+        {textStyled && (
+          <ComponentTextStyleSection
+            labelPrefix={spec.label}
+            values={{
+              color: resolvedTypography.color,
+              fontFamily: resolvedTypography.fontFamily,
+              fontSize: resolvedTypography.fontSize,
+              textAlign: resolvedTypography.textAlign,
+              fontWeight: resolvedTypography.fontWeight,
+              fontStyle: resolvedTypography.fontStyle,
+              letterSpacing: resolvedTypography.letterSpacing,
+            }}
+            disabled={!canWrite}
+            onChange={(patch) => onUpdateStyle(spec.id, patch)}
+          />
+        )}
 
         {/* 文本内容（绑定谱书元数据） */}
         {spec.textBinding && (
@@ -201,24 +219,6 @@ export const BookCanvasComponentInspector: React.FC<
               </InspectorPropertyRow>
             )}
           </InspectorSection>
-        )}
-
-        {/* 文本样式（颜色、字体、字号、对齐、加粗、斜体、字间距） */}
-        {textStyled && (
-          <ComponentTextStyleSection
-            labelPrefix={spec.label}
-            values={{
-              color: resolvedTypography.color,
-              fontFamily: resolvedTypography.fontFamily,
-              fontSize: resolvedTypography.fontSize,
-              textAlign: resolvedTypography.textAlign,
-              fontWeight: resolvedTypography.fontWeight,
-              fontStyle: resolvedTypography.fontStyle,
-              letterSpacing: resolvedTypography.letterSpacing,
-            }}
-            disabled={!canWrite}
-            onChange={(patch) => onUpdateStyle(spec.id, patch)}
-          />
         )}
       </div>
     </div>

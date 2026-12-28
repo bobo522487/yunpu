@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Eye,
+  EyeOff,
   Image as ImageIcon,
+  Italic,
+  Minus,
+  MoveHorizontal,
+  MoveVertical,
   RotateCcw,
   Trash2,
   Upload,
@@ -12,7 +21,6 @@ import {
   InspectorPropertyRow,
   InspectorSection,
   InspectorSegmentedControl,
-  InspectorSwitchRow,
 } from '@/components/ui/inspector-primitives';
 import { Button } from '@/components/ui/button';
 import { uploadArticleAssetRequest } from '../../articles/api';
@@ -42,10 +50,12 @@ export interface ComponentBoxValues {
   y?: number;
   width?: number;
   height?: number;
+  writingMode?: 'horizontal' | 'vertical';
 }
 
 export interface ComponentAppearanceValues {
   hidden: boolean;
+  opacity?: number;
   backgroundColor?: string;
   backgroundImage?: string;
 }
@@ -90,11 +100,15 @@ const IMAGE_FIT_OPTIONS: readonly {
 const TEXT_ALIGN_OPTIONS: readonly {
   value: BookTextAlign;
   label: string;
+  Icon: typeof AlignLeft;
 }[] = [
-  { value: 'left', label: '左对齐' },
-  { value: 'center', label: '居中' },
-  { value: 'right', label: '右对齐' },
+  { value: 'left', label: '左对齐', Icon: AlignLeft },
+  { value: 'center', label: '居中', Icon: AlignCenter },
+  { value: 'right', label: '右对齐', Icon: AlignRight },
 ] as const;
+
+const FIGMA_PILL_BASE_CLASS =
+  'h-8 w-full rounded-[6px] border border-transparent bg-[#F5F6F8] dark:bg-muted/60 text-[12px] text-[#1F293A] dark:text-foreground transition-colors hover:border-[#E2E4E9] dark:hover:border-border focus-within:border-primary focus-within:bg-white dark:focus-within:bg-card';
 
 function parseOptionalMm(raw: string, min: number): number | undefined {
   const trimmed = raw.trim();
@@ -102,6 +116,11 @@ function parseOptionalMm(raw: string, min: number): number | undefined {
   const num = Number(trimmed);
   if (!Number.isFinite(num)) return undefined;
   return Math.round(Math.min(500, Math.max(min, num)) * 10) / 10;
+}
+
+function clampOpacity(raw: number): number {
+  if (!Number.isFinite(raw)) return 100;
+  return Math.round(Math.min(100, Math.max(0, raw)));
 }
 
 export function resolveInspectorPreviewImageSrc(raw?: string): string | null {
@@ -181,76 +200,187 @@ export const InspectorSingleRowNumberInput: React.FC<
   </div>
 );
 
+interface FigmaPrefixNumberPillProps {
+  prefix: string;
+  ariaLabel: string;
+  testId?: string;
+  value?: number;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  placeholder?: string;
+  disabled: boolean;
+  onChange: (raw: string) => void;
+}
+
+/** Figma 风格紧凑胶囊数值框：内嵌前缀（X/Y/W/H/A）+ 数值 + 单位后缀（ADR-0211） */
+const FigmaPrefixNumberPill: React.FC<FigmaPrefixNumberPillProps> = ({
+  prefix,
+  ariaLabel,
+  testId,
+  value,
+  unit,
+  min,
+  max,
+  step = 0.5,
+  placeholder = '自动',
+  disabled,
+  onChange,
+}) => (
+  <div
+    className={`flex items-center gap-1.5 px-2 min-w-0 ${FIGMA_PILL_BASE_CLASS} ${
+      disabled ? 'opacity-60' : ''
+    }`}
+  >
+    <span
+      aria-hidden="true"
+      className="shrink-0 text-[12px] font-medium text-[#8C93A3] dark:text-muted-foreground select-none"
+    >
+      {prefix}
+    </span>
+    <input
+      type="number"
+      step={step}
+      min={min}
+      max={max}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      disabled={disabled}
+      placeholder={placeholder}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value)}
+      className="min-w-0 flex-1 bg-transparent text-[12px] font-medium text-[#1F293A] dark:text-foreground placeholder:text-[#9CA3AF] focus:outline-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+    />
+    {unit && (
+      <span
+        aria-hidden="true"
+        className="shrink-0 text-[12px] text-[#9CA3AF] select-none"
+      >
+        {unit}
+      </span>
+    )}
+  </div>
+);
+
 export interface InspectorColorControlProps {
   ariaLabel: string;
   testIdPrefix: string;
   value?: string;
+  fallbackColor?: string;
   disabled: boolean;
   onChange: (next: string | undefined) => void;
 }
 
-/** 单行颜色控件：22px 原生色块 + 32px HEX 输入 + 清除按钮，零多行色板堆叠（ADR-0208） */
+/**
+ * Figma 风格单行颜色胶囊控件（ADR-0211）：
+ * `[👁 显隐] [色块 + HEX + 100%] [- 清除]`
+ */
 export const InspectorColorControl: React.FC<InspectorColorControlProps> = ({
   ariaLabel,
   testIdPrefix,
   value,
+  fallbackColor = '#1C1815',
   disabled,
   onChange,
 }) => {
+  const [lastColor, setLastColor] = useState<string>(value || fallbackColor);
+
+  useEffect(() => {
+    if (value && value.trim()) {
+      setLastColor(value.trim());
+    }
+  }, [value]);
+
+  const hasColor = Boolean(value && value.trim());
   const normalizedHex =
-    value && /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim() : '#1C1815';
+    value && /^#[0-9a-fA-F]{6}$/.test(value.trim())
+      ? value.trim()
+      : fallbackColor;
+  const displayHex = value ? value.trim().replace(/^#/, '').toUpperCase() : '';
 
   return (
     <div className="flex items-center gap-1.5 min-w-0">
-      <label
-        className="relative inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card"
-        title={`选择${ariaLabel}`}
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={hasColor ? `隐藏${ariaLabel}` : `显示${ariaLabel}`}
+        aria-pressed={hasColor}
+        data-testid={`${testIdPrefix}-toggle`}
+        onClick={() => onChange(hasColor ? undefined : lastColor || fallbackColor)}
+        className="yp-touch-target inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[#6A7184] transition-colors hover:bg-[#F5F6F8] hover:text-[#1F293A] dark:text-muted-foreground dark:hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <span
-          className="h-4.5 w-4.5 rounded-[4px] border border-black/10"
+        {hasColor ? (
+          <Eye size={14} aria-hidden="true" />
+        ) : (
+          <EyeOff size={14} aria-hidden="true" />
+        )}
+      </button>
+
+      <div
+        className={`flex flex-1 items-center gap-2 px-2 min-w-0 ${FIGMA_PILL_BASE_CLASS} ${
+          disabled ? 'opacity-60' : ''
+        }`}
+      >
+        <label
+          className="relative inline-flex h-4.5 w-4.5 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[4px] border border-black/15"
+          title={`选择${ariaLabel}`}
           style={{
-            backgroundColor: value || 'transparent',
-            backgroundImage: value
+            backgroundColor: hasColor ? value : 'transparent',
+            backgroundImage: hasColor
               ? undefined
               : 'linear-gradient(135deg, transparent 45%, #dc2626 48%, #dc2626 52%, transparent 55%)',
           }}
-        />
+        >
+          <input
+            type="color"
+            aria-label={ariaLabel}
+            data-testid={`${testIdPrefix}-picker`}
+            disabled={disabled}
+            value={normalizedHex}
+            onChange={(e) => onChange(e.target.value)}
+            className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          />
+        </label>
+
         <input
-          type="color"
-          aria-label={ariaLabel}
-          data-testid={`${testIdPrefix}-picker`}
+          type="text"
+          aria-label={`${ariaLabel}色值`}
+          data-testid={`${testIdPrefix}-hex`}
           disabled={disabled}
-          value={normalizedHex}
-          onChange={(e) => onChange(e.target.value)}
-          className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          value={displayHex}
+          placeholder="默认"
+          maxLength={32}
+          onChange={(e) => {
+            const raw = e.target.value.trim();
+            if (!raw) {
+              onChange(undefined);
+              return;
+            }
+            const next = /^[0-9a-fA-F]{3,8}$/.test(raw) ? `#${raw}` : raw;
+            onChange(next);
+          }}
+          className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-[#1F293A] dark:text-foreground placeholder:font-sans placeholder:text-[#9CA3AF] focus:outline-none tabular-nums"
         />
-      </label>
 
-      <input
-        type="text"
-        aria-label={`${ariaLabel}色值`}
-        data-testid={`${testIdPrefix}-hex`}
-        disabled={disabled}
-        value={value ?? ''}
-        placeholder="默认"
-        maxLength={32}
-        onChange={(e) => {
-          const next = e.target.value.trim();
-          onChange(next ? next : undefined);
-        }}
-        className={`${INSPECTOR_INPUT_CLASS} flex-1 font-mono tabular-nums`}
-      />
+        <span
+          aria-hidden="true"
+          className="shrink-0 text-[12px] text-[#6A7184] dark:text-muted-foreground tabular-nums select-none"
+        >
+          {hasColor ? '100%' : '0%'}
+        </span>
+      </div>
 
-      {value && !disabled && (
+      {hasColor && !disabled && (
         <button
           type="button"
           aria-label={`清除${ariaLabel}`}
           title={`清除${ariaLabel}`}
           data-testid={`${testIdPrefix}-clear`}
           onClick={() => onChange(undefined)}
-          className="yp-touch-target inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E7E7E9] dark:border-border text-[#6A7184] transition-colors hover:bg-[#F5F6F8] hover:text-[#1F293A] dark:text-muted-foreground dark:hover:bg-accent"
+          className="yp-touch-target inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[#6A7184] transition-colors hover:bg-[#F5F6F8] hover:text-[#1F293A] dark:text-muted-foreground dark:hover:bg-accent"
         >
-          <Trash2 size={13} aria-hidden="true" />
+          <Minus size={14} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -431,7 +561,7 @@ export const InspectorImagePickerSubView: React.FC<
                     <ImageIcon size={13} aria-hidden="true" />
                   </span>
                 )}
-                <span className="w-full truncate text-[11.5px] font-medium">
+                <span className="w-full truncate text-[12px] font-medium">
                   {preset.label}
                 </span>
               </button>
@@ -684,7 +814,10 @@ export const InspectorMultilineTextDrillRow: React.FC<
 };
 
 /**
- * 通用属性 · 位置（起点 X / 起点 Y）与尺寸（宽度 / 高度），严格单行展示（ADR-0207 / ADR-0208）。
+ * 通用属性 · Figma 紧凑 3 行 × 2 列几何网格（ADR-0211）：
+ * Row 1: `[X | Y]` (mm)
+ * Row 2: `[W | H]` (mm)
+ * Row 3: `[横排 | 竖排]` (writingMode)
  */
 export const ComponentBoxGeometrySection: React.FC<{
   values: ComponentBoxValues;
@@ -695,93 +828,116 @@ export const ComponentBoxGeometrySection: React.FC<{
     values.x !== undefined ||
     values.y !== undefined ||
     values.width !== undefined ||
-    values.height !== undefined;
+    values.height !== undefined ||
+    values.writingMode !== undefined;
+  const activeWritingMode = values.writingMode ?? 'horizontal';
 
   return (
-    <div className="flex flex-col gap-5 min-w-0" data-testid="component-geometry-section">
-      <InspectorSection
-        title="位置"
-        action={
-          hasBoxOverride && !disabled ? (
-            <button
-              type="button"
-              data-testid="component-box-reset-btn"
-              onClick={() =>
-                onChange({
-                  x: undefined,
-                  y: undefined,
-                  width: undefined,
-                  height: undefined,
-                })
-              }
-              className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
-            >
-              <RotateCcw size={12} aria-hidden="true" />
-              <span>恢复自动</span>
-            </button>
-          ) : undefined
-        }
-      >
-        <InspectorPropertyRow label="起点 X">
-          <InspectorSingleRowNumberInput
-            ariaLabel="起点坐标X"
-            testId="component-pos-x-input"
-            value={values.x}
-            unit="mm"
-            min={0}
-            max={500}
-            disabled={disabled}
-            onChange={(raw) => onChange({ x: parseOptionalMm(raw, 0) })}
-          />
-        </InspectorPropertyRow>
+    <div className="flex flex-col gap-2 min-w-0" data-testid="component-geometry-section">
+      {hasBoxOverride && !disabled && (
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            data-testid="component-box-reset-btn"
+            onClick={() =>
+              onChange({
+                x: undefined,
+                y: undefined,
+                width: undefined,
+                height: undefined,
+                writingMode: undefined,
+              })
+            }
+            className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
+          >
+            <RotateCcw size={12} aria-hidden="true" />
+            <span>恢复自动</span>
+          </button>
+        </div>
+      )}
 
-        <InspectorPropertyRow label="起点 Y">
-          <InspectorSingleRowNumberInput
-            ariaLabel="起点坐标Y"
-            testId="component-pos-y-input"
-            value={values.y}
-            unit="mm"
-            min={0}
-            max={500}
-            disabled={disabled}
-            onChange={(raw) => onChange({ y: parseOptionalMm(raw, 0) })}
-          />
-        </InspectorPropertyRow>
-      </InspectorSection>
-
-      <InspectorSection title="尺寸">
-        <InspectorPropertyRow label="宽度">
-          <InspectorSingleRowNumberInput
-            ariaLabel="宽度"
-            testId="component-size-width-input"
-            value={values.width}
-            unit="mm"
-            min={1}
-            max={500}
-            disabled={disabled}
-            onChange={(raw) => onChange({ width: parseOptionalMm(raw, 1) })}
-          />
-        </InspectorPropertyRow>
-
-        <InspectorPropertyRow label="高度">
-          <InspectorSingleRowNumberInput
-            ariaLabel="高度"
-            testId="component-size-height-input"
-            value={values.height}
-            unit="mm"
-            min={1}
-            max={500}
-            disabled={disabled}
-            onChange={(raw) => onChange({ height: parseOptionalMm(raw, 1) })}
-          />
-        </InspectorPropertyRow>
-      </InspectorSection>
+      <div className="grid grid-cols-2 gap-2">
+        <FigmaPrefixNumberPill
+          prefix="X"
+          ariaLabel="起点坐标X"
+          testId="component-pos-x-input"
+          value={values.x}
+          unit="mm"
+          min={0}
+          max={500}
+          disabled={disabled}
+          onChange={(raw) => onChange({ x: parseOptionalMm(raw, 0) })}
+        />
+        <FigmaPrefixNumberPill
+          prefix="Y"
+          ariaLabel="起点坐标Y"
+          testId="component-pos-y-input"
+          value={values.y}
+          unit="mm"
+          min={0}
+          max={500}
+          disabled={disabled}
+          onChange={(raw) => onChange({ y: parseOptionalMm(raw, 0) })}
+        />
+        <FigmaPrefixNumberPill
+          prefix="W"
+          ariaLabel="宽度"
+          testId="component-size-width-input"
+          value={values.width}
+          unit="mm"
+          min={1}
+          max={500}
+          disabled={disabled}
+          onChange={(raw) => onChange({ width: parseOptionalMm(raw, 1) })}
+        />
+        <FigmaPrefixNumberPill
+          prefix="H"
+          ariaLabel="高度"
+          testId="component-size-height-input"
+          value={values.height}
+          unit="mm"
+          min={1}
+          max={500}
+          disabled={disabled}
+          onChange={(raw) => onChange({ height: parseOptionalMm(raw, 1) })}
+        />
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={activeWritingMode === 'horizontal'}
+          data-testid="component-writing-mode-horizontal"
+          onClick={() => onChange({ writingMode: 'horizontal' })}
+          className={`yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            activeWritingMode === 'horizontal'
+              ? 'border-primary/40 bg-primary/[0.08] text-primary'
+              : 'border-transparent bg-[#F5F6F8] dark:bg-muted/60 text-[#4B5563] dark:text-muted-foreground hover:border-[#E2E4E9] hover:text-[#1F293A]'
+          }`}
+        >
+          <MoveHorizontal size={13} aria-hidden="true" />
+          <span>横排</span>
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={activeWritingMode === 'vertical'}
+          data-testid="component-writing-mode-vertical"
+          onClick={() => onChange({ writingMode: 'vertical' })}
+          className={`yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            activeWritingMode === 'vertical'
+              ? 'border-primary/40 bg-primary/[0.08] text-primary'
+              : 'border-transparent bg-[#F5F6F8] dark:bg-muted/60 text-[#4B5563] dark:text-muted-foreground hover:border-[#E2E4E9] hover:text-[#1F293A]'
+          }`}
+        >
+          <MoveVertical size={13} aria-hidden="true" />
+          <span>竖排</span>
+        </button>
+      </div>
     </div>
   );
 };
 
 /**
- * 通用属性 · 样式（隐藏、背景颜色、背景图片），严格单行 + 图片就地下钻（ADR-0207 / ADR-0208）。
+ * 通用属性 · Figma 图层（显隐 + 不透明度滑块）与填充（背景色胶囊 + 可选背景图）（ADR-0211）。
  */
 export const ComponentAppearanceSection: React.FC<{
   projectId?: string;
@@ -790,6 +946,7 @@ export const ComponentAppearanceSection: React.FC<{
   disabled: boolean;
   onToggleHidden: (hidden: boolean) => void;
   onChangeAppearance: (patch: {
+    opacity?: number;
     backgroundColor?: string;
     backgroundImage?: string;
   }) => void;
@@ -800,42 +957,111 @@ export const ComponentAppearanceSection: React.FC<{
   disabled,
   onToggleHidden,
   onChangeAppearance,
-}) => (
-  <InspectorSection title="样式">
-    {hideable && (
-      <InspectorSwitchRow
-        label="隐藏"
-        checked={values.hidden}
-        disabled={disabled}
-        onCheckedChange={onToggleHidden}
-      />
-    )}
+}) => {
+  const opacity = clampOpacity(values.opacity ?? 100);
 
-    <InspectorPropertyRow label="背景颜色">
-      <InspectorColorControl
-        ariaLabel="背景颜色"
-        testIdPrefix="component-bg-color"
-        value={values.backgroundColor}
-        disabled={disabled}
-        onChange={(backgroundColor) => onChangeAppearance({ backgroundColor })}
-      />
-    </InspectorPropertyRow>
+  return (
+    <div className="flex flex-col gap-5 min-w-0">
+      <InspectorSection title="图层">
+        <div
+          className="flex items-center gap-2 min-w-0"
+          data-testid="component-layer-opacity-row"
+        >
+          <button
+            type="button"
+            disabled={disabled || !hideable}
+            aria-label={values.hidden ? '显示图层' : '隐藏图层'}
+            aria-pressed={!values.hidden}
+            data-testid="component-layer-visibility-btn"
+            onClick={() => onToggleHidden(!values.hidden)}
+            className="yp-touch-target inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[#6A7184] transition-colors hover:bg-[#F5F6F8] hover:text-[#1F293A] dark:text-muted-foreground dark:hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {values.hidden ? (
+              <EyeOff size={14} aria-hidden="true" />
+            ) : (
+              <Eye size={14} aria-hidden="true" />
+            )}
+          </button>
 
-    <InspectorImageDrillRow
-      projectId={projectId}
-      drillId="component-bg-image"
-      rowLabel="背景图片"
-      pickerLabel="背景图片"
-      testIdPrefix="component-bg-image"
-      value={values.backgroundImage}
-      disabled={disabled}
-      onChange={(backgroundImage) => onChangeAppearance({ backgroundImage })}
-    />
-  </InspectorSection>
-);
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            aria-label="不透明度"
+            data-testid="component-opacity-slider"
+            disabled={disabled}
+            value={opacity}
+            onChange={(e) =>
+              onChangeAppearance({ opacity: clampOpacity(Number(e.target.value)) })
+            }
+            className="h-1.5 flex-1 min-w-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50"
+          />
+
+          <div
+            className={`flex w-[64px] shrink-0 items-center px-2 ${FIGMA_PILL_BASE_CLASS} ${
+              disabled ? 'opacity-60' : ''
+            }`}
+          >
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              aria-label="不透明度百分比"
+              data-testid="component-opacity-input"
+              disabled={disabled}
+              value={opacity}
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                if (Number.isFinite(parsed)) {
+                  onChangeAppearance({ opacity: clampOpacity(parsed) });
+                }
+              }}
+              className="min-w-0 flex-1 bg-transparent text-right text-[12px] font-medium text-[#1F293A] dark:text-foreground focus:outline-none tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <span
+              aria-hidden="true"
+              className="ml-0.5 shrink-0 text-[12px] text-[#6A7184] dark:text-muted-foreground select-none"
+            >
+              %
+            </span>
+          </div>
+        </div>
+      </InspectorSection>
+
+      <InspectorSection title="背景填充">
+        <InspectorColorControl
+          ariaLabel="背景颜色"
+          testIdPrefix="component-bg-color"
+          value={values.backgroundColor}
+          fallbackColor="#FAF7F2"
+          disabled={disabled}
+          onChange={(backgroundColor) => onChangeAppearance({ backgroundColor })}
+        />
+
+        <InspectorImageDrillRow
+          projectId={projectId}
+          drillId="component-bg-image"
+          rowLabel="背景图"
+          pickerLabel="背景图片"
+          testIdPrefix="component-bg-image"
+          value={values.backgroundImage}
+          disabled={disabled}
+          onChange={(backgroundImage) => onChangeAppearance({ backgroundImage })}
+        />
+      </InspectorSection>
+    </div>
+  );
+};
 
 /**
- * 文本个性化 · 文本样式（颜色、字体、字号、对齐、加粗、斜体、字间距），严格单行展示（ADR-0207 / ADR-0208）。
+ * 文本个性化 · Figma 紧凑文本面板 + 文字填充（ADR-0211）：
+ * - Row 1: 字体（全宽下拉）
+ * - Row 2: `[字重 | 字号]`（双列）
+ * - Row 3: `[A 字间距 | 斜体]`（双列）
+ * - Row 4: 对齐分段条（左对齐 / 居中 / 右对齐）
+ * - 填充：Figma 单行颜色胶囊
  */
 export const ComponentTextStyleSection: React.FC<{
   labelPrefix: string;
@@ -845,105 +1071,148 @@ export const ComponentTextStyleSection: React.FC<{
 }> = ({ labelPrefix, values, disabled, onChange }) => {
   const isBold = values.fontWeight === 'bold';
   const isItalic = values.fontStyle === 'italic';
+  const activeAlign = values.textAlign ?? 'left';
 
   return (
-    <InspectorSection title="文本样式">
-      <InspectorPropertyRow label="颜色">
+    <div className="flex flex-col gap-5 min-w-0">
+      <InspectorSection title="文本">
+        <div className="flex flex-col gap-2 min-w-0">
+          {/* Row 1: 全宽字体选择 */}
+          <select
+            aria-label={`${labelPrefix}字体`}
+            data-testid="component-text-font-family"
+            disabled={disabled}
+            value={values.fontFamily}
+            onChange={(e) =>
+              onChange({ fontFamily: e.target.value as FrontMatterFontFamily })
+            }
+            className={`${FIGMA_PILL_BASE_CLASS} px-2.5 font-medium focus:outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60`}
+          >
+            {FRONT_MATTER_FONT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          {/* Row 2: 字重 + 字号 */}
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              aria-label={`${labelPrefix}字重`}
+              data-testid="component-text-font-weight"
+              disabled={disabled}
+              value={isBold ? 'bold' : 'normal'}
+              onChange={(e) =>
+                onChange({ fontWeight: e.target.value as BookFontWeight })
+              }
+              className={`${FIGMA_PILL_BASE_CLASS} px-2.5 font-medium focus:outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60`}
+            >
+              <option value="normal">常规</option>
+              <option value="bold">加粗</option>
+            </select>
+
+            <select
+              aria-label={`${labelPrefix}字号`}
+              data-testid="component-text-font-size"
+              disabled={disabled}
+              value={snapToChineseFontSize(values.fontSize)}
+              onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+              className={`${FIGMA_PILL_BASE_CLASS} px-2.5 font-medium tabular-nums focus:outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60`}
+            >
+              {CHINESE_FONT_SIZE_OPTIONS.map((opt) => (
+                <option key={opt.px} value={opt.px}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Row 3: 字间距 + 斜体 */}
+          <div className="grid grid-cols-2 gap-2">
+            <FigmaPrefixNumberPill
+              prefix="A"
+              ariaLabel={`${labelPrefix}字间距`}
+              testId="component-text-letter-spacing"
+              value={values.letterSpacing ?? 0}
+              unit="px"
+              min={-4}
+              max={40}
+              step={1}
+              placeholder="0"
+              disabled={disabled}
+              onChange={(raw) => {
+                const next = Number(raw);
+                if (Number.isFinite(next)) {
+                  onChange({
+                    letterSpacing: Math.max(-4, Math.min(40, next)),
+                  });
+                }
+              }}
+            />
+
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={`${labelPrefix}斜体`}
+              aria-pressed={isItalic}
+              data-testid="component-text-italic-btn"
+              onClick={() =>
+                onChange({ fontStyle: isItalic ? 'normal' : 'italic' })
+              }
+              className={`yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                isItalic
+                  ? 'border-primary/40 bg-primary/[0.08] text-primary'
+                  : 'border-transparent bg-[#F5F6F8] dark:bg-muted/60 text-[#4B5563] dark:text-muted-foreground hover:border-[#E2E4E9] hover:text-[#1F293A]'
+              }`}
+            >
+              <Italic size={13} aria-hidden="true" />
+              <span>斜体</span>
+            </button>
+          </div>
+
+          {/* Row 4: 对齐分段条 */}
+          <div
+            role="group"
+            aria-label={`${labelPrefix}对齐方式`}
+            className="grid grid-cols-3 gap-1 rounded-[6px] bg-[#F5F6F8] dark:bg-muted/60 p-0.5"
+          >
+            {TEXT_ALIGN_OPTIONS.map(({ value, label, Icon }) => {
+              const active = activeAlign === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={disabled}
+                  aria-label={label}
+                  title={label}
+                  aria-pressed={active}
+                  data-testid={`component-text-align-${value}`}
+                  onClick={() => onChange({ textAlign: value })}
+                  className={`yp-touch-target inline-flex h-7 cursor-pointer items-center justify-center rounded-[5px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    active
+                      ? 'bg-white dark:bg-card text-[#1F293A] dark:text-foreground shadow-xs'
+                      : 'text-[#6A7184] dark:text-muted-foreground hover:text-[#1F293A] dark:hover:text-foreground'
+                  }`}
+                >
+                  <Icon size={14} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </InspectorSection>
+
+      <InspectorSection title="填充">
         <InspectorColorControl
           ariaLabel={`${labelPrefix}颜色`}
           testIdPrefix="component-text-color"
           value={values.color}
+          fallbackColor="#1C1815"
           disabled={disabled}
           onChange={(color) => onChange({ color })}
         />
-      </InspectorPropertyRow>
-
-      <InspectorPropertyRow label="字体">
-        <select
-          aria-label={`${labelPrefix}字体`}
-          data-testid="component-text-font-family"
-          disabled={disabled}
-          value={values.fontFamily}
-          onChange={(e) =>
-            onChange({ fontFamily: e.target.value as FrontMatterFontFamily })
-          }
-          className={INSPECTOR_INPUT_CLASS}
-        >
-          {FRONT_MATTER_FONT_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </InspectorPropertyRow>
-
-      <InspectorPropertyRow label="字号">
-        <select
-          aria-label={`${labelPrefix}字号`}
-          data-testid="component-text-font-size"
-          disabled={disabled}
-          value={snapToChineseFontSize(values.fontSize)}
-          onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
-          className={INSPECTOR_INPUT_CLASS}
-        >
-          {CHINESE_FONT_SIZE_OPTIONS.map((opt) => (
-            <option key={opt.px} value={opt.px}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </InspectorPropertyRow>
-
-      <InspectorPropertyRow label="对齐">
-        <InspectorSegmentedControl
-          ariaLabel={`${labelPrefix}对齐方式`}
-          value={values.textAlign ?? 'left'}
-          disabled={disabled}
-          options={TEXT_ALIGN_OPTIONS}
-          onChange={(textAlign) => onChange({ textAlign })}
-        />
-      </InspectorPropertyRow>
-
-      <InspectorSwitchRow
-        label="加粗"
-        checked={isBold}
-        disabled={disabled}
-        onCheckedChange={(checked) =>
-          onChange({ fontWeight: checked ? 'bold' : 'normal' })
-        }
-      />
-
-      <InspectorSwitchRow
-        label="斜体"
-        checked={isItalic}
-        disabled={disabled}
-        onCheckedChange={(checked) =>
-          onChange({ fontStyle: checked ? 'italic' : 'normal' })
-        }
-      />
-
-      <InspectorPropertyRow label="字间距">
-        <InspectorSingleRowNumberInput
-          ariaLabel={`${labelPrefix}字间距`}
-          testId="component-text-letter-spacing"
-          value={values.letterSpacing ?? 0}
-          unit="px"
-          min={-4}
-          max={40}
-          step={1}
-          placeholder="0"
-          disabled={disabled}
-          onChange={(raw) => {
-            const next = Number(raw);
-            if (Number.isFinite(next)) {
-              onChange({
-                letterSpacing: Math.max(-4, Math.min(40, next)),
-              });
-            }
-          }}
-        />
-      </InspectorPropertyRow>
-    </InspectorSection>
+      </InspectorSection>
+    </div>
   );
 };
 

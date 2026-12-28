@@ -274,18 +274,20 @@ export const BookFlipReaderSpreadView: React.FC<
 
   return (
     <>
-      {/* Left Floating Page-Turn Arrow */}
-      <button
-        type="button"
-        onClick={() => onGoSide('left')}
-        disabled={!canGoLeft}
-        data-testid="flip-reader-left-arrow"
-        title={leftDelta > 0 ? '下一页 (←)' : '上一页 (←)'}
-        aria-label={leftDelta > 0 ? '下一页' : '上一页'}
-        className="fixed md:absolute left-3 md:left-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-[background-color,border-color,color,opacity] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <ChevronLeft size={22} />
-      </button>
+      {/* Left Floating Page-Turn Arrow (hidden in single-page design mode, ADR-0211) */}
+      {!designMode && (
+        <button
+          type="button"
+          onClick={() => onGoSide('left')}
+          disabled={!canGoLeft}
+          data-testid="flip-reader-left-arrow"
+          title={leftDelta > 0 ? '下一页 (←)' : '上一页 (←)'}
+          aria-label={leftDelta > 0 ? '下一页' : '上一页'}
+          className="fixed md:absolute left-3 md:left-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-[background-color,border-color,color,opacity] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronLeft size={22} />
+        </button>
+      )}
 
       {/* Book Spread Container */}
       <div
@@ -365,8 +367,8 @@ export const BookFlipReaderSpreadView: React.FC<
           </div>
         )}
 
-        {/* Clickable Left/Right Outer Edge Hotspots */}
-        {canGoLeft && (
+        {/* Clickable Left/Right Outer Edge Hotspots (hidden in design mode) */}
+        {!designMode && canGoLeft && (
           <button
             type="button"
             tabIndex={-1}
@@ -375,7 +377,7 @@ export const BookFlipReaderSpreadView: React.FC<
             className="absolute left-0 top-0 bottom-0 w-10 cursor-pointer bg-transparent hover:bg-black/[0.03] transition-colors"
           />
         )}
-        {canGoRight && (
+        {!designMode && canGoRight && (
           <button
             type="button"
             tabIndex={-1}
@@ -386,18 +388,20 @@ export const BookFlipReaderSpreadView: React.FC<
         )}
       </div>
 
-      {/* Right Floating Page-Turn Arrow */}
-      <button
-        type="button"
-        onClick={() => onGoSide('right')}
-        disabled={!canGoRight}
-        data-testid="flip-reader-right-arrow"
-        title={rightDelta > 0 ? '下一页 (→)' : '上一页 (→)'}
-        aria-label={rightDelta > 0 ? '下一页' : '上一页'}
-        className="fixed md:absolute right-3 md:right-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-[background-color,border-color,color,opacity] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <ChevronRight size={22} />
-      </button>
+      {/* Right Floating Page-Turn Arrow (hidden in single-page design mode, ADR-0211) */}
+      {!designMode && (
+        <button
+          type="button"
+          onClick={() => onGoSide('right')}
+          disabled={!canGoRight}
+          data-testid="flip-reader-right-arrow"
+          title={rightDelta > 0 ? '下一页 (→)' : '上一页 (→)'}
+          aria-label={rightDelta > 0 ? '下一页' : '上一页'}
+          className="fixed md:absolute right-3 md:right-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-[background-color,border-color,color,opacity] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRight size={22} />
+        </button>
+      )}
     </>
   );
 };

@@ -60,7 +60,9 @@ export interface CoreFrontMatterPayload {
     subtitle?: string;
     volumeNo?: string;
     volumeTitle?: string;
+    backgroundColor?: string;
     backgroundImageUrl?: string;
+    direction?: "vertical" | "horizontal";
     sealText?: string;
     editor?: string;
     responsibleEditor?: string;

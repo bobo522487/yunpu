@@ -2,6 +2,7 @@ import React from 'react';
 import { Check } from 'lucide-react';
 import type {
   BookFrontMatterStyle,
+  BookWritingDirection,
   FrontMatterBgPageKey,
 } from '@yunpu/shared';
 import { FormSelect } from '@/components/ui/form-select';
@@ -28,6 +29,10 @@ import {
   COVER_TEMPLATE_CARDS,
   TITLE_TEMPLATE_CARDS,
 } from '../components/frontMatterFields';
+import {
+  BookPageCommonPropertySections,
+  type PagePresetOption,
+} from '../components/BookPageCommonPropertySections';
 import { TITLE_PAGE_VISIBILITY_OPTIONS } from '../domain/bookFrontMatter';
 import type {
   FrontMatterFormValues,
@@ -68,6 +73,14 @@ export interface FrontMatterSettingsFormProps {
   onChangeBgImage: (
     pageKey: FrontMatterBgPageKey,
     url: string | undefined,
+  ) => void;
+  onChangeBgColor?: (
+    pageKey: FrontMatterBgPageKey,
+    color: string | undefined,
+  ) => void;
+  onChangePageDirection?: (
+    pageKey: FrontMatterBgPageKey,
+    direction: BookWritingDirection | undefined,
   ) => void;
   onUploadFile: WorkbenchAssetUploader;
   onFocusSpread: (spreadId: UnifiedPreviewSpreadId) => void;
@@ -215,6 +228,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   onChangeStyle,
   onChangeBgMode,
   onChangeBgImage,
+  onChangeBgColor,
+  onChangePageDirection,
   onUploadFile,
   onFocusSpread,
 }) => {
@@ -254,6 +269,172 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
       onFocus={() => onFocusSpread(spreadId)}
     />
   );
+
+  if (surfaceMode === 'page_visual' && visiblePage) {
+    const spreadByPage: Record<FrontMatterBgPageKey, UnifiedPreviewSpreadId> = {
+      cover: 'cover',
+      cover_inside: 'cover_inside_title',
+      title_page: 'cover_inside_title',
+      copyright: 'copyright_toc',
+      back_cover_inside: 'back_cover_inside',
+      back_cover: 'back_cover',
+    };
+    const spreadId = spreadByPage[visiblePage];
+    const coverPresetOptions: readonly PagePresetOption[] = COVER_TEMPLATE_CARDS.map(
+      (c) => ({ value: c.value, label: c.label }),
+    );
+    const titlePresetOptions: readonly PagePresetOption[] = TITLE_TEMPLATE_CARDS.map(
+      (c) => ({ value: c.value, label: c.label }),
+    );
+    const isCoverGroup = visiblePage === 'cover' || visiblePage === 'back_cover';
+    const isTitleGroup =
+      visiblePage === 'title_page' || visiblePage === 'copyright';
+    const presetOptions: readonly PagePresetOption[] = isCoverGroup
+      ? coverPresetOptions
+      : isTitleGroup
+        ? titlePresetOptions
+        : visiblePage === 'cover_inside'
+          ? [{ value: 'cover_inside', label: '封面封二（内衬）' }]
+          : [{ value: 'back_cover_inside', label: '封底封三（内衬）' }];
+    const presetValue = isCoverGroup
+      ? values.coverStyle
+      : isTitleGroup
+        ? values.titleStyle
+        : visiblePage;
+    const defaultTitleByPage: Record<FrontMatterBgPageKey, string> = {
+      cover: values.bookName || '封面封一',
+      cover_inside: '封面封二',
+      title_page: values.bookName || '扉页正面',
+      copyright: '扉页反面（牌记）',
+      back_cover_inside: '封底封三',
+      back_cover: '封底封四',
+    };
+    const isTitleEditable =
+      visiblePage === 'cover' || visiblePage === 'title_page';
+    const defaultDirection: BookWritingDirection =
+      visiblePage === 'cover' || visiblePage === 'title_page'
+        ? values.coverStyle === 'modern' || values.titleStyle === 'modern'
+          ? 'horizontal'
+          : 'vertical'
+        : 'horizontal';
+    const currentBgImage =
+      values.customPageBgModes[visiblePage] === 'custom'
+        ? values.customPageImages[visiblePage]
+        : undefined;
+
+    return (
+      <section
+        ref={sectionRef}
+        role="tabpanel"
+        aria-label="封面扉页"
+        data-testid={sectionTestId}
+        className="flex flex-col gap-5 pb-16 min-w-0"
+        onPointerDown={() => onFocusSpread(spreadId)}
+      >
+        <BookPageCommonPropertySections
+          pageId={visiblePage}
+          disabled={disabled}
+          presetOptions={presetOptions}
+          presetValue={presetValue}
+          onChangePreset={(nextPreset) => {
+            onFocusSpread(spreadId);
+            if (isCoverGroup) {
+              onChangeStyle({ coverStyle: nextPreset as BookFrontMatterStyle }, true);
+            } else if (isTitleGroup) {
+              onChangeStyle({ titleStyle: nextPreset as BookFrontMatterStyle }, true);
+            }
+          }}
+          titleValue={defaultTitleByPage[visiblePage]}
+          titleReadOnly={!isTitleEditable}
+          onChangeTitle={
+            isTitleEditable
+              ? (next) => onChangeText({ bookName: next })
+              : undefined
+          }
+          onBlurTitle={isTitleEditable ? onFlushText : undefined}
+          extraPageRows={
+            visiblePage === 'cover' ? (
+              <>
+                <InspectorPropertyRow label="纹样">
+                  <FormSelect
+                    ariaLabel="封面纹样"
+                    disabled={disabled}
+                    value={values.coverPattern}
+                    options={COVER_PATTERN_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                    onValueChange={(v) => {
+                      onFocusSpread('cover');
+                      onChangeStyle({ coverPattern: v as CoverPatternId }, true);
+                    }}
+                  />
+                </InspectorPropertyRow>
+                <InspectorPropertyRow label="题签">
+                  <InspectorSegmentedControl
+                    ariaLabel="封面题签样式"
+                    value={values.coverTitleSlipStyle}
+                    disabled={disabled}
+                    options={COVER_TITLE_SLIP_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
+                    onChange={(next) => {
+                      onFocusSpread('cover');
+                      onChangeStyle(
+                        { coverTitleSlipStyle: next as CoverTitleSlipStyle },
+                        true,
+                      );
+                    }}
+                  />
+                </InspectorPropertyRow>
+              </>
+            ) : visiblePage === 'back_cover' ? (
+              <InspectorPropertyRow label="纹样">
+                <FormSelect
+                  ariaLabel="封底纹样"
+                  disabled={disabled}
+                  value={values.coverPattern}
+                  options={COVER_PATTERN_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                  onValueChange={(v) => {
+                    onFocusSpread('back_cover');
+                    onChangeStyle({ coverPattern: v as CoverPatternId }, true);
+                  }}
+                />
+              </InspectorPropertyRow>
+            ) : undefined
+          }
+          directionValue={
+            values.customPageDirections?.[visiblePage] ?? defaultDirection
+          }
+          onChangeDirection={(dir) => {
+            onFocusSpread(spreadId);
+            onChangePageDirection?.(visiblePage, dir);
+          }}
+          backgroundColor={values.customPageBackgroundColors?.[visiblePage]}
+          onChangeBackgroundColor={(color) => {
+            onFocusSpread(spreadId);
+            onChangeBgColor?.(visiblePage, color);
+          }}
+          backgroundImage={currentBgImage}
+          onChangeBackgroundImage={(url) => {
+            onFocusSpread(spreadId);
+            if (url) {
+              onChangeBgMode(visiblePage, 'custom');
+              onChangeBgImage(visiblePage, url);
+            } else {
+              onChangeBgMode(visiblePage, 'default');
+              onChangeBgImage(visiblePage, undefined);
+            }
+          }}
+          onUploadFile={(file) => onUploadFile(file, `${visiblePage}-bg`)}
+        />
+      </section>
+    );
+  }
 
   return (
     <section

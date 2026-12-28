@@ -10,6 +10,7 @@ import {
   isFrontMatterScenePageType,
 } from '../domain/frontMatterScene';
 import { resolveArticleEffectiveLayout } from '../domain/bookArticleLayoutOverride';
+import { isCoverBgPresetToken, resolveCoverBgImageUrl } from '../domain/bookCoverBgPresets';
 import { buildPageRenderScene } from '../domain/bookPageScene';
 import {
   getBookFontStack,
@@ -156,11 +157,33 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       })()
     : undefined;
 
+  const articleBgColor =
+    effectivePage.type === 'article'
+      ? effectivePage.articleLayoutOverride?.backgroundColor
+      : undefined;
+  const articleBgImageRaw =
+    effectivePage.type === 'article'
+      ? effectivePage.articleLayoutOverride?.backgroundImage
+      : undefined;
+  const articleBgImageUrl = articleBgImageRaw
+    ? isCoverBgPresetToken(articleBgImageRaw)
+      ? resolveCoverBgImageUrl(articleBgImageRaw)
+      : articleBgImageRaw
+    : undefined;
+
   const pageMarginStyle: React.CSSProperties = {
     paddingTop: `${previewGeometry.marginTopPx}px`,
     paddingBottom: `${previewGeometry.marginBottomPx}px`,
     paddingLeft: `${previewGeometry.marginLeftPx}px`,
     paddingRight: `${previewGeometry.marginRightPx}px`,
+    ...(articleBgColor ? { backgroundColor: articleBgColor } : {}),
+    ...(articleBgImageUrl
+      ? {
+          backgroundImage: `url("${articleBgImageUrl}")`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : {}),
   };
 
   const registerRenderContext = isLineageTablePage

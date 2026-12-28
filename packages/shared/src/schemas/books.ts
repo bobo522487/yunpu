@@ -140,6 +140,10 @@ export const ArticleLayoutOverrideSchema = z.object({
   endWithEvenPage: z.boolean().optional(),
   fontSizeDeltaPt: z.number().min(-2).max(2).optional(),
   lineHeightDelta: z.number().min(-0.2).max(0.2).optional(),
+  // ADR-0208：统一页面属性（排向、背景颜色、背景图片）
+  direction: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  backgroundColor: z.string().max(32).optional(),
+  backgroundImage: z.string().max(1000).optional(),
 });
 export type ArticleLayoutOverride = z.infer<typeof ArticleLayoutOverrideSchema>;
 
@@ -305,6 +309,11 @@ export const CatalogCanvasPageNodeSchema = z.object({
   inToc: z.boolean().optional(),
   pageBreakBefore: z.boolean().optional(),
   gridLayout: z.enum(BOOK_CANVAS_GRID_LAYOUTS).optional(),
+  // ADR-0208：统一页面属性（预设、排向、背景颜色、背景图片）
+  preset: z.string().max(60).optional(),
+  direction: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  backgroundColor: z.string().max(32).optional(),
+  backgroundImage: z.string().max(1000).optional(),
   widgets: z.array(BookWidgetInstanceSchema).max(24),
 });
 export type CatalogCanvasPageNode = z.infer<typeof CatalogCanvasPageNodeSchema>;
@@ -475,6 +484,26 @@ export const FrontMatterBgImagesSchema = z.object({
   title_page: z.string().max(1000).optional(),
   copyright: z.string().max(1000).optional(),
 });
+export const FrontMatterBgColorsSchema = z.object({
+  cover: z.string().max(32).optional(),
+  cover_inside: z.string().max(32).optional(),
+  back_cover_inside: z.string().max(32).optional(),
+  back_cover: z.string().max(32).optional(),
+  title_page: z.string().max(32).optional(),
+  copyright: z.string().max(32).optional(),
+});
+export type FrontMatterBgColors = z.infer<typeof FrontMatterBgColorsSchema>;
+export const FrontMatterPageDirectionsSchema = z.object({
+  cover: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  cover_inside: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  back_cover_inside: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  back_cover: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  title_page: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  copyright: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+});
+export type FrontMatterPageDirections = z.infer<
+  typeof FrontMatterPageDirectionsSchema
+>;
 
 export const BookBiographyItemFormatSchema = z.object({
   dateStyle: z.enum(BOOK_BIOGRAPHY_DATE_STYLES).optional(),
@@ -622,6 +651,8 @@ export const BookPublishingMetaSchema = z.object({
   volumeTitle: z.string().max(80).optional(),
   customPageBgModes: FrontMatterBgModesSchema.optional(),
   customPageImages: FrontMatterBgImagesSchema.optional(),
+  customPageBackgroundColors: FrontMatterBgColorsSchema.optional(),
+  customPageDirections: FrontMatterPageDirectionsSchema.optional(),
   coverInsideText: z.string().max(600).optional(),
   backCoverInsideText: z.string().max(600).optional(),
   bookFormat: z.string().max(60).optional(),
@@ -758,6 +789,8 @@ export const FamilyFrontMatterDefaultsSchema = z.object({
   volumeTitle: z.string().max(80).optional(),
   customPageBgModes: FrontMatterBgModesSchema.optional(),
   customPageImages: FrontMatterBgImagesSchema.optional(),
+  customPageBackgroundColors: FrontMatterBgColorsSchema.optional(),
+  customPageDirections: FrontMatterPageDirectionsSchema.optional(),
   showCopyrightQr: z.boolean().optional(),
   copyrightQrImageUrl: z.string().max(1000).optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),

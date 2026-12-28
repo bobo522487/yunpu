@@ -8,12 +8,16 @@ import { BOOK_STYLE_PRESETS } from '../domain/bookLayoutPresets';
 import {
   applyBookOverrideLayoutPatch,
   applyBookOverrideLineageStyle,
+  applyBookOverridePageBgColor,
   applyBookOverridePageBgImage,
+  applyBookOverridePageDirection,
   applyBookOverridePageBgMode,
   applyBookStylePreset,
   applyFamilyLayoutPatch,
   applyLineageStyleOrthogonal,
+  applyPageBgColor,
   applyPageBgImage,
+  applyPageDirection,
   applyPageBgMode,
   clampSplitPercent,
   DEFAULT_SPLIT_PERCENT,
@@ -378,5 +382,34 @@ describe('createWorkbenchScopeAdapter (family & book dual adapters)', () => {
     expect(persisted).toHaveLength(1);
     expect(persisted[0]?.replace).toBe(true);
     expect(resetNotified).toBe(true);
+  });
+
+  it('merges customPageBackgroundColors and customPageDirections per page across family and book scopes (ADR-0208)', () => {
+    const fam1 = applyPageBgColor(DEFAULT_FAMILY_LAYOUT, 'cover', '#132220');
+    const fam2 = applyPageDirection(fam1, 'cover', 'horizontal');
+    expect(fam2.frontMatterDefaults?.customPageBackgroundColors).toEqual({
+      cover: '#132220',
+    });
+    expect(fam2.frontMatterDefaults?.customPageDirections).toEqual({
+      cover: 'horizontal',
+    });
+    const famForm = resolveFamilyFrontMatterFormValues(fam2, '毛台陈氏', 2026);
+    expect(famForm.customPageBackgroundColors.cover).toBe('#132220');
+    expect(famForm.customPageDirections.cover).toBe('horizontal');
+
+    const draft: BookWorkbenchDraft = {
+      bookName: '总谱',
+      volumeNo: '卷一',
+      editor: '',
+      compilationDate: '',
+      startPageNo: 1,
+      publishingMeta: {},
+    };
+    const b1 = applyBookOverridePageBgColor(draft, 'title_page', '#FAF7F2');
+    const b2 = applyBookOverridePageDirection(b1, 'title_page', 'vertical');
+    expect(b2.publishingMeta.customPageBackgroundColors?.title_page).toBe(
+      '#FAF7F2',
+    );
+    expect(b2.publishingMeta.customPageDirections?.title_page).toBe('vertical');
   });
 });

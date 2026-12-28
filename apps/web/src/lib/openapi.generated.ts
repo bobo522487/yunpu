@@ -95,6 +95,9 @@ export interface OpenApiComponents {
     endWithEvenPage?: boolean;
     fontSizeDeltaPt?: number;
     lineHeightDelta?: number;
+    direction?: "vertical" | "horizontal";
+    backgroundColor?: string;
+    backgroundImage?: string;
   };
   ArticleMediaLibraryPayloadSchema: {
     folders: Array<OpenApiComponents["FolderSchema"]>;
@@ -452,6 +455,8 @@ export interface OpenApiComponents {
     volumeTitle?: string;
     customPageBgModes?: OpenApiComponents["FrontMatterBgModesSchema"];
     customPageImages?: OpenApiComponents["FrontMatterBgImagesSchema"];
+    customPageBackgroundColors?: OpenApiComponents["FrontMatterBgColorsSchema"];
+    customPageDirections?: OpenApiComponents["FrontMatterPageDirectionsSchema"];
     coverInsideText?: string;
     backCoverInsideText?: string;
     bookFormat?: string;
@@ -604,6 +609,10 @@ export interface OpenApiComponents {
     inToc?: boolean;
     pageBreakBefore?: boolean;
     gridLayout?: "single" | "two_col" | "hero_two_col";
+    preset?: string;
+    direction?: "vertical" | "horizontal";
+    backgroundColor?: string;
+    backgroundImage?: string;
     widgets: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
   };
   CatalogChapterNodeSchema: {
@@ -1216,6 +1225,8 @@ export interface OpenApiComponents {
     volumeTitle?: string;
     customPageBgModes?: OpenApiComponents["FrontMatterBgModesSchema"];
     customPageImages?: OpenApiComponents["FrontMatterBgImagesSchema"];
+    customPageBackgroundColors?: OpenApiComponents["FrontMatterBgColorsSchema"];
+    customPageDirections?: OpenApiComponents["FrontMatterPageDirectionsSchema"];
     showCopyrightQr?: boolean;
     copyrightQrImageUrl?: string;
     hiddenFields?: Array<string>;
@@ -1325,6 +1336,14 @@ export interface OpenApiComponents {
     createdAt: OpenApiComponents["IsoDateTime"];
     updatedAt: OpenApiComponents["IsoDateTime"];
   };
+  FrontMatterBgColorsSchema: {
+    cover?: string;
+    cover_inside?: string;
+    back_cover_inside?: string;
+    back_cover?: string;
+    title_page?: string;
+    copyright?: string;
+  };
   FrontMatterBgImagesSchema: {
     cover?: string;
     cover_inside?: string;
@@ -1358,6 +1377,14 @@ export interface OpenApiComponents {
     backgroundImage?: string;
   };
   FrontMatterFontFamilySchema: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
+  FrontMatterPageDirectionsSchema: {
+    cover?: "vertical" | "horizontal";
+    cover_inside?: "vertical" | "horizontal";
+    back_cover_inside?: "vertical" | "horizontal";
+    back_cover?: "vertical" | "horizontal";
+    title_page?: "vertical" | "horizontal";
+    copyright?: "vertical" | "horizontal";
+  };
   GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "UNSUPPORTED_RECORD_SKIPPED" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";
   GedcomDiagnosticSchema: {
     severity: OpenApiComponents["GedcomDiagnosticSeveritySchema"];

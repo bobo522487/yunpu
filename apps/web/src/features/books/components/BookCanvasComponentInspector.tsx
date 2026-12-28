@@ -29,6 +29,7 @@ import {
   ComponentAppearanceSection,
   ComponentBoxGeometrySection,
   ComponentTextStyleSection,
+  InspectorMultilineTextDrillRow,
 } from './BookComponentCommonPropertySections';
 
 export interface BookCanvasComponentInspectorProps {
@@ -48,10 +49,11 @@ export interface BookCanvasComponentInspectorProps {
 }
 
 /**
- * 右侧检查器单组件聚焦视图（ADR-0201 / ADR-0207）：
- * - 统一呈现：位置（X/Y mm）→ 尺寸（宽/高 mm）→ 样式（隐藏、背景颜色、背景图片）；
+ * 右侧检查器单组件聚焦视图（ADR-0201 / ADR-0207 / ADR-0208）：
+ * - 严格遵循人物详情检查器单行 UI/UE 规范（`inspector-primitives.tsx`）；
+ * - 统一呈现：位置（起点 X / 起点 Y）→ 尺寸（宽度 / 高度）→ 样式（隐藏 / 背景颜色 / 背景图片）；
  * - 文本类族谱组件紧随呈现：文本内容 + 文本样式（颜色、字体、字号、对齐、加粗、斜体、字间距）；
- * - 带覆写状态点与一键「恢复默认」。
+ * - 带覆写状态提示与一键「恢复默认」。
  */
 export const BookCanvasComponentInspector: React.FC<
   BookCanvasComponentInspectorProps
@@ -103,7 +105,7 @@ export const BookCanvasComponentInspector: React.FC<
   return (
     <div
       data-testid="book-canvas-component-inspector"
-      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background border-l border-[#E7E7E9] dark:border-border"
+      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background"
     >
       <InspectorHeaderBar
         testId="book-canvas-component-inspector-header"
@@ -111,41 +113,33 @@ export const BookCanvasComponentInspector: React.FC<
         title={spec.label}
         backLabel={spec.pageLabel}
         onBack={onBackToPage}
-      />
-
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 space-y-5">
-        {/* 覆写状态与一键恢复 */}
-        <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3 text-[12px]">
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            {styleOverrideActive ? (
-              <>
-                <span
-                  data-testid="canvas-style-override-dot"
-                  className="h-2 w-2 rounded-full bg-primary"
-                />
-                <span className="font-medium text-primary">
-                  已覆盖全书默认
-                </span>
-              </>
-            ) : (
-              <span>跟随全书默认主题</span>
-            )}
-          </span>
-
-          {styleOverrideActive && canWrite && (
+        action={
+          styleOverrideActive && canWrite ? (
             <button
               type="button"
               data-testid="canvas-style-reset-btn"
               onClick={() => onUpdateStyle(spec.id, null)}
-              className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[12px] font-medium text-primary transition-[background-color] duration-150 hover:bg-primary/10"
+              className="yp-touch-target inline-flex h-7 cursor-pointer items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
             >
               <RotateCcw size={12} aria-hidden="true" />
               <span>恢复默认</span>
             </button>
-          )}
-        </div>
+          ) : undefined
+        }
+      />
 
-        {/* 通用属性：位置（X/Y）与尺寸（宽/高） */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">
+        {styleOverrideActive && (
+          <div className="flex items-center gap-1.5 text-[12px] text-primary">
+            <span
+              data-testid="canvas-style-override-dot"
+              className="h-2 w-2 rounded-full bg-primary"
+            />
+            <span className="font-medium">已覆盖全书默认样式</span>
+          </div>
+        )}
+
+        {/* 通用属性：位置（起点 X / 起点 Y）与尺寸（宽度 / 高度） */}
         <ComponentBoxGeometrySection
           values={{
             x: resolvedTypography.x,
@@ -174,19 +168,24 @@ export const BookCanvasComponentInspector: React.FC<
         {/* 文本内容（绑定谱书元数据） */}
         {spec.textBinding && (
           <InspectorSection title="文本内容">
-            <InspectorPropertyRow label={spec.label}>
-              {spec.multiline ? (
-                <textarea
-                  rows={3}
-                  data-testid="canvas-inspector-text-input"
-                  value={draftText}
-                  disabled={!canWrite}
-                  placeholder={spec.placeholder ?? `请输入${spec.label}`}
-                  onChange={(e) => setDraftText(e.target.value)}
-                  onBlur={commitIfChanged}
-                  className={`${INSPECTOR_INPUT_CLASS} h-auto py-1.5`}
-                />
-              ) : (
+            {spec.multiline ? (
+              <InspectorMultilineTextDrillRow
+                drillId={`canvas-text-${spec.id}`}
+                rowLabel="内容"
+                title={spec.label}
+                testId="canvas-inspector-text-input"
+                value={draftText}
+                placeholder={spec.placeholder ?? `请输入${spec.label}`}
+                disabled={!canWrite}
+                onChange={(next) => {
+                  setDraftText(next);
+                  if (canWrite) {
+                    onCommitText(spec.id, next.trim());
+                  }
+                }}
+              />
+            ) : (
+              <InspectorPropertyRow label="内容">
                 <input
                   type="text"
                   data-testid="canvas-inspector-text-input"
@@ -202,8 +201,8 @@ export const BookCanvasComponentInspector: React.FC<
                   }}
                   className={INSPECTOR_INPUT_CLASS}
                 />
-              )}
-            </InspectorPropertyRow>
+              </InspectorPropertyRow>
+            )}
           </InspectorSection>
         )}
 

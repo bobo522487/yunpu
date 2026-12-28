@@ -59,6 +59,7 @@ import {
 } from '../domain/bookArticleLayoutOverride';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import { BookCanvasPageInspector } from './BookCanvasPageInspector';
+import { BookPageCommonPropertySections } from './BookPageCommonPropertySections';
 import { BookPageComponentList } from './BookPageComponentList';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
@@ -132,7 +133,7 @@ const InspectorPaneShell: React.FC<{
         data-testid="book-inspector-upper-pane"
         className="flex-1 min-h-0 flex flex-col overflow-hidden"
       >
-        {!hideHeader && (
+        {(!hideHeader || Boolean(activeDrill)) && (
           <InspectorHeaderBar
             testId="book-contextual-edit-header"
             section={section}
@@ -265,220 +266,240 @@ const InlineArticleInspectorPanel: React.FC<{
           </InspectorPropertyRow>
         </InspectorSection>
 
-        {/* 本册编排属性 */}
-        <InspectorSection title="本册编排属性">
-          <InspectorPropertyRow
-            label="入册显示名"
-            htmlFor="book-article-display-title"
-            labelClassName="w-[72px]"
-          >
-            <input
-              id="book-article-display-title"
-              type="text"
-              data-testid="book-article-display-title-input"
-              disabled={disabled}
-              value={displayTitle}
-              onChange={(e) => setDisplayTitle(e.target.value)}
-              onBlur={commitDisplayTitle}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  commitDisplayTitle();
+        {/* 统一页面属性：页面 / 布局 / 样式（ADR-0208） */}
+        <BookPageCommonPropertySections
+          pageId={`article-${node.id}`}
+          projectId={projectId}
+          disabled={disabled}
+          titleValue={displayTitle}
+          onChangeTitle={setDisplayTitle}
+          onBlurTitle={commitDisplayTitle}
+          extraPageRows={
+            <>
+              <InspectorSwitchRow
+                id="book-article-in-toc"
+                testId="book-article-in-toc-switch"
+                label="收录目录"
+                disabled={disabled}
+                checked={node.inToc !== false}
+                onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
+              />
+              <InspectorSwitchRow
+                id="book-article-page-break"
+                testId="book-article-page-break-switch"
+                label="篇前换页"
+                disabled={disabled}
+                checked={Boolean(node.pageBreakBefore)}
+                onCheckedChange={(checked) =>
+                  onUpdateNode({ pageBreakBefore: checked })
                 }
-              }}
-              className={INSPECTOR_INPUT_CLASS}
-            />
-          </InspectorPropertyRow>
-
-          <InspectorSwitchRow
-            id="book-article-in-toc"
-            testId="book-article-in-toc-switch"
-            label="收录至目录"
-            disabled={disabled}
-            checked={node.inToc !== false}
-            onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
-          />
-
-          <InspectorSwitchRow
-            id="book-article-page-break"
-            testId="book-article-page-break-switch"
-            label="篇前另起一页"
-            disabled={disabled}
-            checked={Boolean(node.pageBreakBefore)}
-            onCheckedChange={(checked) =>
-              onUpdateNode({ pageBreakBefore: checked })
-            }
-          />
-        </InspectorSection>
-
-        {/* 单篇轻量版式微调（ADR-0205） */}
-        <InspectorSection
-          title="篇级版式微调"
-          action={
-            hasActiveArticleLayoutOverride(node.layoutOverride) && !disabled ? (
-              <button
-                type="button"
-                data-testid="book-article-override-reset-btn"
-                onClick={() => onUpdateNode({ layoutOverride: null })}
-                className="text-xs text-primary hover:underline cursor-pointer"
-              >
-                恢复跟随全书
-              </button>
-            ) : undefined
+              />
+            </>
           }
-        >
-          <InspectorSwitchRow
-            id="book-article-start-odd"
-            testId="book-article-start-odd-switch"
-            label="篇首奇数页起排"
-            disabled={disabled}
-            checked={Boolean(node.layoutOverride?.startOnOddPage)}
-            onCheckedChange={(checked) =>
-              onUpdateNode({
-                layoutOverride:
-                  normalizeArticleLayoutOverride({
-                    ...node.layoutOverride,
-                    startOnOddPage: checked,
-                  }) ?? null,
-              })
-            }
-          />
+          directionValue={
+            node.layoutOverride?.direction ??
+            (book.layoutConfig.lineageStyle === 'modern_double'
+              ? 'horizontal'
+              : 'vertical')
+          }
+          onChangeDirection={(direction) =>
+            onUpdateNode({
+              layoutOverride:
+                normalizeArticleLayoutOverride({
+                  ...node.layoutOverride,
+                  direction,
+                }) ?? null,
+            })
+          }
+          extraLayoutRows={
+            <>
+              <InspectorSwitchRow
+                id="book-article-start-odd"
+                testId="book-article-start-odd-switch"
+                label="奇数页起排"
+                disabled={disabled}
+                checked={Boolean(node.layoutOverride?.startOnOddPage)}
+                onCheckedChange={(checked) =>
+                  onUpdateNode({
+                    layoutOverride:
+                      normalizeArticleLayoutOverride({
+                        ...node.layoutOverride,
+                        startOnOddPage: checked,
+                      }) ?? null,
+                  })
+                }
+              />
 
-          <InspectorSwitchRow
-            id="book-article-end-even"
-            testId="book-article-end-even-switch"
-            label="篇末凑偶数面"
-            disabled={disabled}
-            checked={Boolean(node.layoutOverride?.endWithEvenPage)}
-            onCheckedChange={(checked) =>
-              onUpdateNode({
-                layoutOverride:
-                  normalizeArticleLayoutOverride({
-                    ...node.layoutOverride,
-                    endWithEvenPage: checked,
-                  }) ?? null,
-              })
-            }
-          />
+              <InspectorSwitchRow
+                id="book-article-end-even"
+                testId="book-article-end-even-switch"
+                label="偶数面收尾"
+                disabled={disabled}
+                checked={Boolean(node.layoutOverride?.endWithEvenPage)}
+                onCheckedChange={(checked) =>
+                  onUpdateNode({
+                    layoutOverride:
+                      normalizeArticleLayoutOverride({
+                        ...node.layoutOverride,
+                        endWithEvenPage: checked,
+                      }) ?? null,
+                  })
+                }
+              />
 
-          <InspectorPropertyRow label="字号微调" labelClassName="w-[72px]">
-            <div className="flex items-center justify-between gap-1.5">
-              <button
-                type="button"
-                data-testid="book-article-font-delta-dec"
-                disabled={
-                  disabled ||
-                  (node.layoutOverride?.fontSizeDeltaPt ?? 0) <=
-                    ARTICLE_FONT_SIZE_DELTA_MIN
-                }
-                onClick={() =>
-                  onUpdateNode({
-                    layoutOverride:
-                      normalizeArticleLayoutOverride({
-                        ...node.layoutOverride,
-                        fontSizeDeltaPt:
-                          (node.layoutOverride?.fontSizeDeltaPt ?? 0) -
-                          ARTICLE_FONT_SIZE_DELTA_STEP,
-                      }) ?? null,
-                  })
-                }
-                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
-              >
-                -
-              </button>
-              <span
-                data-testid="book-article-font-delta-value"
-                className="flex-1 text-center text-xs font-mono tabular-nums text-foreground"
-              >
-                {node.layoutOverride?.fontSizeDeltaPt
-                  ? `${node.layoutOverride.fontSizeDeltaPt > 0 ? '+' : ''}${node.layoutOverride.fontSizeDeltaPt}pt`
-                  : '跟随全书'}
-              </span>
-              <button
-                type="button"
-                data-testid="book-article-font-delta-inc"
-                disabled={
-                  disabled ||
-                  (node.layoutOverride?.fontSizeDeltaPt ?? 0) >=
-                    ARTICLE_FONT_SIZE_DELTA_MAX
-                }
-                onClick={() =>
-                  onUpdateNode({
-                    layoutOverride:
-                      normalizeArticleLayoutOverride({
-                        ...node.layoutOverride,
-                        fontSizeDeltaPt:
-                          (node.layoutOverride?.fontSizeDeltaPt ?? 0) +
-                          ARTICLE_FONT_SIZE_DELTA_STEP,
-                      }) ?? null,
-                  })
-                }
-                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
-              >
-                +
-              </button>
-            </div>
-          </InspectorPropertyRow>
+              <InspectorPropertyRow label="字号微调">
+                <div className="flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="book-article-font-delta-dec"
+                    disabled={
+                      disabled ||
+                      (node.layoutOverride?.fontSizeDeltaPt ?? 0) <=
+                        ARTICLE_FONT_SIZE_DELTA_MIN
+                    }
+                    onClick={() =>
+                      onUpdateNode({
+                        layoutOverride:
+                          normalizeArticleLayoutOverride({
+                            ...node.layoutOverride,
+                            fontSizeDeltaPt:
+                              (node.layoutOverride?.fontSizeDeltaPt ?? 0) -
+                              ARTICLE_FONT_SIZE_DELTA_STEP,
+                          }) ?? null,
+                      })
+                    }
+                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span
+                    data-testid="book-article-font-delta-value"
+                    className="flex-1 text-center text-xs font-mono tabular-nums text-[#1F293A] dark:text-foreground"
+                  >
+                    {node.layoutOverride?.fontSizeDeltaPt
+                      ? `${node.layoutOverride.fontSizeDeltaPt > 0 ? '+' : ''}${node.layoutOverride.fontSizeDeltaPt}pt`
+                      : '跟随全书'}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="book-article-font-delta-inc"
+                    disabled={
+                      disabled ||
+                      (node.layoutOverride?.fontSizeDeltaPt ?? 0) >=
+                        ARTICLE_FONT_SIZE_DELTA_MAX
+                    }
+                    onClick={() =>
+                      onUpdateNode({
+                        layoutOverride:
+                          normalizeArticleLayoutOverride({
+                            ...node.layoutOverride,
+                            fontSizeDeltaPt:
+                              (node.layoutOverride?.fontSizeDeltaPt ?? 0) +
+                              ARTICLE_FONT_SIZE_DELTA_STEP,
+                          }) ?? null,
+                      })
+                    }
+                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </InspectorPropertyRow>
 
-          <InspectorPropertyRow label="行距微调" labelClassName="w-[72px]">
-            <div className="flex items-center justify-between gap-1.5">
-              <button
-                type="button"
-                data-testid="book-article-lh-delta-dec"
-                disabled={
-                  disabled ||
-                  (node.layoutOverride?.lineHeightDelta ?? 0) <=
-                    ARTICLE_LINE_HEIGHT_DELTA_MIN
-                }
-                onClick={() =>
-                  onUpdateNode({
-                    layoutOverride:
-                      normalizeArticleLayoutOverride({
-                        ...node.layoutOverride,
-                        lineHeightDelta:
-                          (node.layoutOverride?.lineHeightDelta ?? 0) -
-                          ARTICLE_LINE_HEIGHT_DELTA_STEP,
-                      }) ?? null,
-                  })
-                }
-                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
-              >
-                -
-              </button>
-              <span
-                data-testid="book-article-lh-delta-value"
-                className="flex-1 text-center text-xs font-mono tabular-nums text-foreground"
-              >
-                {node.layoutOverride?.lineHeightDelta
-                  ? `${node.layoutOverride.lineHeightDelta > 0 ? '+' : ''}${node.layoutOverride.lineHeightDelta.toFixed(2)}`
-                  : '跟随全书'}
-              </span>
-              <button
-                type="button"
-                data-testid="book-article-lh-delta-inc"
-                disabled={
-                  disabled ||
-                  (node.layoutOverride?.lineHeightDelta ?? 0) >=
-                    ARTICLE_LINE_HEIGHT_DELTA_MAX
-                }
-                onClick={() =>
-                  onUpdateNode({
-                    layoutOverride:
-                      normalizeArticleLayoutOverride({
-                        ...node.layoutOverride,
-                        lineHeightDelta:
-                          (node.layoutOverride?.lineHeightDelta ?? 0) +
-                          ARTICLE_LINE_HEIGHT_DELTA_STEP,
-                      }) ?? null,
-                  })
-                }
-                className="h-7 w-7 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
-              >
-                +
-              </button>
-            </div>
-          </InspectorPropertyRow>
-        </InspectorSection>
+              <InspectorPropertyRow label="行距微调">
+                <div className="flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="book-article-lh-delta-dec"
+                    disabled={
+                      disabled ||
+                      (node.layoutOverride?.lineHeightDelta ?? 0) <=
+                        ARTICLE_LINE_HEIGHT_DELTA_MIN
+                    }
+                    onClick={() =>
+                      onUpdateNode({
+                        layoutOverride:
+                          normalizeArticleLayoutOverride({
+                            ...node.layoutOverride,
+                            lineHeightDelta:
+                              (node.layoutOverride?.lineHeightDelta ?? 0) -
+                              ARTICLE_LINE_HEIGHT_DELTA_STEP,
+                          }) ?? null,
+                      })
+                    }
+                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <span
+                    data-testid="book-article-lh-delta-value"
+                    className="flex-1 text-center text-xs font-mono tabular-nums text-[#1F293A] dark:text-foreground"
+                  >
+                    {node.layoutOverride?.lineHeightDelta
+                      ? `${node.layoutOverride.lineHeightDelta > 0 ? '+' : ''}${node.layoutOverride.lineHeightDelta.toFixed(2)}`
+                      : '跟随全书'}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="book-article-lh-delta-inc"
+                    disabled={
+                      disabled ||
+                      (node.layoutOverride?.lineHeightDelta ?? 0) >=
+                        ARTICLE_LINE_HEIGHT_DELTA_MAX
+                    }
+                    onClick={() =>
+                      onUpdateNode({
+                        layoutOverride:
+                          normalizeArticleLayoutOverride({
+                            ...node.layoutOverride,
+                            lineHeightDelta:
+                              (node.layoutOverride?.lineHeightDelta ?? 0) +
+                              ARTICLE_LINE_HEIGHT_DELTA_STEP,
+                          }) ?? null,
+                      })
+                    }
+                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </InspectorPropertyRow>
+
+              {hasActiveArticleLayoutOverride(node.layoutOverride) && !disabled && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    data-testid="book-article-override-reset-btn"
+                    onClick={() => onUpdateNode({ layoutOverride: null })}
+                    className="text-xs text-primary hover:underline cursor-pointer"
+                  >
+                    恢复跟随全书
+                  </button>
+                </div>
+              )}
+            </>
+          }
+          backgroundColor={node.layoutOverride?.backgroundColor}
+          onChangeBackgroundColor={(backgroundColor) =>
+            onUpdateNode({
+              layoutOverride:
+                normalizeArticleLayoutOverride({
+                  ...node.layoutOverride,
+                  backgroundColor,
+                }) ?? null,
+            })
+          }
+          backgroundImage={node.layoutOverride?.backgroundImage}
+          onChangeBackgroundImage={(backgroundImage) =>
+            onUpdateNode({
+              layoutOverride:
+                normalizeArticleLayoutOverride({
+                  ...node.layoutOverride,
+                  backgroundImage,
+                }) ?? null,
+            })
+          }
+        />
 
         {/* 写作回环与移出操作 */}
         <div className="flex flex-col gap-2 pt-1">
@@ -965,6 +986,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             testId="book-context-canvas-page-shell"
             section={breadcrumb.section}
             title={breadcrumb.title}
+            hideHeader
           >
             <BookCanvasPageInspector
               projectId={projectId}

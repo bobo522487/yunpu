@@ -656,6 +656,21 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
     );
   };
 
+  const pageBgSrc = resolveWidgetImageSrc(body.backgroundImage);
+  const pageContainerStyle: React.CSSProperties = {
+    ...(body.backgroundColor ? { backgroundColor: body.backgroundColor } : {}),
+    ...(pageBgSrc
+      ? {
+          backgroundImage: `url("${pageBgSrc}")`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : {}),
+    ...(body.direction === 'vertical'
+      ? { writingMode: 'vertical-rl' as const }
+      : {}),
+  };
+
   if (canDragOnCanvas) {
     return (
       <DndContext
@@ -669,7 +684,9 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
         >
           <div
             data-testid="compiled-canvas-page-body"
-            className={`relative grid gap-3 content-start ${
+            data-page-direction={body.direction ?? 'horizontal'}
+            style={pageContainerStyle}
+            className={`relative h-full min-h-0 grid gap-3 content-start ${
               isTwoCol ? 'grid-cols-2' : 'grid-cols-1'
             }`}
           >
@@ -698,7 +715,9 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
   return (
     <div
       data-testid="compiled-canvas-page-body"
-      className={`relative grid gap-3 content-start ${
+      data-page-direction={body.direction ?? 'horizontal'}
+      style={pageContainerStyle}
+      className={`relative h-full min-h-0 grid gap-3 content-start ${
         isTwoCol ? 'grid-cols-2' : 'grid-cols-1'
       }`}
     >

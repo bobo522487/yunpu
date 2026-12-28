@@ -35,11 +35,16 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     case 'back_cover_inside': {
       const bgUrl =
         scene.background.kind === 'custom_image' ? scene.background.url : null;
+      const bgColor =
+        scene.background.kind === 'solid'
+          ? scene.background.color
+          : scene.background.fallbackColor;
       return (
         <div
           data-blank-liner-type={scene.kind}
           aria-label={page.title || '空白内衬页'}
           className="relative h-full min-h-0 flex-1 overflow-hidden bg-white"
+          style={bgColor ? { backgroundColor: bgColor } : undefined}
         >
           {bgUrl && (
             <img

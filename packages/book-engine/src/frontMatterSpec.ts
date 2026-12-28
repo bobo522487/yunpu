@@ -15,6 +15,7 @@ import {
  */
 
 export type NormalizedCoverStyle =
+  | "none"
   | "cinnabar_gold"
   | "pine_gold"
   | "indigo_gold"
@@ -22,6 +23,7 @@ export type NormalizedCoverStyle =
   | "modern";
 
 export type NormalizedTitleStyle =
+  | "none"
   | "palace_dragon"
   | "song_landscape"
   | "traditional"
@@ -127,6 +129,7 @@ export function computeClassicalCoverSceneGeometry(
 export function normalizeCoverStyle(
   style?: string | null,
 ): NormalizedCoverStyle {
+  if (style === "none") return "none";
   if (style === "cinnabar_gold") return "cinnabar_gold";
   if (style === "pine_gold") return "pine_gold";
   if (style === "indigo_gold") return "indigo_gold";
@@ -138,6 +141,7 @@ export function normalizeCoverStyle(
 export function normalizeTitleStyle(
   style?: string | null,
 ): NormalizedTitleStyle {
+  if (style === "none") return "none";
   if (style === "palace_dragon") return "palace_dragon";
   if (style === "song_landscape") return "song_landscape";
   if (style === "modern") return "modern";

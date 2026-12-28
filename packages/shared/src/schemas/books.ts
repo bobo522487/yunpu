@@ -390,6 +390,7 @@ export const BookSectionsSchema = z.object({
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 
 export const BOOK_FRONT_MATTER_STYLES = [
+  "none",
   "pine_gold",
   "indigo_gold",
   "ochre_ivory",

@@ -255,7 +255,12 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     );
   }
 
-  // 现代精装封面（消费场景 IR 解析的 modernPalette，确保 DOM 与 PDF 严格同色）
+  // 现代精装封面 / 无预设纯画布（消费场景 IR 解析的 modernPalette，确保 DOM 与 PDF 严格同色）
+  const isNonePreset = coverStyle === 'none';
+  const effectiveBgColor =
+    background.kind === 'solid' || background.kind === 'cloth'
+      ? background.color
+      : palette.clothBg;
   const {
     ink: modernInk,
     subInk: modernSubInk,
@@ -263,16 +268,16 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
   } = modernPalette;
   return (
     <div
-      key="modern"
+      key={isNonePreset ? 'none' : 'modern'}
       data-front-matter-type="cover"
-      data-front-matter-style="modern"
+      data-front-matter-style={isNonePreset ? 'none' : 'modern'}
       data-cover-color={coverStyle}
-      data-cover-pattern={coverPattern}
+      data-cover-pattern={isNonePreset ? 'none' : coverPattern}
       className="relative flex flex-1 flex-col overflow-hidden p-9"
       style={{
-        backgroundColor: palette.clothBg,
-        backgroundImage: customBgUrl ? undefined : patternUrl,
-        backgroundRepeat: !customBgUrl && patternUrl ? 'repeat' : undefined,
+        backgroundColor: effectiveBgColor,
+        backgroundImage: isNonePreset || customBgUrl ? undefined : patternUrl,
+        backgroundRepeat: !isNonePreset && !customBgUrl && patternUrl ? 'repeat' : undefined,
         color: modernInk,
       }}
     >
@@ -285,8 +290,10 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
         />
       )}
       <div
-        className="relative z-10 flex flex-1 flex-col items-center justify-between border-y px-6 py-10 text-center"
-        style={{ borderColor: modernBorder }}
+        className={`relative z-10 flex flex-1 flex-col items-center justify-between px-6 py-10 text-center ${
+          isNonePreset ? '' : 'border-y'
+        }`}
+        style={isNonePreset ? undefined : { borderColor: modernBorder }}
       >
         <div
           className="flex min-h-[24px] items-center justify-center gap-1.5"
@@ -341,10 +348,10 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
           {volumeText && (
             <div
               data-field="cover.volume"
-              className={`border-t px-4 pt-2 ${highlightClass(volumeActive)}`}
+              className={`${isNonePreset ? '' : 'border-t '}px-4 pt-2 ${highlightClass(volumeActive)}`}
               style={{
-                ...fieldTextStyle('cover.volume', 'modern', payload),
-                borderColor: modernBorder,
+                ...fieldTextStyle('cover.volume', isNonePreset ? 'none' : 'modern', payload),
+                ...(isNonePreset ? {} : { borderColor: modernBorder }),
                 color: modernSubInk,
               }}
             >

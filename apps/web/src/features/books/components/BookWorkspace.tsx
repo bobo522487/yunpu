@@ -288,16 +288,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     [selectedTarget],
   );
 
-  const hasSidebarComponents = Boolean(
-    activeCanvasPageNode || sidebarFrontMatterSpecs.length > 0,
-  );
-
   useEffect(() => {
-    setHasComponents(activeBook?.id ?? null, hasSidebarComponents);
+    setHasComponents(activeBook?.id ?? null, Boolean(activeBook));
     return () => {
       setHasComponents(null, false);
     };
-  }, [activeBook?.id, hasSidebarComponents, setHasComponents]);
+  }, [activeBook, setHasComponents]);
 
   const handleActivePagesChange = useCallback((pages1Based: number[]) => {
     setActivePreviewPages(pages1Based);
@@ -532,9 +528,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       {isPortaledToSidebar && portalHost
         ? createPortal(renderChecklist('sidebar-tree'), portalHost)
         : null}
-      {isComponentPortaledToSidebar &&
-      componentPortalHost &&
-      hasSidebarComponents
+      {isComponentPortaledToSidebar && componentPortalHost
         ? createPortal(
             <BookSidebarComponentTree
               target={selectedTarget}
@@ -624,7 +618,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 {renderChecklist('standalone')}
               </div>
-              {hasSidebarComponents && !checklistCollapsed && (
+              {!checklistCollapsed && (
                 <div className="h-[38%] min-h-[140px] shrink-0 border-t border-border/75 flex flex-col overflow-hidden">
                   <BookSidebarComponentTree
                     target={selectedTarget}

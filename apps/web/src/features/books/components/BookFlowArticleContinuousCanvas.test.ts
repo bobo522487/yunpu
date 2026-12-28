@@ -252,8 +252,8 @@ describe('ADR-0205 多页流式谱文低代码编排与篇内连续画布', () =
     );
 
     expect(stageSrc).toContain('BookFocusedFlowStream');
-    expect(stageSrc).toContain('book-focused-view-mode-continuous');
-    expect(stageSrc).toContain('book-focused-view-mode-single');
+    expect(stageSrc).not.toContain('book-focused-canvas-bar');
+    expect(stageSrc).toContain('const useContinuousFlow = isMultiPageFlow;');
     expect(streamSrc).toContain('shouldMountFlowPage');
     expect(streamSrc).toContain('getFocusedPageRoleLabel');
     expect(streamSrc).toContain('flow-page-ruler-');

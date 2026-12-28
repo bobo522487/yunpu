@@ -108,31 +108,22 @@ export const BookCanvasComponentInspector: React.FC<
       <InspectorHeaderBar
         testId="book-canvas-component-inspector-header"
         title={spec.label}
+        action={
+          styleOverrideActive && canWrite ? (
+            <button
+              type="button"
+              data-testid="canvas-style-reset-btn"
+              onClick={() => onUpdateStyle(spec.id, null)}
+              className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              <span>恢复默认</span>
+            </button>
+          ) : undefined
+        }
       />
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">
-        {styleOverrideActive && (
-          <div className="flex items-center justify-between gap-2 text-[12px]">
-            <span className="inline-flex items-center gap-1.5 text-primary">
-              <span
-                data-testid="canvas-style-override-dot"
-                className="h-2 w-2 rounded-full bg-primary"
-              />
-              <span className="font-medium">已覆盖全书默认样式</span>
-            </span>
-            {canWrite && (
-              <button
-                type="button"
-                data-testid="canvas-style-reset-btn"
-                onClick={() => onUpdateStyle(spec.id, null)}
-                className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
-              >
-                <RotateCcw size={12} aria-hidden="true" />
-                <span>恢复默认</span>
-              </button>
-            )}
-          </div>
-        )}
 
         {/* 几何双列网格：X/Y · W/H · 横排/竖排 */}
         <ComponentBoxGeometrySection

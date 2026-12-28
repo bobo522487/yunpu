@@ -33,6 +33,7 @@ export interface CoreCompiledLineageEntryInput {
 }
 
 export type CoreFrontMatterStyle =
+  | "none"
   | "pine_gold"
   | "indigo_gold"
   | "ochre_ivory"
@@ -409,6 +410,7 @@ export function normalizeCompiledPage(
     author: String(page.author || ""),
     contentHtml: rawHtml,
     pageTemplate:
+      page.pageTemplate === "none" ||
       page.pageTemplate === "pine_gold" ||
       page.pageTemplate === "indigo_gold" ||
       page.pageTemplate === "ochre_ivory" ||

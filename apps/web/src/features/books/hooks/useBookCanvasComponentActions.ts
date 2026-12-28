@@ -69,11 +69,35 @@ export function useBookCanvasComponentActions({
     mode: 'template',
   });
   const activeBookId = book?.id ?? null;
+  const activePageSelectionKey = (() => {
+    switch (selectedTarget.kind) {
+      case 'front_matter':
+        return `front_matter:${selectedTarget.pageKey}`;
+      case 'article':
+        return `article:${selectedTarget.nodeId}`;
+      case 'chapter':
+        return `chapter:${selectedTarget.chapterId}`;
+      case 'lineage_node':
+        return `lineage_node:${selectedTarget.nodeId}`;
+      case 'lineage_tree':
+        return `lineage_tree:${selectedTarget.nodeId ?? ''}`;
+      case 'lineage_table':
+        return `lineage_table:${selectedTarget.nodeId ?? ''}`;
+      case 'canvas_page':
+        return `canvas_page:${selectedTarget.nodeId}`;
+      default:
+        return selectedTarget.kind;
+    }
+  })();
 
   useEffect(() => {
     setSelectedComponentId(null);
     setWidgetPalette({ open: false, mode: 'template' });
   }, [activeBookId]);
+
+  useEffect(() => {
+    setSelectedComponentId(null);
+  }, [activePageSelectionKey]);
 
   const applySnapshot = useCallback(
     (bookId: string, snapshot: BookEditSnapshot) => {

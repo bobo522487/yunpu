@@ -221,7 +221,6 @@ export function useBookCanvasComponentActions({
       canWrite,
       dispatchCatalogCommand,
       handleUpdateComponentStyle,
-    handleUpdateComponentBox,
       selectedTarget,
     ],
   );
@@ -331,6 +330,7 @@ export function useBookCanvasComponentActions({
     handleCommitComponentText,
     handleToggleComponentVisibility,
     handleUpdateComponentStyle,
+    handleUpdateComponentBox,
     widgetPalette,
     openCreateCanvasPageModal,
     openAddCanvasWidgetModal,

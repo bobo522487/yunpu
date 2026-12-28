@@ -57,6 +57,11 @@ export interface TreeItemProps
   onAdd?: (id: string) => void;
   onDuplicate?: (id: string) => void;
   renderIcon?: (item: FlattenedItem) => React.ReactNode;
+  renderTrailing?: (item: FlattenedItem) => React.ReactNode;
+  hideTrailingOnHover?: boolean;
+  renderAfterRow?: (item: FlattenedItem) => React.ReactNode;
+  rowTestId?: string;
+  allowFolderActive?: boolean;
   renderActions?: (item: FlattenedItem) => React.ReactNode;
   renderMenuContent?: (
     item: FlattenedItem,
@@ -94,6 +99,11 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       onAdd,
       onDuplicate,
       renderIcon,
+      renderTrailing,
+      hideTrailingOnHover,
+      renderAfterRow,
+      rowTestId,
+      allowFolderActive,
       renderActions,
       renderMenuContent,
       alwaysShowActions,
@@ -169,7 +179,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
 
     const isClone = clone;
     const isFolderNode = Boolean(canCollapse && onCollapse);
-    const isSelected = !isFolderNode && activeId === item.id;
+    const isSelected = (allowFolderActive || !isFolderNode) && activeId === item.id;
     const level = levelProp ?? depth + 1;
     const hasChildren = Boolean(childCount || item.children?.length);
     const treeA11y = isClone
@@ -234,6 +244,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
       >
         <div
           data-slot="tree-row"
+          data-testid={rowTestId}
           data-active={isSelected && !isClone ? 'true' : undefined}
           data-drop-target={isDropTarget ? 'true' : undefined}
           className={cn(
@@ -316,14 +327,39 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
             )}
           </div>
 
+          {/* Subtle trailing metadata (e.g. draft dot, muted page number) */}
+          {!isClone && !isDropTarget && renderTrailing && (() => {
+            const trailing = renderTrailing(item);
+            if (!trailing) return null;
+            const hasRowActions = Boolean(renderActions || onAdd || hasMoreMenu);
+            return (
+              <div
+                className={cn(
+                  'ml-auto flex shrink-0 items-center gap-1',
+                  hideTrailingOnHover &&
+                    hasRowActions &&
+                    (alwaysShowActions || menuOpen
+                      ? 'hidden'
+                      : 'group-hover:hidden group-focus-within:hidden'),
+                )}
+              >
+                {trailing}
+              </div>
+            );
+          })()}
+
           {/* Hover-revealed 24×24 actions */}
-          {!isClone && !disableInteraction && !isDropTarget && (
+          {!isClone && !disableInteraction && !isDropTarget && (Boolean(renderActions || onAdd || hasMoreMenu)) && (
             <div
               className={cn(
-                'ml-auto flex shrink-0 items-center gap-0.5 transition-opacity duration-150',
-                alwaysShowActions || menuOpen
-                  ? 'opacity-100'
-                  : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                'ml-auto shrink-0 items-center gap-0.5 transition-opacity duration-150',
+                hideTrailingOnHover && renderTrailing
+                  ? alwaysShowActions || menuOpen
+                    ? 'flex opacity-100'
+                    : 'hidden group-hover:flex group-focus-within:flex'
+                  : alwaysShowActions || menuOpen
+                    ? 'flex opacity-100'
+                    : 'flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
               )}
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
@@ -454,6 +490,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
             </span>
           ) : null}
         </div>
+        {!isClone && renderAfterRow ? renderAfterRow(item) : null}
       </li>
     );
   },

@@ -6,7 +6,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { resolveFieldTypography } from '../domain/bookCover';
 import { BookCanvasFloatingBar } from './BookCanvasFloatingBar';
-import { BookPageCommonPropertySections, COVER_PRESET_OPTIONS } from './BookPageCommonPropertySections';
+import {
+  BookPageCommonPropertySections,
+  CANVAS_PAGE_PRESET_OPTIONS,
+} from './BookPageCommonPropertySections';
 import {
   ComponentAppearanceSection,
   ComponentBoxGeometrySection,
@@ -20,10 +23,18 @@ describe('ADR-0211 Minimal Canvas Floating Bar & Design-Mode Zero Page-Turn', ()
   it('renders only zoom (- / % / +) and fullscreen controls in BookCanvasFloatingBar', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookCanvasFloatingBar, {
-        zoomPct: 120,
-        isFullscreen: false,
+        readerState: {
+          currentPageNumber: 1,
+          totalPages: 12,
+          zoomPct: 120,
+          fitMode: 'page',
+          spreadMode: false,
+          showProofWatermark: false,
+          isFullscreen: false,
+          sidebarOpen: true,
+        },
         onZoomOut: () => {},
-        onZoomReset: () => {},
+        onToggleFitMode: () => {},
         onZoomIn: () => {},
         onToggleFullscreen: () => {},
       }),
@@ -56,8 +67,8 @@ describe('ADR-0211 Simplified Page Properties (Thumbnail Presets + Background Pi
       React.createElement(BookPageCommonPropertySections, {
         pageId: 'cover',
         disabled: false,
-        presetOptions: COVER_PRESET_OPTIONS,
-        presetValue: 'traditional_thread',
+        presetOptions: CANVAS_PAGE_PRESET_OPTIONS,
+        presetValue: 'cover',
         onChangePreset: () => {},
         backgroundColor: '#FAF7F2',
         onChangeBackgroundColor: () => {},
@@ -67,7 +78,7 @@ describe('ADR-0211 Simplified Page Properties (Thumbnail Presets + Background Pi
     expect(html).toContain('data-testid="page-common-properties-cover"');
     expect(html).toContain('预设');
     expect(html).toContain('背景');
-    expect(html).toContain('data-testid="page-preset-card-cover-traditional_thread"');
+    expect(html).toContain('data-testid="page-preset-card-cover-cover"');
     expect(html).toContain('data-testid="page-bg-pill-cover"');
     expect(html).toContain('FAF7F2');
     expect(html).toContain('100%');

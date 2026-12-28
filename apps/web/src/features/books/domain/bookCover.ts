@@ -80,6 +80,7 @@ export function getFrontMatterFontStack(
 }
 
 export type NormalizedCoverStyle =
+  | 'none'
   | 'pine_gold'
   | 'indigo_gold'
   | 'ochre_ivory'
@@ -87,6 +88,7 @@ export type NormalizedCoverStyle =
   | 'modern';
 
 export type NormalizedTitleStyle =
+  | 'none'
   | 'traditional'
   | 'song_landscape'
   | 'palace_dragon'
@@ -104,6 +106,12 @@ export const TITLE_TEMPLATE_VISUALS: Record<
   NormalizedTitleStyle,
   TitleTemplateVisual
 > = {
+  none: {
+    style: 'none',
+    titlePaperBg: '#FFFFFF',
+    copyrightPaperBg: '#FFFFFF',
+    insetFrame: false,
+  },
   traditional: {
     style: 'traditional',
     titlePaperBg: '#FFFFFF',
@@ -353,10 +361,24 @@ export function getCoverPatternCssUrl(
   return `url("data:image/svg+xml,${svg}")`;
 }
 
+const NONE_COVER_PALETTE: CoverTemplatePalette = {
+  style: 'none',
+  name: '无',
+  clothBg: '#FFFFFF',
+  clothBorder: '#E5E7EB',
+  threadColor: '#9CA3AF',
+  slipBg: '#FFFFFF',
+  slipBorder: '#D1D5DB',
+  slipText: '#1F2933',
+  sealBg: '#B8332A',
+  isThreadBound: false,
+};
+
 export const COVER_PALETTE_BY_STYLE: Record<
   NormalizedCoverStyle,
   CoverTemplatePalette
 > = {
+  none: NONE_COVER_PALETTE,
   cinnabar_gold: CINNABAR_GOLD_PALETTE,
   pine_gold: PINE_GOLD_PALETTE,
   indigo_gold: INDIGO_GOLD_PALETTE,

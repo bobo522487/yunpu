@@ -152,7 +152,7 @@ export interface ApiComponents {
   };
   BookFontStyleSchema: "normal" | "italic";
   BookFontWeightSchema: "normal" | "bold";
-  BookFrontMatterStyleSchema: "pine_gold" | "indigo_gold" | "ochre_ivory" | "cinnabar_gold" | "traditional" | "song_landscape" | "palace_dragon" | "modern";
+  BookFrontMatterStyleSchema: "none" | "pine_gold" | "indigo_gold" | "ochre_ivory" | "cinnabar_gold" | "traditional" | "song_landscape" | "palace_dragon" | "modern";
   BookImageFitModeSchema: "cover" | "contain" | "fill";
   BookLayoutConfigSchema: {
     bindingStyle: "thread" | "hardcover";

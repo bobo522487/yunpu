@@ -154,7 +154,8 @@ describe('NocoDB 风格编辑态画布组件点选、样式覆盖与撤销栈（
     expect(topBarSrc).toContain('data-testid="book-redo-btn"');
     expect(overlaySrc).toContain('data-testid="canvas-component-floating-toolbar"');
     expect(overlaySrc).toContain('data-testid="canvas-inline-edit-popover"');
-    expect(inspectorSrc).toContain('data-testid="canvas-style-override-dot"');
+    expect(inspectorSrc).not.toContain('data-testid="canvas-style-override-dot"');
+    expect(inspectorSrc).not.toContain('已覆盖全书默认样式');
     expect(inspectorSrc).toContain('data-testid="canvas-style-reset-btn"');
 
     // 响应性与字体守卫（禁止 text-[10px]/text-[11px] 与禁用术语）

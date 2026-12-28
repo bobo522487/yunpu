@@ -7,6 +7,7 @@ export interface InspectorHeaderBarProps {
   section?: string;
   title: string;
   badge?: string;
+  action?: React.ReactNode;
   backLabel?: string;
   onBack?: () => void;
   testId?: string;
@@ -22,6 +23,7 @@ export const InspectorHeaderBar: React.FC<InspectorHeaderBarProps> = ({
   section,
   title,
   badge,
+  action,
   backLabel,
   onBack,
   testId,
@@ -78,10 +80,15 @@ export const InspectorHeaderBar: React.FC<InspectorHeaderBarProps> = ({
       )}
     </div>
 
-    {badge && !onBack && (
-      <span className="shrink-0 inline-flex items-center h-5 px-1.5 rounded-[5px] bg-[#F5F6F7] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground whitespace-nowrap">
-        {badge}
-      </span>
+    {!onBack && (action || badge) && (
+      <div className="shrink-0 flex items-center gap-1.5">
+        {action}
+        {badge && (
+          <span className="shrink-0 inline-flex items-center h-5 px-1.5 rounded-[5px] bg-[#F5F6F7] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground whitespace-nowrap">
+            {badge}
+          </span>
+        )}
+      </div>
     )}
   </header>
 );

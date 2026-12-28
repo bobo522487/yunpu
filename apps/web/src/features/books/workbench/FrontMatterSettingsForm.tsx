@@ -280,12 +280,14 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
       back_cover: 'back_cover',
     };
     const spreadId = spreadByPage[visiblePage];
-    const coverPresetOptions: readonly PagePresetOption[] = COVER_TEMPLATE_CARDS.map(
-      (c) => ({ value: c.style, label: c.name }),
-    );
-    const titlePresetOptions: readonly PagePresetOption[] = TITLE_TEMPLATE_CARDS.map(
-      (c) => ({ value: c.style, label: c.name }),
-    );
+    const coverPresetOptions: readonly PagePresetOption[] = [
+      { value: 'none', label: '无' },
+      ...COVER_TEMPLATE_CARDS.map((c) => ({ value: c.style, label: c.name })),
+    ];
+    const titlePresetOptions: readonly PagePresetOption[] = [
+      { value: 'none', label: '无' },
+      ...TITLE_TEMPLATE_CARDS.map((c) => ({ value: c.style, label: c.name })),
+    ];
     const isCoverGroup = visiblePage === 'cover' || visiblePage === 'back_cover';
     const isTitleGroup =
       visiblePage === 'title_page' || visiblePage === 'copyright';
@@ -294,8 +296,14 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
       : isTitleGroup
         ? titlePresetOptions
         : visiblePage === 'cover_inside'
-          ? [{ value: 'cover_inside', label: '封面封二（内衬）' }]
-          : [{ value: 'back_cover_inside', label: '封底封三（内衬）' }];
+          ? [
+              { value: 'none', label: '无' },
+              { value: 'cover_inside', label: '封面封二（内衬）' },
+            ]
+          : [
+              { value: 'none', label: '无' },
+              { value: 'back_cover_inside', label: '封底封三（内衬）' },
+            ];
     const presetValue = isCoverGroup
       ? values.coverStyle
       : isTitleGroup

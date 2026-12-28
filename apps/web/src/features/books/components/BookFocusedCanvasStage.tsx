@@ -1,8 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import {
-  getFocusedSubPageLabel,
-  type FocusedCanvasSlice,
-} from '../domain/bookFocusedCanvas';
+import React, { useState } from 'react';
+import type { FocusedCanvasSlice } from '../domain/bookFocusedCanvas';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -108,24 +105,15 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
 }) => {
   const isMultiPageFlow =
     focusedSlice.isFlowSection && focusedSlice.pages.length > 1;
-  const [flowViewMode, setFlowViewMode] = useState<'continuous' | 'single'>(
-    'continuous',
-  );
   const [flowZoomScale, setFlowZoomScale] = useState(0.92);
   const [flowJumpSeq, setFlowJumpSeq] = useState(0);
-
-  // Reset to continuous mode when switching between different flow sections
-  const sliceIdentity = `${focusedSlice.pages[0]?.sourceNodeId ?? focusedSlice.pages[0]?.type ?? ''}:${focusedSlice.isFlowSection ? 'flow' : 'fixed'}`;
-  useEffect(() => {
-    setFlowViewMode('continuous');
-  }, [sliceIdentity]);
 
   const clampedSubIndex =
     focusedSlice.pages.length > 0
       ? Math.max(0, Math.min(focusedSubIndex, focusedSlice.pages.length - 1))
       : 0;
   const activeFocusedPage = focusedSlice.pages[clampedSubIndex] ?? null;
-  const useContinuousFlow = isMultiPageFlow && flowViewMode === 'continuous';
+  const useContinuousFlow = isMultiPageFlow;
 
   const jumpToSubIndex = (nextIndex: number) => {
     const clamped = Math.max(
@@ -162,106 +150,6 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
 
   return (
     <>
-      <div
-        data-testid="book-focused-canvas-bar"
-        className="shrink-0 h-9 px-3 border-b border-border/70 bg-background/90 flex items-center justify-between gap-2 text-xs"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary shrink-0">
-            {isMultiPageFlow
-              ? `流式画布 · 共 ${focusedSlice.pages.length} 页`
-              : '编辑画布'}
-          </span>
-          <span className="truncate font-medium text-foreground">
-            {focusedSlice.label}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {isMultiPageFlow && (
-            <div
-              role="group"
-              aria-label="篇内画布浏览模式"
-              className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 p-0.5"
-            >
-              <button
-                type="button"
-                data-testid="book-focused-view-mode-continuous"
-                aria-pressed={flowViewMode === 'continuous'}
-                onClick={() => setFlowViewMode('continuous')}
-                className={`h-5 rounded px-2 text-xs transition-colors cursor-pointer ${
-                  flowViewMode === 'continuous'
-                    ? 'bg-background text-foreground font-medium shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                连续
-              </button>
-              <button
-                type="button"
-                data-testid="book-focused-view-mode-single"
-                aria-pressed={flowViewMode === 'single'}
-                onClick={() => setFlowViewMode('single')}
-                className={`h-5 rounded px-2 text-xs transition-colors cursor-pointer ${
-                  flowViewMode === 'single'
-                    ? 'bg-background text-foreground font-medium shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                单页
-              </button>
-            </div>
-          )}
-
-          {focusedSlice.pages.length > 1 && (
-            <div
-              data-testid="book-focused-subpage-switcher"
-              className="flex items-center gap-1 shrink-0"
-            >
-              {!focusedSlice.isFlowSection && focusedSlice.pages.length <= 2 ? (
-                focusedSlice.pages.map((pg, idx) => (
-                  <button
-                    key={`${pg.type}-${idx}`}
-                    type="button"
-                    data-testid={`book-focused-subpage-btn-${idx}`}
-                    onClick={() => jumpToSubIndex(idx)}
-                    className={`h-6 rounded px-2 text-xs transition-colors cursor-pointer ${
-                      idx === clampedSubIndex
-                        ? 'bg-primary text-primary-foreground font-medium'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    }`}
-                  >
-                    {getFocusedSubPageLabel(pg, idx, focusedSlice.pages.length)}
-                  </button>
-                ))
-              ) : (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={clampedSubIndex <= 0}
-                    onClick={() => jumpToSubIndex(clampedSubIndex - 1)}
-                    className="h-6 px-1.5 rounded border border-border/80 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                  >
-                    上一页
-                  </button>
-                  <span className="px-1.5 tabular-nums text-xs text-muted-foreground">
-                    {clampedSubIndex + 1} / {focusedSlice.pages.length}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={clampedSubIndex >= focusedSlice.pages.length - 1}
-                    onClick={() => jumpToSubIndex(clampedSubIndex + 1)}
-                    className="h-6 px-1.5 rounded border border-border/80 text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                  >
-                    下一页
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
       {useContinuousFlow ? (
         <BookFocusedFlowStream
           book={book}

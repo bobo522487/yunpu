@@ -114,12 +114,18 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
     );
   }
 
-  // 现代素雅版权页
+  // 现代素雅版权页 / 无预设纯画布
+  const isNonePreset = titleStyle === 'none';
+  const effectiveBgColor =
+    background.kind === 'solid' || background.kind === 'cloth'
+      ? background.color
+      : '#FFFFFF';
   return (
     <div
       data-front-matter-type="copyright"
-      data-front-matter-style="modern"
-      className="relative flex flex-1 flex-col overflow-hidden bg-white p-10 text-[#1F2933]"
+      data-front-matter-style={isNonePreset ? 'none' : 'modern'}
+      className="relative flex flex-1 flex-col overflow-hidden p-10 text-[#1F2933]"
+      style={{ backgroundColor: effectiveBgColor }}
     >
       {customBgUrl && (
         <img
@@ -129,7 +135,11 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
       )}
-      <div className="relative z-10 flex flex-1 flex-col justify-between border-y border-[#1F2933]/75 px-8 py-9">
+      <div
+        className={`relative z-10 flex flex-1 flex-col justify-between px-8 py-9 ${
+          isNonePreset ? '' : 'border-y border-[#1F2933]/75'
+        }`}
+      >
         <div className="border-b border-[#1F2933]/25 pb-3 text-center text-[13px] font-semibold tracking-[0.35em] text-[#52606D]">
           牌 记
         </div>

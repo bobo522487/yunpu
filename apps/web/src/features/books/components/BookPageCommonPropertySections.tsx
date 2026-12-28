@@ -10,6 +10,7 @@ export interface PagePresetOption {
 
 /** 通用组件页可选视觉预设（ADR-0208 / ADR-0211） */
 export const CANVAS_PAGE_PRESET_OPTIONS: readonly PagePresetOption[] = [
+  { value: 'none', label: '无' },
   { value: 'blank', label: '空白页' },
   { value: 'cover', label: '封面封一' },
   { value: 'cover_inside', label: '封面封二' },
@@ -29,6 +30,8 @@ interface PresetVisualStyle {
 }
 
 const PRESET_VISUAL_MAP: Record<string, PresetVisualStyle> = {
+  // 无预设（纯净无装饰）
+  none: { bg: '#FFFFFF', frame: '#E5E7EB', accent: '#D1D5DB', empty: true },
   // 封面 / 扉页风格预设
   cinnabar_gold: { bg: '#7D201A', frame: '#E6C26B', accent: '#F7E7B4', vertical: true, labelSlip: true },
   pine_gold: { bg: '#16302B', frame: '#DFC07A', accent: '#F4E5B8', vertical: true, labelSlip: true },
@@ -49,6 +52,16 @@ const PRESET_VISUAL_MAP: Record<string, PresetVisualStyle> = {
 };
 
 function renderPresetThumbnail(value: string) {
+  if (value === 'none') {
+    return (
+      <div
+        className="relative flex h-14 w-full items-center justify-center overflow-hidden rounded-[5px] border border-dashed border-[#D1D5DB] bg-white dark:bg-card"
+        aria-hidden="true"
+      >
+        <span className="h-[1px] w-7 -rotate-45 bg-[#CBD5E1]" />
+      </div>
+    );
+  }
   const v = PRESET_VISUAL_MAP[value] ?? {
     bg: '#F5F6F8',
     frame: '#D1D5DB',

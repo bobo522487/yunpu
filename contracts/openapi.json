@@ -5989,7 +5989,7 @@
       },
       "BookFontStyleSchema": {"type":"string","enum":["normal","italic"]},
       "BookFontWeightSchema": {"type":"string","enum":["normal","bold"]},
-      "BookFrontMatterStyleSchema": {"type":"string","enum":["pine_gold","indigo_gold","ochre_ivory","cinnabar_gold","traditional","song_landscape","palace_dragon","modern"]},
+      "BookFrontMatterStyleSchema": {"type":"string","enum":["none","pine_gold","indigo_gold","ochre_ivory","cinnabar_gold","traditional","song_landscape","palace_dragon","modern"]},
       "BookIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"bookId":{"$ref":"#/components/schemas/Uuid"}},

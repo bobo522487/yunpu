@@ -10,7 +10,6 @@ import {
   Minus,
   MoveHorizontal,
   MoveVertical,
-  RotateCcw,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -300,7 +299,7 @@ export const InspectorColorControl: React.FC<InspectorColorControlProps> = ({
   const displayHex = value ? value.trim().replace(/^#/, '').toUpperCase() : '';
 
   return (
-    <div className="flex items-center gap-1.5 min-w-0">
+    <div className="flex items-center gap-2 min-w-0">
       <button
         type="button"
         disabled={disabled}
@@ -824,38 +823,10 @@ export const ComponentBoxGeometrySection: React.FC<{
   disabled: boolean;
   onChange: (patch: Partial<ComponentBoxValues>) => void;
 }> = ({ values, disabled, onChange }) => {
-  const hasBoxOverride =
-    values.x !== undefined ||
-    values.y !== undefined ||
-    values.width !== undefined ||
-    values.height !== undefined ||
-    values.writingMode !== undefined;
   const activeWritingMode = values.writingMode ?? 'horizontal';
 
   return (
     <div className="flex flex-col gap-2 min-w-0" data-testid="component-geometry-section">
-      {hasBoxOverride && !disabled && (
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            data-testid="component-box-reset-btn"
-            onClick={() =>
-              onChange({
-                x: undefined,
-                y: undefined,
-                width: undefined,
-                height: undefined,
-                writingMode: undefined,
-              })
-            }
-            className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
-          >
-            <RotateCcw size={12} aria-hidden="true" />
-            <span>恢复自动</span>
-          </button>
-        </div>
-      )}
-
       <div className="grid grid-cols-2 gap-2">
         <FigmaPrefixNumberPill
           prefix="X"
@@ -983,20 +954,40 @@ export const ComponentAppearanceSection: React.FC<{
             )}
           </button>
 
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            aria-label="不透明度"
-            data-testid="component-opacity-slider"
-            disabled={disabled}
-            value={opacity}
-            onChange={(e) =>
-              onChangeAppearance({ opacity: clampOpacity(Number(e.target.value)) })
-            }
-            className="h-1.5 flex-1 min-w-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-50"
-          />
+          <div
+            className={`relative flex h-8 flex-1 min-w-0 items-center ${
+              disabled ? 'opacity-50' : ''
+            }`}
+          >
+            <div
+              aria-hidden="true"
+              className="relative h-[2px] w-full rounded-full bg-[#E2E4E9] dark:bg-border"
+            >
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-primary"
+                style={{ width: `${opacity}%` }}
+              />
+              <span
+                data-testid="component-opacity-thumb"
+                className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary bg-white shadow-xs dark:bg-card"
+                style={{ left: `${opacity}%` }}
+              />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              aria-label="不透明度"
+              data-testid="component-opacity-slider"
+              disabled={disabled}
+              value={opacity}
+              onChange={(e) =>
+                onChangeAppearance({ opacity: clampOpacity(Number(e.target.value)) })
+              }
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+            />
+          </div>
 
           <div
             className={`flex w-[64px] shrink-0 items-center px-2 ${FIGMA_PILL_BASE_CLASS} ${

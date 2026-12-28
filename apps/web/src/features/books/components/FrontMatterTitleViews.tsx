@@ -203,12 +203,18 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
     );
   }
 
-  // 现代素雅扉页正面
+  // 现代素雅扉页正面 / 无预设纯画布
+  const isNonePreset = titleStyle === 'none';
+  const effectiveBgColor =
+    background.kind === 'solid' || background.kind === 'cloth'
+      ? background.color
+      : '#FFFFFF';
   return (
     <div
       data-front-matter-type="title_page"
-      data-front-matter-style="modern"
-      className="relative flex flex-1 flex-col overflow-hidden bg-white p-10 text-[#1F2933]"
+      data-front-matter-style={isNonePreset ? 'none' : 'modern'}
+      className="relative flex flex-1 flex-col overflow-hidden p-10 text-[#1F2933]"
+      style={{ backgroundColor: effectiveBgColor }}
     >
       {bgImageUrl && (
         <img
@@ -218,7 +224,11 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
       )}
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
+      <div
+        className={`relative z-10 flex flex-1 flex-col items-center justify-between px-6 py-10 text-center ${
+          isNonePreset ? '' : 'border-y border-[#1F2933]/75'
+        }`}
+      >
         <div className="flex min-h-[20px] items-center justify-center gap-1.5 text-[#52606D]">
           {junwangText && (
             <span

@@ -414,10 +414,12 @@ export function resolveFrontMatterScene(options: {
       COVER_PALETTE_BY_STYLE[coverStyle],
       coverTitleSlipStyle,
     );
+    const isNoneCover = coverStyle === 'none';
     const effectiveCoverBg = payload.backgroundColor || palette.clothBg;
     const isLight = isLightColor(effectiveCoverBg);
-    const effectiveThreadBound =
-      book.layoutConfig.bindingStyle !== undefined
+    const effectiveThreadBound = isNoneCover
+      ? false
+      : book.layoutConfig.bindingStyle !== undefined
         ? isThreadBinding
         : palette.isThreadBound;
     const junwang = (payload.junwang ?? '').trim();
@@ -432,11 +434,13 @@ export function resolveFrontMatterScene(options: {
       coverStyle,
       palette,
       modernPalette: resolveCoverModernPalette(isLight, coverTitleSlipStyle),
-      background: resolveClothBackground(
-        effectiveCoverBg,
-        coverPattern,
-        payload.backgroundImageUrl,
-      ),
+      background: isNoneCover
+        ? resolvePaperBackground(effectiveCoverBg, payload.backgroundImageUrl)
+        : resolveClothBackground(
+            effectiveCoverBg,
+            coverPattern,
+            payload.backgroundImageUrl,
+          ),
       isThreadBound: effectiveThreadBound,
       isThreadBinding,
       spineSide: openDirection === 'right' ? 'right' : 'left',
@@ -460,10 +464,12 @@ export function resolveFrontMatterScene(options: {
   if (page.type === 'back_cover') {
     const coverStyle = normalizeCoverStyle(style);
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+    const isNoneBackCover = coverStyle === 'none';
     const effectiveBackBg = payload.backgroundColor || palette.clothBg;
     const isLight = isLightColor(effectiveBackBg);
-    const effectiveThreadBound =
-      book.layoutConfig.bindingStyle !== undefined
+    const effectiveThreadBound = isNoneBackCover
+      ? false
+      : book.layoutConfig.bindingStyle !== undefined
         ? isThreadBinding
         : palette.isThreadBound;
     return {
@@ -472,11 +478,13 @@ export function resolveFrontMatterScene(options: {
       palette,
       modernPalette: resolveBackCoverModernPalette(isLight, palette.slipBg),
       custodyInk: isLight ? '#1F2933' : palette.slipBg,
-      background: resolveClothBackground(
-        effectiveBackBg,
-        coverPattern,
-        payload.backgroundImageUrl,
-      ),
+      background: isNoneBackCover
+        ? resolvePaperBackground(effectiveBackBg, payload.backgroundImageUrl)
+        : resolveClothBackground(
+            effectiveBackBg,
+            coverPattern,
+            payload.backgroundImageUrl,
+          ),
       isThreadBound: effectiveThreadBound,
       isThreadBinding,
       spineSide: openDirection === 'right' ? 'left' : 'right',
@@ -490,7 +498,7 @@ export function resolveFrontMatterScene(options: {
 
   const titleStyle = normalizeTitleStyle(style);
   const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
-  const isModern = titleStyle === 'modern';
+  const isModern = titleStyle === 'modern' || titleStyle === 'none';
 
   if (page.type === 'title_page') {
     const junwang = (payload.junwang ?? '').trim();

@@ -371,6 +371,11 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
               }
             />
           )
+        ) : specs.length === 0 ? (
+          <div
+            data-testid="book-sidebar-component-tree-empty"
+            className="h-full"
+          />
         ) : (
           <StaticTree
             items={specTreeItems}

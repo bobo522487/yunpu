@@ -27,7 +27,7 @@ export interface CoreCompiledLineageEntryInput {
     fatherName?: string | null;
     summaryText?: string | null;
 }
-export type CoreFrontMatterStyle = "pine_gold" | "indigo_gold" | "ochre_ivory" | "cinnabar_gold" | "traditional" | "song_landscape" | "palace_dragon" | "modern";
+export type CoreFrontMatterStyle = "none" | "pine_gold" | "indigo_gold" | "ochre_ivory" | "cinnabar_gold" | "traditional" | "song_landscape" | "palace_dragon" | "modern";
 export type CoreFrontMatterFontFamily = "zhaohua" | "kinghwa" | "qijic" | "song" | "kai" | "fangsong" | "mashanzheng" | "hei";
 export interface CoreFrontMatterFieldTypography {
     fontFamily?: CoreFrontMatterFontFamily;

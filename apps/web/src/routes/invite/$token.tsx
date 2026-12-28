@@ -284,7 +284,7 @@ function InviteAcceptRoute() {
         {step === 'login' && preview && (
           <div className="py-6 text-center space-y-4">
             <div className="text-xs uppercase tracking-wider text-muted-foreground">
-              云谱 · 家族邀请
+              天天族谱 · 家族邀请
             </div>
             <h1 className="text-xl font-semibold">
               {preview.inviterDisplayName

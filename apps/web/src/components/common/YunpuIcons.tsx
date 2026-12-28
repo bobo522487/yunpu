@@ -1,58 +1,25 @@
 import React from 'react';
 import { type AssetColorTheme } from '../../types';
 import { ASSET_COLOR_PALETTES } from '../../features/dashboard/projectView';
+import { VermilionSeal } from '../../features/books/components/FrontMatterArtwork';
 
-export const WorkspaceLogoIcon: React.FC<{ className?: string }> = ({
-  className = 'w-7 h-7',
-}) => (
-  <svg
+/**
+ * 天天族谱品牌印章徽标（复用堂号印章 VermilionSeal 传统 2×2 右起竖排规则，
+ * 底色与文字/内框随当前主题色 --primary / --primary-foreground 自动联动）。
+ */
+export const WorkspaceLogoIcon: React.FC<{
+  className?: string;
+  size?: number;
+}> = ({ className = 'w-7 h-7', size }) => (
+  <VermilionSeal
+    sealText="天天族谱"
+    size={size}
+    sealBg="var(--primary)"
+    sealFg="var(--primary-foreground)"
+    sealBorder="var(--primary-foreground)"
+    decorative
     className={`select-none flex-none ${className}`}
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 28 28"
-    fill="none"
-    aria-hidden="true"
-  >
-    <rect
-      x="1.5"
-      y="1.5"
-      width="25"
-      height="25"
-      rx="6.5"
-      fill="url(#yp-seal-grad)"
-    />
-    <rect
-      x="3.2"
-      y="3.2"
-      width="21.6"
-      height="21.6"
-      rx="5"
-      stroke="#FAF7F2"
-      strokeOpacity="0.28"
-      strokeWidth="1"
-    />
-    {/* 云谱「上 1 下 3」大空心圆角方框品牌图形 */}
-    <g
-      transform="translate(4.2 4.2) scale(0.7)"
-      fill="none"
-      stroke="#FAF7F2"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="11" y="3" width="6" height="6" rx="1" />
-      <rect x="2" y="19" width="6" height="6" rx="1" />
-      <rect x="11" y="19" width="6" height="6" rx="1" />
-      <rect x="20" y="19" width="6" height="6" rx="1" />
-      <path d="M14 9v10" />
-      <path d="M5 19v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4" />
-    </g>
-    <defs>
-      <linearGradient id="yp-seal-grad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#A63821" />
-        <stop offset="1" stopColor="#752211" />
-      </linearGradient>
-    </defs>
-  </svg>
+  />
 );
 
 export const ProjectLayersOutlineIcon: React.FC<{ className?: string }> = ({

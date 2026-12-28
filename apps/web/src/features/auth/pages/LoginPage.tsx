@@ -107,7 +107,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
 
   return (
     <AuthLayout
-      title={inviteToken ? '登录并加入家族工作区' : '登录或注册云谱'}
+      title={inviteToken ? '登录并加入家族工作区' : '登录或注册天天族谱'}
       subtitle="支持短信免密、微信扫码与账号密码登录，未注册将自动建号"
     >
       <div className="space-y-5">

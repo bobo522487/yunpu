@@ -113,7 +113,7 @@ export const WechatShortCodeHint: React.FC<WechatShortCodeHintProps> = ({
         </button>
       </div>
       <p className="text-[11px] text-muted-foreground leading-relaxed">
-        打开「云谱」微信小程序 → 点「扫一扫」识别上方二维码，或直接输入此 6 位口令完成{actionLabel}
+        打开「天天族谱」微信小程序 → 点「扫一扫」识别上方二维码，或直接输入此 6 位口令完成{actionLabel}
       </p>
     </div>
   );

@@ -58,7 +58,7 @@ export function buildCensusPosterCaption(input: {
   >;
   passcodePlain?: string | null;
 }): CensusPosterCaption {
-  const familyName = input.familyName.trim() || '云谱家族';
+  const familyName = input.familyName.trim() || '天天族谱家族';
   const hall = input.hallName?.trim();
   const familyHeading = hall ? `${familyName} · ${hall}` : familyName;
   const scopeLine = `归属世系图：${input.task.lineageName || '未命名世系图'}`;
@@ -94,7 +94,7 @@ export function sanitizePosterFilename(title: string): string {
     .replace(/[\\/:*?"<>|\s]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-  return `${cleaned || '云谱采丁海报'}.png`;
+  return `${cleaned || '天天族谱采丁海报'}.png`;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -196,7 +196,7 @@ export async function renderCensusPosterDataUrl(input: {
   ctx.font = '600 20px "Noto Serif SC", "Songti SC", serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('云谱 · 家族采丁', width / 2, 93);
+  ctx.fillText('天天族谱 · 家族采丁', width / 2, 93);
 
   // 家族名 / 堂号
   ctx.fillStyle = '#2B2118';

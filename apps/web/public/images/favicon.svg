@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#18181b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <rect x="11" y="3" width="6" height="6" rx="1" />
-  <rect x="2" y="19" width="6" height="6" rx="1" />
-  <rect x="11" y="19" width="6" height="6" rx="1" />
-  <rect x="20" y="19" width="6" height="6" rx="1" />
-  <path d="M14 9v10" />
-  <path d="M5 19v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4" />
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" aria-label="天天族谱">
+  <rect x="1.5" y="1.5" width="37" height="37" rx="3" fill="#3366FF" />
+  <rect x="3.5" y="3.5" width="33" height="33" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.82" />
+  <g fill="#FFFFFF" font-family='"QIJIC","Noto Serif SC","Songti SC",serif' font-size="13.5" font-weight="700" text-anchor="middle" dominant-baseline="central">
+    <text x="27" y="13.5">天</text>
+    <text x="27" y="27.5">天</text>
+    <text x="13" y="13.5">族</text>
+    <text x="13" y="27.5">谱</text>
+  </g>
 </svg>

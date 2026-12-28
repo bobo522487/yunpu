@@ -219,4 +219,27 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
       expect(svgSrc).toContain('<text x="13" y="27.5">谱</text>')
     }
   })
+
+  it('全站目录树（家族设置、个人设置、谱文图库分组与版式工作台大纲）均统一复用共享 StaticTree 原语', () => {
+    const familySidebarSrc = readFileSync(
+      resolve(layoutDir, '../../features/project/components/FamilyManagementSidebar.tsx'),
+      'utf8'
+    )
+    const imageFolderSidebarSrc = readFileSync(
+      resolve(layoutDir, '../../features/articles/components/ArticleImageFolderSidebar.tsx'),
+      'utf8'
+    )
+    const outlineSrc = readFileSync(
+      resolve(layoutDir, '../../features/books/workbench/FamilySettingsOutline.tsx'),
+      'utf8'
+    )
+
+    for (const src of [familySidebarSrc, imageFolderSidebarSrc, outlineSrc]) {
+      expect(src).toContain('StaticTree')
+      expect(src).toContain('NocoFolderIcon')
+    }
+    expect(familySidebarSrc).not.toContain('ChevronDown')
+    expect(outlineSrc).not.toContain('ChevronDown')
+    expect(outlineSrc).toContain('LineageTreeIcon')
+  })
 })

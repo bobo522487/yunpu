@@ -277,6 +277,9 @@ export const BookWidgetInstanceSchema = z.object({
   height: z.coerce.number().min(1).max(500).optional(),
   backgroundColor: z.string().max(32).optional(),
   backgroundImage: z.string().max(1000).optional(),
+  // ADR-0211：横排/竖排与图层透明度（0–100）
+  writingMode: z.enum(["horizontal", "vertical"]).optional(),
+  opacity: z.coerce.number().min(0).max(100).optional(),
   // ADR-0207：文本个性化样式
   color: z.string().max(32).optional(),
   fontFamily: z
@@ -428,6 +431,9 @@ export const FrontMatterFieldTypographySchema = z.object({
   height: z.coerce.number().min(1).max(500).optional(),
   backgroundColor: z.string().max(32).optional(),
   backgroundImage: z.string().max(1000).optional(),
+  // ADR-0211：横排/竖排与图层透明度（0–100）
+  writingMode: z.enum(["horizontal", "vertical"]).optional(),
+  opacity: z.coerce.number().min(0).max(100).optional(),
 });
 export type FrontMatterFieldTypography = z.infer<
   typeof FrontMatterFieldTypographySchema

@@ -70,11 +70,19 @@ export function fieldTextStyle(
       : {}),
     ...(typo.width !== undefined ? { width: `${typo.width}mm` } : {}),
     ...(typo.height !== undefined ? { height: `${typo.height}mm` } : {}),
-    ...(vertical
+    ...(typo.opacity !== undefined
+      ? { opacity: Math.min(100, Math.max(0, typo.opacity)) / 100 }
+      : {}),
+    ...((typo.writingMode === 'vertical' ||
+      (typo.writingMode === undefined && vertical))
       ? {
           writingMode: 'vertical-rl' as const,
           textOrientation: 'upright' as const,
         }
-      : {}),
+      : typo.writingMode === 'horizontal'
+        ? {
+            writingMode: 'horizontal-tb' as const,
+          }
+        : {}),
   };
 }

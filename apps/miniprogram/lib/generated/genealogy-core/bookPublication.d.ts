@@ -43,6 +43,8 @@ export interface CoreFrontMatterFieldTypography {
     height?: number;
     backgroundColor?: string;
     backgroundImage?: string;
+    writingMode?: "horizontal" | "vertical";
+    opacity?: number;
 }
 export interface CoreFrontMatterCopyrightRow {
     key: string;

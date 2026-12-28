@@ -43,6 +43,8 @@ export interface FrontMatterFieldTypography {
   height?: number;
   backgroundColor?: string;
   backgroundImage?: string;
+  writingMode?: "horizontal" | "vertical";
+  opacity?: number;
 }
 
 export interface ResolvedFieldTypography {
@@ -59,6 +61,8 @@ export interface ResolvedFieldTypography {
   height?: number;
   backgroundColor?: string;
   backgroundImage?: string;
+  writingMode?: "horizontal" | "vertical";
+  opacity?: number;
 }
 
 export const FRONT_MATTER_CUSTODY_NOTE = "内部资料·妥善珍藏";
@@ -287,6 +291,14 @@ export function resolveFieldTypography(
     height: clampMm(custom?.height, 1),
     backgroundColor: cleanStr(custom?.backgroundColor),
     backgroundImage: cleanStr(custom?.backgroundImage),
+    writingMode:
+      custom?.writingMode === "horizontal" || custom?.writingMode === "vertical"
+        ? custom.writingMode
+        : undefined,
+    opacity:
+      typeof custom?.opacity === "number" && Number.isFinite(custom.opacity)
+        ? Math.round(Math.min(100, Math.max(0, custom.opacity)))
+        : undefined,
   };
 }
 

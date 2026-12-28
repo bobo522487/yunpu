@@ -77,6 +77,9 @@ function buildWidgetContainerStyle(widget: BookWidgetInstance): React.CSSPropert
       : {}),
     ...(widget.width !== undefined ? { width: `${widget.width}mm` } : {}),
     ...(widget.height !== undefined ? { height: `${widget.height}mm` } : {}),
+    ...(widget.opacity !== undefined
+      ? { opacity: Math.min(100, Math.max(0, widget.opacity)) / 100 }
+      : {}),
   };
 }
 
@@ -103,6 +106,12 @@ function renderWidgetContent(
                 ? `${widget.letterSpacing}px`
                 : undefined,
             textAlign,
+            ...(widget.writingMode === 'vertical'
+              ? {
+                  writingMode: 'vertical-rl' as const,
+                  textOrientation: 'upright' as const,
+                }
+              : { writingMode: 'horizontal-tb' as const }),
           }}
         >
           <p className="whitespace-pre-line leading-[1.75]">

@@ -150,6 +150,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       title: leaf.displayTitle,
       canvasPage: {
         gridLayout: leaf.gridLayout ?? 'single',
+        ...(leaf.preset ? { preset: leaf.preset } : {}),
+        ...(leaf.direction ? { direction: leaf.direction } : {}),
+        ...(leaf.backgroundColor ? { backgroundColor: leaf.backgroundColor } : {}),
+        ...(leaf.backgroundImage ? { backgroundImage: leaf.backgroundImage } : {}),
         widgets: leaf.widgets ?? [],
         stats: familyStatsSummary,
         qrImageDataUrl,

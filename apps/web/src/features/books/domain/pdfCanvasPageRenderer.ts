@@ -568,6 +568,12 @@ export function drawCanvasPage(
   layout: BookLayoutConfig,
   pxPerMm: number,
 ): void {
+  if (scene.backgroundColor) {
+    ctx.save();
+    ctx.fillStyle = scene.backgroundColor;
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.restore();
+  }
   const visible = scene.widgets.filter((w) => !w.hidden);
   if (visible.length === 0) return;
 

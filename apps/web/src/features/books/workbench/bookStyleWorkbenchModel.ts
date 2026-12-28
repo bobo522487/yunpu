@@ -10,6 +10,7 @@ import {
   type BookLayoutOverride,
   type BookPaperSize,
   type BookPublishingMeta,
+  type BookWritingDirection,
   type FamilyFrontMatterDefaults,
   type FamilyLayoutConfigInput,
   type FrontMatterBgPageKey,
@@ -248,6 +249,41 @@ export function applyPageBgImage(
   });
 }
 
+export function applyPageBgColor(
+  current: FamilyLayoutConfigInput,
+  pageKey: FrontMatterBgPageKey,
+  color: string | undefined,
+): FamilyLayoutConfigInput {
+  const latestDefaults = current.frontMatterDefaults ?? {};
+  const nextColors = { ...(latestDefaults.customPageBackgroundColors ?? {}) };
+  const trimmed = color?.trim();
+  if (trimmed) {
+    nextColors[pageKey] = trimmed;
+  } else {
+    delete nextColors[pageKey];
+  }
+  return applyFrontMatterDefaultsPatch(current, {
+    customPageBackgroundColors: nextColors,
+  });
+}
+
+export function applyPageDirection(
+  current: FamilyLayoutConfigInput,
+  pageKey: FrontMatterBgPageKey,
+  direction: BookWritingDirection | undefined,
+): FamilyLayoutConfigInput {
+  const latestDefaults = current.frontMatterDefaults ?? {};
+  const nextDirs = { ...(latestDefaults.customPageDirections ?? {}) };
+  if (direction) {
+    nextDirs[pageKey] = direction;
+  } else {
+    delete nextDirs[pageKey];
+  }
+  return applyFrontMatterDefaultsPatch(current, {
+    customPageDirections: nextDirs,
+  });
+}
+
 /**
  * 两步正交解耦应用版式预设（ADR-0181）：
  * 仅切换内页版式（欧式 / 苏式 / 现代式）及其配套排版规则，严格保留用户第一步已选的封面装订方式与尺寸。
@@ -380,6 +416,51 @@ export function applyBookOverridePageBgImage(
   };
 }
 
+export function applyBookOverridePageBgColor(
+  draft: BookWorkbenchDraft,
+  pageKey: FrontMatterBgPageKey,
+  color: string | undefined,
+): BookWorkbenchDraft {
+  const nextColors = {
+    ...(draft.publishingMeta.customPageBackgroundColors ?? {}),
+  };
+  const trimmed = color?.trim();
+  if (trimmed) {
+    nextColors[pageKey] = trimmed;
+  } else {
+    delete nextColors[pageKey];
+  }
+  return {
+    ...draft,
+    publishingMeta: {
+      ...draft.publishingMeta,
+      customPageBackgroundColors: nextColors,
+    },
+  };
+}
+
+export function applyBookOverridePageDirection(
+  draft: BookWorkbenchDraft,
+  pageKey: FrontMatterBgPageKey,
+  direction: BookWritingDirection | undefined,
+): BookWorkbenchDraft {
+  const nextDirs = {
+    ...(draft.publishingMeta.customPageDirections ?? {}),
+  };
+  if (direction) {
+    nextDirs[pageKey] = direction;
+  } else {
+    delete nextDirs[pageKey];
+  }
+  return {
+    ...draft,
+    publishingMeta: {
+      ...draft.publishingMeta,
+      customPageDirections: nextDirs,
+    },
+  };
+}
+
 /**
  * 单册谱书正交切换内页版式（ADR-0181）：
  * 严格保留第一步已选的 bindingStyle / openDirection / paperSize，
@@ -474,6 +555,8 @@ export interface FrontMatterFormValues {
   titleStyle: BookFrontMatterStyle;
   customPageBgModes: Partial<Record<FrontMatterBgPageKey, 'default' | 'custom'>>;
   customPageImages: Partial<Record<FrontMatterBgPageKey, string>>;
+  customPageBackgroundColors: Partial<Record<FrontMatterBgPageKey, string>>;
+  customPageDirections: Partial<Record<FrontMatterBgPageKey, BookWritingDirection>>;
   showCoverJunwang: boolean;
   showCoverHallName: boolean;
   showTitlePageBookName: boolean;
@@ -546,6 +629,8 @@ export function resolveFamilyFrontMatterFormValues(
     titleStyle: normalizeTitleStyle(currentLayout.pageTemplates?.title),
     customPageBgModes: defaults.customPageBgModes ?? {},
     customPageImages: defaults.customPageImages ?? {},
+    customPageBackgroundColors: defaults.customPageBackgroundColors ?? {},
+    customPageDirections: defaults.customPageDirections ?? {},
     showCoverJunwang: currentLayout.showCoverJunwang !== false,
     showCoverHallName: currentLayout.showCoverHallName !== false,
     showTitlePageBookName: currentLayout.showTitlePageBookName !== false,
@@ -624,6 +709,8 @@ export function resolveBookFrontMatterFormValues(
     titleStyle: normalizeTitleStyle(effectiveMeta.pageTemplates?.title ?? familyLayout.pageTemplates?.title),
     customPageBgModes: effectiveMeta.customPageBgModes ?? {},
     customPageImages: effectiveMeta.customPageImages ?? {},
+    customPageBackgroundColors: effectiveMeta.customPageBackgroundColors ?? {},
+    customPageDirections: effectiveMeta.customPageDirections ?? {},
     showCoverJunwang: composedLayout.showCoverJunwang !== false,
     showCoverHallName: composedLayout.showCoverHallName !== false,
     showTitlePageBookName: composedLayout.showTitlePageBookName !== false,
@@ -902,6 +989,16 @@ export interface WorkbenchScopeAdapter {
     pageKey: FrontMatterBgPageKey,
     url: string | undefined,
   ): WorkbenchMutationResult;
+  changeBgColor(
+    snapshot: WorkbenchScopeSnapshot,
+    pageKey: FrontMatterBgPageKey,
+    color: string | undefined,
+  ): WorkbenchMutationResult;
+  changePageDirection(
+    snapshot: WorkbenchScopeSnapshot,
+    pageKey: FrontMatterBgPageKey,
+    direction: BookWritingDirection | undefined,
+  ): WorkbenchMutationResult;
   resetToFamilyDefaults(
     snapshot: WorkbenchScopeSnapshot,
   ): WorkbenchMutationResult | null;
@@ -1142,6 +1239,14 @@ export function createFamilyWorkbenchAdapter(
       const cur = unwrapFamilyState(snapshot, source.initialLayout);
       return wrap(applyPageBgImage(cur, pageKey, url), 0);
     },
+    changeBgColor: (snapshot, pageKey, color) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return wrap(applyPageBgColor(cur, pageKey, color), 0);
+    },
+    changePageDirection: (snapshot, pageKey, direction) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return wrap(applyPageDirection(cur, pageKey, direction), 0);
+    },
     resetToFamilyDefaults: () => null,
     notifyResetComplete: () => {},
   };
@@ -1346,6 +1451,14 @@ export function createBookWorkbenchAdapter(
     changeBgImage: (snapshot, pageKey, url) => {
       const prev = unwrapBookState(snapshot, source.initialDraft);
       return wrap(applyBookOverridePageBgImage(prev, pageKey, url), 0);
+    },
+    changeBgColor: (snapshot, pageKey, color) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap(applyBookOverridePageBgColor(prev, pageKey, color), 0);
+    },
+    changePageDirection: (snapshot, pageKey, direction) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap(applyBookOverridePageDirection(prev, pageKey, direction), 0);
     },
     resetToFamilyDefaults: (snapshot) => {
       const prev = unwrapBookState(snapshot, source.initialDraft);

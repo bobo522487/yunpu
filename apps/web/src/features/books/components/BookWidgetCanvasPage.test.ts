@@ -26,6 +26,7 @@ import {
   serializeWorkspaceNodeParam,
 } from '../domain/bookWorkspaceSelection';
 import { drawCanvasPage } from '../domain/pdfCanvasPageRenderer';
+import { normalizeArticleLayoutOverride } from '../domain/bookArticleLayoutOverride';
 import type { BookRecord, CompiledPage } from '../types';
 
 function makeTestBook(): BookRecord {
@@ -678,5 +679,109 @@ describe('ADR-0207 Unified Component Inspector & Physical mm Box Model', () => {
       expect(src).not.toContain('谱系');
       expect(src).not.toContain('族员');
     }
+  });
+});
+
+
+describe('ADR-0208 Unified Page Properties (preset / direction / backgroundColor / backgroundImage)', () => {
+  it('persists unified page properties via update_canvas_page and compiles into scene & PDF', () => {
+    const baseSections = createEmptyBookSections();
+    const blankPage = createCanvasPageNode('blank', '宗族题记');
+    const added = applyBookCatalogCommand(baseSections, {
+      type: 'add_canvas_page',
+      sectionCode: 'preface',
+      node: blankPage,
+    });
+    const updated = applyBookCatalogCommand(added.sections, {
+      type: 'update_canvas_page',
+      nodeId: blankPage.id,
+      updates: {
+        preset: 'title_page',
+        direction: 'vertical',
+        backgroundColor: '#FAF7F2',
+        backgroundImage: 'preset:xuan_gold',
+      },
+    });
+
+    const book: BookRecord = { ...makeTestBook(), sections: updated.sections };
+    const { pages } = compileBookEdition({
+      projectId: 'proj-1',
+      book,
+      articlesByKey: {},
+      lineageTree: [],
+      personsByChart: {},
+      graphIndexByChart: {},
+    });
+    const compiled = pages.find(
+      (p) => p.type === 'canvas_page' && p.sourceNodeId === blankPage.id,
+    );
+    expect(compiled?.canvasPage?.preset).toBe('title_page');
+    expect(compiled?.canvasPage?.direction).toBe('vertical');
+    expect(compiled?.canvasPage?.backgroundColor).toBe('#FAF7F2');
+    expect(compiled?.canvasPage?.backgroundImage).toBe('preset:xuan_gold');
+
+    const scene = buildPageRenderScene({
+      page: compiled as CompiledPage,
+      book,
+      layout: DEFAULT_BOOK_LAYOUT,
+      allPages: pages,
+    });
+    expect(scene.body.kind).toBe('canvas_page');
+    if (scene.body.kind === 'canvas_page') {
+      expect(scene.body.direction).toBe('vertical');
+      expect(scene.body.backgroundColor).toBe('#FAF7F2');
+      expect(scene.body.backgroundImage).toBe('preset:xuan_gold');
+      const fillRect = vi.fn();
+      const ctx = {
+        save: vi.fn(),
+        restore: vi.fn(),
+        fillRect,
+        strokeRect: vi.fn(),
+        fillText: vi.fn(),
+        measureText: (text: string) => ({ width: text.length * 10 }),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        stroke: vi.fn(),
+        fill: vi.fn(),
+        rect: vi.fn(),
+        clip: vi.fn(),
+        setLineDash: vi.fn(),
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        font: '',
+        textAlign: 'left',
+        textBaseline: 'top',
+        globalAlpha: 1,
+      };
+      drawCanvasPage(
+        ctx as never,
+        { x: 10, y: 20, w: 300, h: 400 },
+        scene.body,
+        DEFAULT_BOOK_LAYOUT,
+        3.78,
+      );
+      expect(fillRect).toHaveBeenCalledWith(10, 20, 300, 400);
+    }
+  });
+
+  it('preserves direction, backgroundColor, and backgroundImage in normalizeArticleLayoutOverride', () => {
+    const normalized = normalizeArticleLayoutOverride({
+      direction: 'horizontal',
+      backgroundColor: '  #F8F4EC  ',
+      backgroundImage: '  preset:xuan_gold  ',
+    });
+    expect(normalized).toEqual({
+      direction: 'horizontal',
+      backgroundColor: '#F8F4EC',
+      backgroundImage: 'preset:xuan_gold',
+    });
+    expect(
+      normalizeArticleLayoutOverride({
+        backgroundColor: '   ',
+        backgroundImage: '',
+      }),
+    ).toBeUndefined();
   });
 });

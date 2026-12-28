@@ -210,6 +210,27 @@ export function buildFrontMatterPages(
   const backCoverBgUrl = resolveBgUrl('back_cover');
   const titlePageBgUrl = resolveBgUrl('title_page');
   const copyrightBgUrl = resolveBgUrl('copyright');
+  const resolveBgColor = (
+    key: 'cover' | 'cover_inside' | 'back_cover_inside' | 'back_cover' | 'title_page' | 'copyright',
+  ) => {
+    const raw = (pub?.customPageBackgroundColors?.[key] ?? '').trim();
+    return raw || undefined;
+  };
+  const resolvePageDir = (
+    key: 'cover' | 'cover_inside' | 'back_cover_inside' | 'back_cover' | 'title_page' | 'copyright',
+  ) => pub?.customPageDirections?.[key];
+  const coverBgColor = resolveBgColor('cover');
+  const coverInsideBgColor = resolveBgColor('cover_inside');
+  const backCoverInsideBgColor = resolveBgColor('back_cover_inside');
+  const backCoverBgColor = resolveBgColor('back_cover');
+  const titlePageBgColor = resolveBgColor('title_page');
+  const copyrightBgColor = resolveBgColor('copyright');
+  const coverDir = resolvePageDir('cover');
+  const coverInsideDir = resolvePageDir('cover_inside');
+  const backCoverInsideDir = resolvePageDir('back_cover_inside');
+  const backCoverDir = resolvePageDir('back_cover');
+  const titlePageDir = resolvePageDir('title_page');
+  const copyrightDir = resolvePageDir('copyright');
 
   // 封面显隐开关（复用家族级 SSOT 解析入口，默认全部开启，关闭即隐藏）
   const {
@@ -243,7 +264,9 @@ export function buildFrontMatterPages(
     subtitle: coverEditionDateText || undefined,
     volumeNo: coverVolumeDisplay || undefined,
     volumeTitle: coverVolumeTitle || undefined,
+    backgroundColor: coverBgColor,
     backgroundImageUrl: coverBgUrl,
+    direction: coverDir,
     editor: coverEditor || undefined,
     compilationDate: coverCompilationDate || undefined,
     sealText: coverSealText,
@@ -305,7 +328,9 @@ export function buildFrontMatterPages(
     sealText: backSealText,
     coverPattern,
     coverTitleSlipStyle,
+    backgroundColor: backCoverBgColor,
     backgroundImageUrl: backCoverBgUrl,
+    direction: backCoverDir,
     visibleFields: [
       ...(resolvedCustodyNote ? ['back.custodyNote'] : []),
       ...(backSealText ? ['back.seal'] : []),
@@ -365,7 +390,9 @@ export function buildFrontMatterPages(
     volumeTitle: titleVolumeTitle || undefined,
     compilationDate: compilationDateRaw || undefined,
     receiptNo: receiptNoText,
+    backgroundColor: titlePageBgColor,
     backgroundImageUrl: titlePageBgUrl,
+    direction: titlePageDir,
     fieldStyles,
     visibleFields: [
       ...(titleBookName ? ['title.title'] : []),
@@ -460,7 +487,9 @@ export function buildFrontMatterPages(
     qrUrl: options?.qrUrl,
     copyrightRows,
     footerNote: FRONT_MATTER_COPYRIGHT_FOOTER,
+    backgroundColor: copyrightBgColor,
     backgroundImageUrl: copyrightBgUrl,
+    direction: copyrightDir,
     fieldStyles,
     visibleFields: [
       ...(bookName ? ['title.title'] : []),
@@ -491,11 +520,13 @@ export function buildFrontMatterPages(
     eyebrowTitle: '',
     hallName,
     title: '封二',
-    ...(coverInsideBgUrl
+    ...(coverInsideBgUrl || coverInsideBgColor || coverInsideDir
       ? {
           frontMatter: {
             style: coverStyle,
+            backgroundColor: coverInsideBgColor,
             backgroundImageUrl: coverInsideBgUrl,
+            direction: coverInsideDir,
           },
         }
       : {}),
@@ -509,11 +540,13 @@ export function buildFrontMatterPages(
     eyebrowTitle: '',
     hallName,
     title: '封三',
-    ...(backCoverInsideBgUrl
+    ...(backCoverInsideBgUrl || backCoverInsideBgColor || backCoverInsideDir
       ? {
           frontMatter: {
             style: coverStyle,
+            backgroundColor: backCoverInsideBgColor,
             backgroundImageUrl: backCoverInsideBgUrl,
+            direction: backCoverInsideDir,
           },
         }
       : {}),

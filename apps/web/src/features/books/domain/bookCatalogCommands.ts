@@ -152,7 +152,15 @@ export type BookCatalogCommand =
       updates: Partial<
         Pick<
           CatalogCanvasPageNode,
-          'displayTitle' | 'inToc' | 'pageBreakBefore' | 'gridLayout' | 'widgets'
+          | 'displayTitle'
+          | 'inToc'
+          | 'pageBreakBefore'
+          | 'gridLayout'
+          | 'preset'
+          | 'direction'
+          | 'backgroundColor'
+          | 'backgroundImage'
+          | 'widgets'
         >
       >;
     }

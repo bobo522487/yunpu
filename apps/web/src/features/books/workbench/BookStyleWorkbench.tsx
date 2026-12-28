@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, PanelRightOpen } from 'lucide-react';
-import type { FrontMatterBgPageKey } from '@yunpu/shared';
+import type { BookWritingDirection, FrontMatterBgPageKey } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { InspectorSection } from '@/components/ui/inspector-primitives';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
@@ -394,6 +394,25 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     [adapter, commitMutation],
   );
 
+  const handleBgColorChange = useCallback(
+    (pageKey: FrontMatterBgPageKey, color: string | undefined) => {
+      commitMutation(adapter.changeBgColor(snapshotRef.current, pageKey, color));
+    },
+    [adapter, commitMutation],
+  );
+
+  const handlePageDirectionChange = useCallback(
+    (
+      pageKey: FrontMatterBgPageKey,
+      direction: BookWritingDirection | undefined,
+    ) => {
+      commitMutation(
+        adapter.changePageDirection(snapshotRef.current, pageKey, direction),
+      );
+    },
+    [adapter, commitMutation],
+  );
+
   const handleLayoutSectionInteract = (section: LayoutSettingsTab) => {
     focusSpread(resolveLayoutSectionInteractSpread(section, activeSpreadId));
   };
@@ -680,6 +699,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           onChangeStyle={handleFrontMatterStyleChange}
           onChangeBgMode={handleBgModeChange}
           onChangeBgImage={handleBgImageChange}
+          onChangeBgColor={handleBgColorChange}
+          onChangePageDirection={handlePageDirectionChange}
           onUploadFile={uploadAsset}
           onFocusSpread={focusSpread}
         />

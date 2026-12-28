@@ -253,6 +253,10 @@ export interface CanvasPageScene {
   title: string;
   sourceNodeId?: string;
   gridLayout: BookCanvasGridLayout;
+  preset?: string;
+  direction?: BookWritingDirection;
+  backgroundColor?: string;
+  backgroundImage?: string;
   widgets: BookWidgetInstance[];
   stats?: {
     members: number;
@@ -485,6 +489,10 @@ export function buildPageRenderScene(options: {
       title: page.title || page.headerTitle || '组件页',
       sourceNodeId: page.sourceNodeId,
       gridLayout: page.canvasPage?.gridLayout ?? 'single',
+      preset: page.canvasPage?.preset,
+      direction: page.canvasPage?.direction,
+      backgroundColor: page.canvasPage?.backgroundColor,
+      backgroundImage: page.canvasPage?.backgroundImage,
       widgets: page.canvasPage?.widgets ?? [],
       stats: page.canvasPage?.stats,
       qrImageDataUrl: page.canvasPage?.qrImageDataUrl,
@@ -725,7 +733,9 @@ export function buildPageRenderScene(options: {
     };
   } else {
     const writingDirection =
-      page.writingDirection ?? resolveDefaultArticleDirection(layout);
+      page.articleLayoutOverride?.direction ??
+      page.writingDirection ??
+      resolveDefaultArticleDirection(layout);
     const baseHtml = normalizeBookArticleHtml(vm.contentHtml);
     const normalizedHtml =
       writingDirection === 'vertical'

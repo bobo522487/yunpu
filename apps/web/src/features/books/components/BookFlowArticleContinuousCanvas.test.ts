@@ -258,7 +258,8 @@ describe('ADR-0205 多页流式谱文低代码编排与篇内连续画布', () =
     expect(streamSrc).toContain('getFocusedPageRoleLabel');
     expect(streamSrc).toContain('flow-page-ruler-');
     expect(streamSrc).toContain('flow-page-skeleton-');
-    expect(paneSrc).toContain('篇级版式微调');
+    // ADR-0208: 谱文页面属性统一收口至页面/布局/样式三段式结构
+    expect(paneSrc).toContain('BookPageCommonPropertySections');
     expect(paneSrc).toContain('book-article-start-odd-switch');
     expect(paneSrc).toContain('book-article-end-even-switch');
     expect(paneSrc).toContain('book-article-override-reset-btn');

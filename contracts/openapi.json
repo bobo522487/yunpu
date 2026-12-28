@@ -5786,7 +5786,10 @@
           "startOnOddPage": {"type":"boolean"},
           "endWithEvenPage": {"type":"boolean"},
           "fontSizeDeltaPt": {"type":"number","minimum":-2,"maximum":2},
-          "lineHeightDelta": {"type":"number","minimum":-0.2,"maximum":0.2}
+          "lineHeightDelta": {"type":"number","minimum":-0.2,"maximum":0.2},
+          "direction": {"type":"string","enum":["vertical","horizontal"]},
+          "backgroundColor": {"type":"string","maxLength":32},
+          "backgroundImage": {"type":"string","maxLength":1000}
         }
       },
       "ArticleMediaLibraryPayloadSchema": {
@@ -6267,6 +6270,8 @@
           "volumeTitle": {"type":"string","maxLength":80},
           "customPageBgModes": {"$ref":"#/components/schemas/FrontMatterBgModesSchema"},
           "customPageImages": {"$ref":"#/components/schemas/FrontMatterBgImagesSchema"},
+          "customPageBackgroundColors": {"$ref":"#/components/schemas/FrontMatterBgColorsSchema"},
+          "customPageDirections": {"$ref":"#/components/schemas/FrontMatterPageDirectionsSchema"},
           "coverInsideText": {"type":"string","maxLength":600},
           "backCoverInsideText": {"type":"string","maxLength":600},
           "bookFormat": {"type":"string","maxLength":60},
@@ -6481,6 +6486,10 @@
           "inToc": {"type":"boolean"},
           "pageBreakBefore": {"type":"boolean"},
           "gridLayout": {"type":"string","enum":["single","two_col","hero_two_col"]},
+          "preset": {"type":"string","maxLength":60},
+          "direction": {"type":"string","enum":["vertical","horizontal"]},
+          "backgroundColor": {"type":"string","maxLength":32},
+          "backgroundImage": {"type":"string","maxLength":1000},
           "widgets": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}}
         },
         "required": ["id","nodeType","displayTitle","widgets"]
@@ -7380,6 +7389,8 @@
           "volumeTitle": {"type":"string","maxLength":80},
           "customPageBgModes": {"$ref":"#/components/schemas/FrontMatterBgModesSchema"},
           "customPageImages": {"$ref":"#/components/schemas/FrontMatterBgImagesSchema"},
+          "customPageBackgroundColors": {"$ref":"#/components/schemas/FrontMatterBgColorsSchema"},
+          "customPageDirections": {"$ref":"#/components/schemas/FrontMatterPageDirectionsSchema"},
           "showCopyrightQr": {"type":"boolean"},
           "copyrightQrImageUrl": {"type":"string","maxLength":1000},
           "hiddenFields": {"maxItems":60,"type":"array","items":{"type":"string","maxLength":40}}
@@ -7525,6 +7536,17 @@
         },
         "required": ["id","projectId","kind","name","seq","createdAt","updatedAt"]
       },
+      "FrontMatterBgColorsSchema": {
+        "type": "object",
+        "properties": {
+          "cover": {"type":"string","maxLength":32},
+          "cover_inside": {"type":"string","maxLength":32},
+          "back_cover_inside": {"type":"string","maxLength":32},
+          "back_cover": {"type":"string","maxLength":32},
+          "title_page": {"type":"string","maxLength":32},
+          "copyright": {"type":"string","maxLength":32}
+        }
+      },
       "FrontMatterBgImagesSchema": {
         "type": "object",
         "properties": {
@@ -7567,6 +7589,17 @@
         }
       },
       "FrontMatterFontFamilySchema": {"type":"string","enum":["zhaohua","kinghwa","song","hei","qijic","kai","mashanzheng","fangsong"]},
+      "FrontMatterPageDirectionsSchema": {
+        "type": "object",
+        "properties": {
+          "cover": {"type":"string","enum":["vertical","horizontal"]},
+          "cover_inside": {"type":"string","enum":["vertical","horizontal"]},
+          "back_cover_inside": {"type":"string","enum":["vertical","horizontal"]},
+          "back_cover": {"type":"string","enum":["vertical","horizontal"]},
+          "title_page": {"type":"string","enum":["vertical","horizontal"]},
+          "copyright": {"type":"string","enum":["vertical","horizontal"]}
+        }
+      },
       "GedcomDiagnosticCodeSchema": {"type":"string","enum":["EMPTY_FILE","NO_VALID_PERSONS","INVALID_SYNTAX","INVALID_LEVEL","MISSING_HEADER","MISSING_TRAILER","MISSING_INDI_XREF","DUPLICATE_XREF","DANGLING_XREF","SELF_RELATION","CYCLE_DETECTED","DUPLICATE_RELATION","DUPLICATE_SINGLETON_EVENT","DATE_FALLBACK","UNKNOWN_SEX","MISSING_NAME","UNKNOWN_TAG_SUMMARY","UNSUPPORTED_RECORD_SKIPPED","META_DETECTED","ENCODING_DETECTED","POSSIBLE_DUPLICATE","WRITE_FAILED"]},
       "GedcomDiagnosticSchema": {
         "type": "object",

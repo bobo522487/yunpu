@@ -63,6 +63,15 @@ export function normalizeArticleLayoutOverride(
       out.lineHeightDelta = snapped;
     }
   }
+  if (raw.direction === 'vertical' || raw.direction === 'horizontal') {
+    out.direction = raw.direction;
+  }
+  if (typeof raw.backgroundColor === 'string' && raw.backgroundColor.trim()) {
+    out.backgroundColor = raw.backgroundColor.trim();
+  }
+  if (typeof raw.backgroundImage === 'string' && raw.backgroundImage.trim()) {
+    out.backgroundImage = raw.backgroundImage.trim();
+  }
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

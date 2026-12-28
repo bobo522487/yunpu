@@ -75,6 +75,9 @@ export interface ApiComponents {
     endWithEvenPage?: boolean;
     fontSizeDeltaPt?: number;
     lineHeightDelta?: number;
+    direction?: "vertical" | "horizontal";
+    backgroundColor?: string;
+    backgroundImage?: string;
   };
   BookBiographyItemConfigSchema: {
     key: "rank" | "zi" | "hao" | "generation_word" | "title" | "common_name" | "other_names" | "birth_date" | "birth_place" | "education" | "career" | "residence" | "death_date" | "age" | "posthumous" | "burial_place" | "cremation" | "reburial" | "spouses" | "children" | "other_facts";
@@ -324,6 +327,8 @@ export interface ApiComponents {
     volumeTitle?: string;
     customPageBgModes?: ApiComponents["FrontMatterBgModesSchema"];
     customPageImages?: ApiComponents["FrontMatterBgImagesSchema"];
+    customPageBackgroundColors?: ApiComponents["FrontMatterBgColorsSchema"];
+    customPageDirections?: ApiComponents["FrontMatterPageDirectionsSchema"];
     coverInsideText?: string;
     backCoverInsideText?: string;
     bookFormat?: string;
@@ -469,6 +474,10 @@ export interface ApiComponents {
     inToc?: boolean;
     pageBreakBefore?: boolean;
     gridLayout?: "single" | "two_col" | "hero_two_col";
+    preset?: string;
+    direction?: "vertical" | "horizontal";
+    backgroundColor?: string;
+    backgroundImage?: string;
     widgets: Array<ApiComponents["BookWidgetInstanceSchema"]>;
   };
   CatalogChapterNodeSchema: {
@@ -772,6 +781,8 @@ export interface ApiComponents {
     volumeTitle?: string;
     customPageBgModes?: ApiComponents["FrontMatterBgModesSchema"];
     customPageImages?: ApiComponents["FrontMatterBgImagesSchema"];
+    customPageBackgroundColors?: ApiComponents["FrontMatterBgColorsSchema"];
+    customPageDirections?: ApiComponents["FrontMatterPageDirectionsSchema"];
     showCopyrightQr?: boolean;
     copyrightQrImageUrl?: string;
     hiddenFields?: Array<string>;
@@ -877,6 +888,14 @@ export interface ApiComponents {
     createdAt: ApiComponents["IsoDateTime"];
     updatedAt: ApiComponents["IsoDateTime"];
   };
+  FrontMatterBgColorsSchema: {
+    cover?: string;
+    cover_inside?: string;
+    back_cover_inside?: string;
+    back_cover?: string;
+    title_page?: string;
+    copyright?: string;
+  };
   FrontMatterBgImagesSchema: {
     cover?: string;
     cover_inside?: string;
@@ -909,6 +928,14 @@ export interface ApiComponents {
     backgroundImage?: string;
   };
   FrontMatterFontFamilySchema: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
+  FrontMatterPageDirectionsSchema: {
+    cover?: "vertical" | "horizontal";
+    cover_inside?: "vertical" | "horizontal";
+    back_cover_inside?: "vertical" | "horizontal";
+    back_cover?: "vertical" | "horizontal";
+    title_page?: "vertical" | "horizontal";
+    copyright?: "vertical" | "horizontal";
+  };
   GenealogyDateSchema: {
     schemaVersion: 2;
     kind: "date";

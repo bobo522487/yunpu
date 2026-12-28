@@ -35,7 +35,10 @@ import type {
   BookPublishingMeta,
   BookQrCodeResponse,
   BookRegisterDirection,
+  BookWritingDirection,
+  FrontMatterBgColors,
   FrontMatterFieldTypography,
+  FrontMatterPageDirections,
   FrontMatterFontFamily,
   CatalogArticleNode,
   CatalogCanvasPageNode,
@@ -88,7 +91,10 @@ export type {
   BookPublishingMeta,
   BookQrCodeResponse,
   BookRegisterDirection,
+  BookWritingDirection,
+  FrontMatterBgColors,
   FrontMatterFieldTypography,
+  FrontMatterPageDirections,
   FrontMatterFontFamily,
   CatalogArticleNode,
   CatalogCanvasPageNode,
@@ -347,9 +353,13 @@ export type CompiledPage = SharedCompiledPage & {
   treeCrossPageBuses?: VerticalCrossPageBus[];
   /** 欧式竖排世系图右侧世数牌匾显隐（对页左页延续隐藏，ADR-0186 Q6） */
   showTierPlaques?: boolean;
-  /** 组件页（Canvas Page）编译载荷（ADR-0202 / ADR-0203） */
+  /** 组件页（Canvas Page）编译载荷（ADR-0202 / ADR-0203 / ADR-0208） */
   canvasPage?: {
     gridLayout: BookCanvasGridLayout;
+    preset?: string;
+    direction?: BookWritingDirection;
+    backgroundColor?: string;
+    backgroundImage?: string;
     widgets: BookWidgetInstance[];
     stats?: {
       members: number;

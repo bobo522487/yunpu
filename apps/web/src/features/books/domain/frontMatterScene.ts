@@ -380,7 +380,7 @@ export function resolveFrontMatterScene(options: {
       kind: page.type,
       payload,
       background: resolvePaperBackground(
-        '#FFFFFF',
+        payload.backgroundColor || '#FFFFFF',
         payload.backgroundImageUrl,
       ),
     };
@@ -414,7 +414,8 @@ export function resolveFrontMatterScene(options: {
       COVER_PALETTE_BY_STYLE[coverStyle],
       coverTitleSlipStyle,
     );
-    const isLight = isLightColor(palette.clothBg);
+    const effectiveCoverBg = payload.backgroundColor || palette.clothBg;
+    const isLight = isLightColor(effectiveCoverBg);
     const effectiveThreadBound =
       book.layoutConfig.bindingStyle !== undefined
         ? isThreadBinding
@@ -432,7 +433,7 @@ export function resolveFrontMatterScene(options: {
       palette,
       modernPalette: resolveCoverModernPalette(isLight, coverTitleSlipStyle),
       background: resolveClothBackground(
-        palette.clothBg,
+        effectiveCoverBg,
         coverPattern,
         payload.backgroundImageUrl,
       ),
@@ -459,7 +460,8 @@ export function resolveFrontMatterScene(options: {
   if (page.type === 'back_cover') {
     const coverStyle = normalizeCoverStyle(style);
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
-    const isLight = isLightColor(palette.clothBg);
+    const effectiveBackBg = payload.backgroundColor || palette.clothBg;
+    const isLight = isLightColor(effectiveBackBg);
     const effectiveThreadBound =
       book.layoutConfig.bindingStyle !== undefined
         ? isThreadBinding
@@ -471,7 +473,7 @@ export function resolveFrontMatterScene(options: {
       modernPalette: resolveBackCoverModernPalette(isLight, palette.slipBg),
       custodyInk: isLight ? '#1F2933' : palette.slipBg,
       background: resolveClothBackground(
-        palette.clothBg,
+        effectiveBackBg,
         coverPattern,
         payload.backgroundImageUrl,
       ),
@@ -499,9 +501,9 @@ export function resolveFrontMatterScene(options: {
       visual,
       isModern,
       background: resolvePaperBackground(
-        visual.titlePaperBg,
+        payload.backgroundColor || visual.titlePaperBg,
         payload.backgroundImageUrl,
-        isModern ? undefined : visual.bgImageUrl,
+        payload.backgroundColor || isModern ? undefined : visual.bgImageUrl,
       ),
       payload,
       junwang,
@@ -539,7 +541,7 @@ export function resolveFrontMatterScene(options: {
     visual,
     isModern,
     background: resolvePaperBackground(
-      isModern ? '#FFFFFF' : visual.copyrightPaperBg,
+      payload.backgroundColor || (isModern ? '#FFFFFF' : visual.copyrightPaperBg),
       payload.backgroundImageUrl,
     ),
     payload,

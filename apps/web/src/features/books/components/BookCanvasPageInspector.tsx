@@ -10,23 +10,19 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  INSPECTOR_INPUT_CLASS,
   InspectorHeaderBar,
-  InspectorPropertyRow,
   InspectorSection,
   InspectorSwitchRow,
 } from '@/components/ui/inspector-primitives';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import type { PersonDto } from '../../lineage/api';
 import {
-  BOOK_CANVAS_GRID_LAYOUT_OPTIONS,
   cloneBookWidgetInstance,
   getBookWidgetDefinition,
   isLegacyBookWidgetType,
 } from '../domain/bookWidgetRegistry';
 import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import type {
-  BookCanvasGridLayout,
   BookWidgetInstance,
   CatalogCanvasPageNode,
 } from '../types';
@@ -35,7 +31,12 @@ import {
   ComponentBoxGeometrySection,
   ComponentImageFieldsSection,
   ComponentTextStyleSection,
+  InspectorMultilineTextDrillRow,
 } from './BookComponentCommonPropertySections';
+import {
+  BookPageCommonPropertySections,
+  CANVAS_PAGE_PRESET_OPTIONS,
+} from './BookPageCommonPropertySections';
 
 export interface BookCanvasPageInspectorProps {
   projectId?: string;
@@ -47,7 +48,15 @@ export interface BookCanvasPageInspectorProps {
     updates: Partial<
       Pick<
         CatalogCanvasPageNode,
-        'displayTitle' | 'inToc' | 'pageBreakBefore' | 'gridLayout' | 'widgets'
+        | 'displayTitle'
+        | 'inToc'
+        | 'pageBreakBefore'
+        | 'gridLayout'
+        | 'preset'
+        | 'direction'
+        | 'backgroundColor'
+        | 'backgroundImage'
+        | 'widgets'
       >
     >,
   ) => void;
@@ -59,9 +68,9 @@ export interface BookCanvasPageInspectorProps {
 }
 
 /**
- * 组件页（Canvas Page）右侧属性检查器（ADR-0202 / ADR-0207）：
- * - 页面态：标题、栅格布局、目录收录与基础组件清单；
- * - 单组件聚焦态：统一复用位置/尺寸/样式通用区 + 基础文本/图片个性化区；
+ * 组件页（Canvas Page）右侧属性检查器（ADR-0202 / ADR-0207 / ADR-0208）：
+ * - 页面态：统一三段单行页面属性（页面[预设/标题] · 布局[排向] · 样式[背景颜色/背景图片]）+ 组件清单；
+ * - 单组件聚焦态：严格单行位置/尺寸/样式通用区 + 基础文本/图片个性化区；
  * - 历史存量旧微件：只读容错提示 + 隐藏/删除操作。
  */
 export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = ({
@@ -114,8 +123,6 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
     const isTextWidget =
       activeWidget.type === 'text' || activeWidget.type === 'rich_text';
     const isImageWidget = activeWidget.type === 'image';
-    const isTwoCol =
-      node.gridLayout === 'two_col' || node.gridLayout === 'hero_two_col';
 
     const categoryHint = isLegacy
       ? '历史组件'
@@ -126,7 +133,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
     return (
       <div
         data-testid="book-canvas-widget-inspector"
-        className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background border-l border-[#E7E7E9] dark:border-border"
+        className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background"
       >
         <InspectorHeaderBar
           testId="book-canvas-widget-inspector-header"
@@ -136,14 +143,14 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
           onBack={() => onSelectWidget(null)}
         />
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">
           {isLegacy ? (
-            <div className="rounded-md border border-border/80 bg-[var(--surface-subtle)] p-3 text-[12px] leading-relaxed text-muted-foreground">
+            <div className="rounded-[8px] border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] dark:bg-muted/30 p-3 text-[12px] leading-relaxed text-[#6A7184] dark:text-muted-foreground">
               该组件为旧版历史组件，仅保留只读兼容渲染，不再支持新增或参数编辑。如需调整可先隐藏或删除后使用「基础组件（文本 / 图片）」替代。
             </div>
           ) : (
             <>
-              {/* 通用属性：位置（X/Y）与尺寸（宽/高） */}
+              {/* 通用属性：位置（起点 X / 起点 Y）与尺寸（宽度 / 高度） */}
               <ComponentBoxGeometrySection
                 values={{
                   x: activeWidget.x,
@@ -172,25 +179,22 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                 }
               />
 
-              {/* 文本组件个性化：文本内容 + 文本样式 */}
+              {/* 文本组件个性化：文本内容（单行下钻）+ 文本样式 */}
               {isTextWidget && (
                 <>
                   <InspectorSection title="文本内容">
-                    <InspectorPropertyRow label="内容">
-                      <textarea
-                        rows={4}
-                        data-testid="canvas-widget-text-body-input"
-                        disabled={!canWrite}
-                        value={activeWidget.body ?? ''}
-                        placeholder="请输入文本内容"
-                        onChange={(e) =>
-                          updateWidget(activeWidget.id, {
-                            body: e.target.value,
-                          })
-                        }
-                        className={`${INSPECTOR_INPUT_CLASS} h-auto py-1.5`}
-                      />
-                    </InspectorPropertyRow>
+                    <InspectorMultilineTextDrillRow
+                      drillId={`canvas-widget-text-${activeWidget.id}`}
+                      rowLabel="内容"
+                      title="文本内容"
+                      testId="canvas-widget-text-body-input"
+                      value={activeWidget.body ?? ''}
+                      placeholder="请输入文本内容"
+                      disabled={!canWrite}
+                      onChange={(next) =>
+                        updateWidget(activeWidget.id, { body: next })
+                      }
+                    />
                   </InspectorSection>
 
                   <ComponentTextStyleSection
@@ -230,10 +234,10 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
           )}
 
           {/* 层级顺序与快捷操作 */}
-          <InspectorSection title="排布与操作">
+          <InspectorSection title="操作">
             {isLegacy && (
               <InspectorSwitchRow
-                label="隐藏组件"
+                label="隐藏"
                 checked={Boolean(activeWidget.hidden)}
                 disabled={!canWrite}
                 onCheckedChange={(hidden) =>
@@ -242,33 +246,15 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
               />
             )}
 
-            {!isLegacy && isTwoCol && (
-              <InspectorPropertyRow label="栅格跨度">
-                <select
-                  disabled={!canWrite}
-                  value={String(activeWidget.span ?? 1)}
-                  onChange={(e) =>
-                    updateWidget(activeWidget.id, {
-                      span: e.target.value === '2' ? 2 : 1,
-                    })
-                  }
-                  className={INSPECTOR_INPUT_CLASS}
-                >
-                  <option value="1">单列（半宽）</option>
-                  <option value="2">通栏（全宽）</option>
-                </select>
-              </InspectorPropertyRow>
-            )}
-
             {canWrite && (
-              <div className="flex items-center gap-1.5 pt-1">
+              <div className="flex items-center gap-1.5">
                 {!isLegacy && (
                   <>
                     <button
                       type="button"
                       disabled={idx <= 0}
                       onClick={() => moveWidget(activeWidget.id, -1)}
-                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-border text-[12px] text-foreground transition-[background-color] duration-150 hover:bg-accent disabled:opacity-35"
+                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent disabled:opacity-35"
                     >
                       <ArrowUp size={13} aria-hidden="true" />
                       <span>上移</span>
@@ -277,7 +263,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                       type="button"
                       disabled={idx < 0 || idx >= widgets.length - 1}
                       onClick={() => moveWidget(activeWidget.id, 1)}
-                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-border text-[12px] text-foreground transition-[background-color] duration-150 hover:bg-accent disabled:opacity-35"
+                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent disabled:opacity-35"
                     >
                       <ArrowDown size={13} aria-hidden="true" />
                       <span>下移</span>
@@ -286,7 +272,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                       type="button"
                       onClick={() => setCopiedWidget(activeWidget)}
                       title="复制组件以便跨页粘贴"
-                      className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-border px-2 text-[12px] text-foreground transition-[background-color] duration-150 hover:bg-accent"
+                      className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border px-2.5 text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent"
                     >
                       <Copy size={13} aria-hidden="true" />
                       <span>复制</span>
@@ -296,7 +282,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                 <button
                   type="button"
                   onClick={() => removeWidget(activeWidget.id)}
-                  className={`yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-destructive/30 px-2.5 text-[12px] text-destructive transition-[background-color] duration-150 hover:bg-destructive/10 ${
+                  className={`yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-destructive/30 px-2.5 text-[12px] text-destructive transition-colors hover:bg-destructive/10 ${
                     isLegacy ? 'w-full' : ''
                   }`}
                 >
@@ -314,7 +300,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
   return (
     <div
       data-testid="book-canvas-page-inspector"
-      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background border-l border-[#E7E7E9] dark:border-border"
+      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background"
     >
       <InspectorHeaderBar
         testId="book-canvas-page-inspector-header"
@@ -322,47 +308,38 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
         title={node.displayTitle}
       />
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 space-y-5">
-        <InspectorSection title="页面属性">
-          <InspectorPropertyRow label="页面标题">
-            <input
-              type="text"
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">
+        <BookPageCommonPropertySections
+          pageId={`canvas-${node.id}`}
+          projectId={projectId}
+          disabled={!canWrite}
+          presetOptions={CANVAS_PAGE_PRESET_OPTIONS}
+          presetValue={node.preset ?? 'blank'}
+          onChangePreset={(preset) => onUpdateNode({ preset })}
+          titleValue={node.displayTitle}
+          onChangeTitle={(displayTitle) => onUpdateNode({ displayTitle })}
+          extraPageRows={
+            <InspectorSwitchRow
+              label="收录目录"
+              checked={node.inToc !== false}
               disabled={!canWrite}
-              value={node.displayTitle}
-              onChange={(e) => onUpdateNode({ displayTitle: e.target.value })}
-              className={INSPECTOR_INPUT_CLASS}
+              onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
             />
-          </InspectorPropertyRow>
-
-          <InspectorPropertyRow label="栅格布局">
-            <select
-              disabled={!canWrite}
-              value={node.gridLayout ?? 'single'}
-              onChange={(e) =>
-                onUpdateNode({
-                  gridLayout: e.target.value as BookCanvasGridLayout,
-                })
-              }
-              className={INSPECTOR_INPUT_CLASS}
-            >
-              {BOOK_CANVAS_GRID_LAYOUT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </InspectorPropertyRow>
-
-          <InspectorSwitchRow
-            label="收录到总目录"
-            checked={node.inToc !== false}
-            disabled={!canWrite}
-            onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
-          />
-        </InspectorSection>
+          }
+          directionValue={node.direction ?? 'horizontal'}
+          onChangeDirection={(direction) => onUpdateNode({ direction })}
+          backgroundColor={node.backgroundColor}
+          onChangeBackgroundColor={(backgroundColor) =>
+            onUpdateNode({ backgroundColor })
+          }
+          backgroundImage={node.backgroundImage}
+          onChangeBackgroundImage={(backgroundImage) =>
+            onUpdateNode({ backgroundImage })
+          }
+        />
 
         <InspectorSection title={`页面组件（${widgets.length}）`}>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             {widgets.map((widget) => {
               const def = getBookWidgetDefinition(widget.type);
               const previewLabel =
@@ -372,14 +349,14 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
               return (
                 <div
                   key={widget.id}
-                  className={`flex items-center justify-between gap-2 rounded-md border border-border/80 bg-[var(--surface-subtle)] px-2.5 py-1.5 ${
+                  className={`flex h-8 items-center justify-between gap-2 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 ${
                     widget.hidden ? 'opacity-55' : ''
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => onSelectWidget(widget.id)}
-                    className="yp-touch-target min-w-0 flex-1 cursor-pointer truncate text-left text-[12px] font-medium text-foreground hover:text-primary"
+                    className="yp-touch-target min-w-0 flex-1 cursor-pointer truncate text-left text-[13px] font-medium text-[#1F293A] dark:text-foreground hover:text-primary"
                   >
                     {previewLabel}
                   </button>
@@ -390,7 +367,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                       onClick={() =>
                         updateWidget(widget.id, { hidden: !widget.hidden })
                       }
-                      className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                      className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[#6A7184] hover:bg-[#F5F6F8] hover:text-[#1F293A] dark:hover:bg-accent"
                     >
                       {widget.hidden ? (
                         <EyeOff size={12} aria-hidden="true" />
@@ -408,7 +385,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                 type="button"
                 data-testid="canvas-inspector-add-widget-btn"
                 onClick={onRequestAddWidget}
-                className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-primary/40 bg-primary/5 text-[12px] font-medium text-primary transition-[background-color] duration-150 hover:bg-primary/10"
+                className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-primary/40 bg-primary/5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
               >
                 <Plus size={13} aria-hidden="true" />
                 <span>添加基础组件</span>
@@ -423,7 +400,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                   onUpdateNode({ widgets: [...widgets, cloned] });
                   onSelectWidget(cloned.id);
                 }}
-                className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-background text-[12px] font-medium text-foreground transition-[background-color] duration-150 hover:bg-accent"
+                className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[12px] font-medium text-[#1F293A] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent"
               >
                 <ClipboardPaste size={13} aria-hidden="true" />
                 <span>
@@ -439,7 +416,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
             <button
               type="button"
               onClick={onRemovePage}
-              className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-destructive/30 text-[12px] font-medium text-destructive transition-[background-color] duration-150 hover:bg-destructive/10"
+              className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-destructive/30 text-[12px] font-medium text-destructive transition-colors hover:bg-destructive/10"
             >
               <Trash2 size={13} aria-hidden="true" />
               <span>删除此组件页</span>

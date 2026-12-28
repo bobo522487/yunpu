@@ -258,6 +258,8 @@ export const FAMILY_FRONT_MATTER_DEFAULT_KEYS = [
   "volumeTitle",
   "customPageBgModes",
   "customPageImages",
+  "customPageBackgroundColors",
+  "customPageDirections",
   "showCopyrightQr",
   "copyrightQrImageUrl",
   "hiddenFields",
@@ -465,6 +467,8 @@ export const FRONT_MATTER_OVERRIDE_KEYS = [
   "showBackCoverCustodyNote",
   "customPageBgModes",
   "customPageImages",
+  "customPageBackgroundColors",
+  "customPageDirections",
   "showCopyrightQr",
   "copyrightQrImageUrl",
   "hiddenFields",
@@ -578,6 +582,14 @@ export function composeBookLayoutConfig(
     frontMatterDefaults?.customPageImages,
     bookMeta.customPageImages,
   );
+  const mergedCustomPageBackgroundColors = mergeDefinedRecord(
+    frontMatterDefaults?.customPageBackgroundColors,
+    bookMeta.customPageBackgroundColors,
+  );
+  const mergedCustomPageDirections = mergeDefinedRecord(
+    frontMatterDefaults?.customPageDirections,
+    bookMeta.customPageDirections,
+  );
   const effectiveCoverPattern = bookMeta.coverPattern ?? familyCoverPattern;
   const effectiveCoverTitleSlipStyle =
     bookMeta.coverTitleSlipStyle ?? familyCoverTitleSlipStyle;
@@ -605,6 +617,8 @@ export function composeBookLayoutConfig(
   const {
     customPageBgModes: _ignoredBgModes,
     customPageImages: _ignoredBgImages,
+    customPageBackgroundColors: _ignoredBgColors,
+    customPageDirections: _ignoredPageDirections,
     pageTemplates: _ignoredPageTemplates,
     fieldStyles: _ignoredFieldStyles,
     coverPattern: _ignoredCoverPattern,
@@ -683,6 +697,12 @@ export function composeBookLayoutConfig(
       : {}),
     ...(mergedCustomPageImages
       ? { customPageImages: mergedCustomPageImages }
+      : {}),
+    ...(mergedCustomPageBackgroundColors
+      ? { customPageBackgroundColors: mergedCustomPageBackgroundColors }
+      : {}),
+    ...(mergedCustomPageDirections
+      ? { customPageDirections: mergedCustomPageDirections }
       : {}),
     ...(mergedPageTemplates ? { pageTemplates: mergedPageTemplates } : {}),
     ...(mergedFieldStyles ? { fieldStyles: mergedFieldStyles } : {}),

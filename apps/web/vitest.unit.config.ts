@@ -14,6 +14,7 @@ export default defineConfig({
     include: [
       'src/components/ui/*.test.ts',
       'src/components/common/**/*.test.ts',
+      'src/components/layout/*.test.ts',
       'src/features/**/*.test.ts',
       'src/store/*.test.ts',
       'src/lib/*.test.ts',

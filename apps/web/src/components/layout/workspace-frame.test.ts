@@ -120,13 +120,13 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
     expect(moreMenuSrc).toContain('移动到...')
 
     expect(articlePanelSrc).toContain('data-testid="article-tree-create-btn"')
-    expect(articlePanelSrc).toContain('NocoPlusCircleIcon')
+    expect(articlePanelSrc).toContain('SidebarCreateButton')
     expect(articlePanelSrc).toContain('新建文件夹')
     expect(articlePanelSrc).toContain('谱文 ID')
     expect(articlePanelSrc).not.toContain('新建卷目')
 
     expect(lineagePanelSrc).toContain('data-testid="lineage-tree-create-btn"')
-    expect(lineagePanelSrc).toContain('NocoPlusCircleIcon')
+    expect(lineagePanelSrc).toContain('SidebarCreateButton')
     expect(lineagePanelSrc).toContain('LineageTreeIcon')
     expect(lineagePanelSrc).toContain('新建文件夹')
     expect(lineagePanelSrc).toContain('世系 ID')
@@ -167,5 +167,36 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
     expect(tabsSrc).toContain('inline-flex h-8 w-fit')
     expect(tableSrc).toContain('h-8 border-r border-border/60')
     expect(tableSrc).toContain('h-9 border-r border-border/60')
+  })
+
+  it('全站品牌 Logo（LineageTreeIcon、WorkspaceLogoIcon、AppTitle 与 favicon）统一为上 1 下 3 描边方框图形', () => {
+    const iconSrc = readFileSync(
+      resolve(layoutDir, '../icons/lineage-tree-icon.tsx'),
+      'utf8'
+    )
+    const yunpuIconsSrc = readFileSync(
+      resolve(layoutDir, '../common/YunpuIcons.tsx'),
+      'utf8'
+    )
+    const appTitleSrc = readFileSync(
+      resolve(layoutDir, 'app-title.tsx'),
+      'utf8'
+    )
+    const faviconLightMode = readFileSync(
+      resolve(layoutDir, '../../../public/images/favicon.svg'),
+      'utf8'
+    )
+    const faviconDarkMode = readFileSync(
+      resolve(layoutDir, '../../../public/images/favicon_light.svg'),
+      'utf8'
+    )
+
+    for (const svgSrc of [iconSrc, yunpuIconsSrc, faviconLightMode, faviconDarkMode]) {
+      expect(svgSrc).toContain('M12 6v11')
+      expect(svgSrc).toContain('M4 17v-4a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4')
+    }
+    expect(iconSrc).not.toContain('<circle')
+    expect(appTitleSrc).toContain('LineageTreeIcon')
+    expect(appTitleSrc).not.toContain('Command')
   })
 })

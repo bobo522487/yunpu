@@ -74,7 +74,7 @@ describe('bookFrontMatterDescriptor: 装帧 6 面单一事实描述表', () => {
 });
 
 describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约', () => {
-  it('切换至封一时未选组件仅展示页面设置（pageVisualOnly=true）并携带下半区组件清单', () => {
+  it('切换至封一时未选组件仅展示页面设置（frontMatterSurfaceMode="page_visual"）并携带下半区组件清单', () => {
     const book = makeTestBook();
     const state = resolveBookInspectorState({
       projectId: 'proj-1',
@@ -90,7 +90,7 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
       kind: 'settings_page',
       contextSection: 'cover',
       isFrontMatterPage: true,
-      pageVisualOnly: true,
+      frontMatterSurfaceMode: 'page_visual',
       showGlobalFamilyFooter: false,
     });
     expect(state.fixedPageKey).toBe('cover');

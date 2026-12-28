@@ -1,5 +1,6 @@
 import type { ArticleDocument } from '../../articles/types';
 import type { BookContextualSettingsSection } from '../workbench';
+import type { FrontMatterSurfaceMode } from '../workbench/FrontMatterSettingsForm';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -89,7 +90,7 @@ export type BookInspectorUpperPane =
       kind: 'settings_page';
       contextSection: BookContextualSettingsSection;
       isFrontMatterPage: boolean;
-      pageVisualOnly: boolean;
+      frontMatterSurfaceMode: FrontMatterSurfaceMode;
       showGlobalFamilyFooter: boolean;
     };
 
@@ -296,7 +297,7 @@ export function resolveBookInspectorState(
     };
   }
 
-  // 8. 装帧页面与全书设置页（装帧页启用 pageVisualOnly，仅展示非画布点击的页面视觉属性）
+  // 8. 装帧页面与全书设置页（装帧页采用 page_visual 模式，仅展示非画布点击的页面视觉属性）
   const contextSection: BookContextualSettingsSection =
     target.kind === 'front_matter' ? target.pageKey : target.kind;
   const isFrontMatterPage = target.kind === 'front_matter';
@@ -309,7 +310,7 @@ export function resolveBookInspectorState(
       kind: 'settings_page',
       contextSection,
       isFrontMatterPage,
-      pageVisualOnly: isFrontMatterPage,
+      frontMatterSurfaceMode: isFrontMatterPage ? 'page_visual' : 'full',
       showGlobalFamilyFooter: contextSection === 'global' && canEditFamilyLayout,
     },
   };

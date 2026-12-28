@@ -1205,7 +1205,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
                 key={`${book.id}-${upperPane.contextSection}`}
                 bookId={book.id}
                 contextSection={upperPane.contextSection}
-                pageVisualOnly={upperPane.pageVisualOnly}
+                frontMatterSurfaceMode={upperPane.frontMatterSurfaceMode}
                 embeddedFooter={
                   upperPane.showGlobalFamilyFooter ? (
                     <BookInlineFamilyLayoutInspector

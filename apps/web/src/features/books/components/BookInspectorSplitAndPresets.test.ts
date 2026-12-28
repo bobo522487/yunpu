@@ -237,10 +237,11 @@ describe('ADR-0206: 右侧互斥属性面板、上下分栏组件清单、装帧
     expect(paneSrc).toContain('book-inspector-component-list-pane');
     expect(paneSrc).toContain('book-inspector-component-list-toggle');
     expect(paneSrc).toContain('resolveBookInspectorState');
-    expect(paneSrc).toContain('pageVisualOnly={upperPane.pageVisualOnly}');
+    expect(paneSrc).toContain('frontMatterSurfaceMode={upperPane.frontMatterSurfaceMode}');
 
     // Q3/Q4: 页面视觉边界与内置预设底图选择器
-    expect(formSrc).toContain('pageVisualOnly');
+    expect(formSrc).toContain('FrontMatterSurfaceMode');
+    expect(formSrc).toContain('renderBgPresetPicker');
     expect(formSrc).toContain('BgPresetPicker');
     expect(formSrc).toContain('COVER_BG_PRESETS');
 

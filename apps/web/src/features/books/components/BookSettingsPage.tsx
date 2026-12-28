@@ -13,6 +13,7 @@ import {
   useBooksQuery,
 } from '../queries';
 import type { BookSettingsPreviewFocus } from '../domain/bookSettingsPreviewJump';
+import type { FrontMatterSurfaceMode } from '../workbench/FrontMatterSettingsForm';
 import {
   BookStyleWorkbench,
   type BookContextualSettingsSection,
@@ -29,8 +30,8 @@ export interface BookSettingsPageProps {
   onLayoutDialogConsumed?: () => void;
   /** 操作封面扉页或体例分组时通知外部将右侧真实成书预览智能翻至对应页 */
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
-  /** 仅展示装帧页的非画布点击页面视觉属性（颜色/底图/暗纹/题签框等），隐藏画布可点击组件字段（ADR-0206） */
-  pageVisualOnly?: boolean;
+  /** 装帧表单可见面模式（full / page_visual / book_content，ADR-0206） */
+  frontMatterSurfaceMode?: FrontMatterSurfaceMode;
   /** 嵌入模式（contextSection）下追加在同一滚动区底部的扩展设置槽位 */
   embeddedFooter?: React.ReactNode;
 }
@@ -45,7 +46,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   initialLayoutDialog,
   onLayoutDialogConsumed,
   onPreviewFocus,
-  pageVisualOnly = false,
+  frontMatterSurfaceMode = 'full',
   embeddedFooter,
 }) => {
   const { projectId, project, canWrite } = useActiveProject();
@@ -190,7 +191,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
       onPreviewFocus={onPreviewFocus}
       headerBadge={book.volumeNo || undefined}
       containerTestId="book-settings-page"
-      pageVisualOnly={pageVisualOnly}
+      frontMatterSurfaceMode={frontMatterSurfaceMode}
       embeddedFooter={embeddedFooter}
     />
   );

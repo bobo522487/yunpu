@@ -41,7 +41,7 @@ import {
 } from './bookStyleWorkbenchModel';
 import { FamilySettingsOutline } from './FamilySettingsOutline';
 import type { GenerationSettingsFocus } from '../../project/familyManagementSection';
-import { FrontMatterSettingsForm } from './FrontMatterSettingsForm';
+import { FrontMatterSettingsForm, type FrontMatterSurfaceMode } from './FrontMatterSettingsForm';
 import { MiniInputRow, type WorkbenchAssetUploader } from './WorkbenchFormRows';
 
 export type {
@@ -75,8 +75,8 @@ export interface BookStyleWorkbenchProps {
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
   headerBadge?: string;
   containerTestId?: string;
-  /** 仅展示装帧页的非画布点击页面视觉属性，隐藏画布可点击字段（ADR-0206） */
-  pageVisualOnly?: boolean;
+  /** 装帧表单可见面模式（full / page_visual / book_content，ADR-0206） */
+  frontMatterSurfaceMode?: FrontMatterSurfaceMode;
   /** 嵌入模式（contextSection）下追加在同一滚动区底部的扩展设置槽位 */
   embeddedFooter?: React.ReactNode;
 }
@@ -102,7 +102,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   onPreviewFocus,
   headerBadge,
   containerTestId,
-  pageVisualOnly = false,
+  frontMatterSurfaceMode = 'full',
   embeddedFooter,
 }) => {
   const isFamily = source.scope === 'family';
@@ -672,8 +672,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           disabled={!canEdit}
           values={frontMatterValues}
           visiblePage={effectiveSection}
-          contentOnly={false}
-          pageVisualOnly={pageVisualOnly}
+          surfaceMode={frontMatterSurfaceMode}
           showCopyrightQrToggle={!isFamily}
           showCopyrightBookNameInput={isFamily}
           onChangeText={handleFrontMatterTextChange}

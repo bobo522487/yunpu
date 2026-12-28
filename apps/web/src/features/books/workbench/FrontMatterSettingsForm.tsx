@@ -42,6 +42,8 @@ import {
   type WorkbenchAssetUploader,
 } from './WorkbenchFormRows';
 
+export type FrontMatterSurfaceMode = 'full' | 'page_visual' | 'book_content';
+
 export type { FrontMatterStylePatch, FrontMatterTextFieldPatch };
 
 export interface FrontMatterSettingsFormProps {
@@ -52,10 +54,8 @@ export interface FrontMatterSettingsFormProps {
   values: FrontMatterFormValues;
   /** 仅渲染指定装帧单页（单册上下文工作台按页拆分复用；省略则渲染全部 6 页） */
   visiblePage?: FrontMatterBgPageKey;
-  /** 仅渲染本册文案与字段显隐，隐藏颜色/底图/暗纹/题签框/模板等视觉母版控件（ADR-0193） */
-  contentOnly?: boolean;
-  /** 仅渲染页面级非画布点击属性（颜色、背景图片预设/上传、暗纹、题签框等），隐藏画布可点击组件字段（ADR-0206） */
-  pageVisualOnly?: boolean;
+  /** 表单可见面模式：full（完整）/ page_visual（仅非画布点击页面视觉属性）/ book_content（仅文案与显隐），消除互斥双布尔（ADR-0206） */
+  surfaceMode?: FrontMatterSurfaceMode;
   showCopyrightQrToggle?: boolean;
   showCopyrightBookNameInput?: boolean;
   onChangeText: (patch: FrontMatterTextFieldPatch) => void;
@@ -207,8 +207,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   disabled,
   values,
   visiblePage,
-  contentOnly = false,
-  pageVisualOnly = false,
+  surfaceMode = 'full',
   showCopyrightQrToggle = false,
   showCopyrightBookNameInput = false,
   onChangeText,
@@ -228,7 +227,33 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
     values.customPageBgModes.back_cover_inside === 'custom';
   const backCoverBgCustom = values.customPageBgModes.back_cover === 'custom';
 
+  const showVisuals = surfaceMode !== 'book_content';
+  const showContentFields = surfaceMode !== 'page_visual';
   const switchIdPrefix = idPrefix === 'family' ? 'fm' : 'book-fm';
+
+  const renderBgPresetPicker = (
+    pageKey: FrontMatterBgPageKey,
+    spreadId: UnifiedPreviewSpreadId,
+  ) => (
+    <BgPresetPicker
+      pageKey={pageKey}
+      switchIdPrefix={switchIdPrefix}
+      bgCustom={values.customPageBgModes[pageKey] === 'custom'}
+      imageUrl={values.customPageImages[pageKey]}
+      disabled={disabled}
+      onSelectPreset={(val) => {
+        onChangeBgMode(pageKey, 'custom');
+        onChangeBgImage(pageKey, val);
+      }}
+      onClearBgImage={() => {
+        onChangeBgMode(pageKey, 'default');
+        onChangeBgImage(pageKey, undefined);
+      }}
+      onUploadFile={onUploadFile}
+      onImageChange={(u) => onChangeBgImage(pageKey, u)}
+      onFocus={() => onFocusSpread(spreadId)}
+    />
+  );
 
   return (
     <section
@@ -244,7 +269,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           title={!visiblePage ? '封一' : undefined}
           onPointerDown={() => onFocusSpread('cover')}
         >
-          {!pageVisualOnly && (
+          {showContentFields && (
             <>
           <MiniInputRow
             id={`${idPrefix}-fm-book-name`}
@@ -299,7 +324,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             </>
           )}
 
-          {!contentOnly && (
+          {showVisuals && (
             <>
               <div className="flex flex-col gap-1.5 pt-1">
                 <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
@@ -371,24 +396,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                 </div>
               </div>
 
-              <BgPresetPicker
-                pageKey="cover"
-                switchIdPrefix={switchIdPrefix}
-                bgCustom={coverBgCustom}
-                imageUrl={values.customPageImages.cover}
-                disabled={disabled}
-                onSelectPreset={(val) => {
-                  onChangeBgMode('cover', 'custom');
-                  onChangeBgImage('cover', val);
-                }}
-                onClearBgImage={() => {
-                  onChangeBgMode('cover', 'default');
-                  onChangeBgImage('cover', undefined);
-                }}
-                onUploadFile={onUploadFile}
-                onImageChange={(u) => onChangeBgImage('cover', u)}
-                onFocus={() => onFocusSpread('cover')}
-              />
+          {renderBgPresetPicker('cover', 'cover')}
 
               {!coverBgCustom && (
                 <InspectorPropertyRow label="暗纹">
@@ -429,7 +437,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             </>
           )}
 
-          {!pageVisualOnly && (
+          {showContentFields && (
             [
               {
                 key: 'showCoverJunwang',
@@ -487,24 +495,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               }}
             />
           </InspectorPropertyRow>
-          <BgPresetPicker
-            pageKey="cover_inside"
-            switchIdPrefix={switchIdPrefix}
-            bgCustom={coverInsideBgCustom}
-            imageUrl={values.customPageImages.cover_inside}
-            disabled={disabled}
-            onSelectPreset={(val) => {
-              onChangeBgMode('cover_inside', 'custom');
-              onChangeBgImage('cover_inside', val);
-            }}
-            onClearBgImage={() => {
-              onChangeBgMode('cover_inside', 'default');
-              onChangeBgImage('cover_inside', undefined);
-            }}
-            onUploadFile={onUploadFile}
-            onImageChange={(u) => onChangeBgImage('cover_inside', u)}
-            onFocus={() => onFocusSpread('cover_inside_title')}
-          />
+          {renderBgPresetPicker('cover_inside', 'cover_inside_title')}
         </InspectorSection>
       )}
 
@@ -514,7 +505,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           title={!visiblePage ? '扉页' : undefined}
           onPointerDown={() => onFocusSpread('cover_inside_title')}
         >
-          {!contentOnly && (
+          {showVisuals && (
             <>
               <div className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
@@ -580,27 +571,10 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                   </button>
                 </div>
               </div>
-              <BgPresetPicker
-                pageKey="title_page"
-                switchIdPrefix={switchIdPrefix}
-                bgCustom={titleBgCustom}
-                imageUrl={values.customPageImages.title_page}
-                disabled={disabled}
-                onSelectPreset={(val) => {
-                  onChangeBgMode('title_page', 'custom');
-                  onChangeBgImage('title_page', val);
-                }}
-                onClearBgImage={() => {
-                  onChangeBgMode('title_page', 'default');
-                  onChangeBgImage('title_page', undefined);
-                }}
-                onUploadFile={onUploadFile}
-                onImageChange={(u) => onChangeBgImage('title_page', u)}
-                onFocus={() => onFocusSpread('cover_inside_title')}
-              />
+          {renderBgPresetPicker('title_page', 'cover_inside_title')}
             </>
           )}
-          {!pageVisualOnly && (
+          {showContentFields && (
             <>
               {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
                 <InspectorSwitchRow
@@ -636,7 +610,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           title={!visiblePage ? '牌记' : undefined}
           onPointerDown={() => onFocusSpread('copyright_toc')}
         >
-          {!contentOnly && (
+          {showVisuals && (
             <>
               <InspectorPropertyRow label="背景">
                 <InspectorSegmentedControl
@@ -661,27 +635,10 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                   }}
                 />
               </InspectorPropertyRow>
-              <BgPresetPicker
-                pageKey="copyright"
-                switchIdPrefix={switchIdPrefix}
-                bgCustom={copyrightBgCustom}
-                imageUrl={values.customPageImages.copyright}
-                disabled={disabled}
-                onSelectPreset={(val) => {
-                  onChangeBgMode('copyright', 'custom');
-                  onChangeBgImage('copyright', val);
-                }}
-                onClearBgImage={() => {
-                  onChangeBgMode('copyright', 'default');
-                  onChangeBgImage('copyright', undefined);
-                }}
-                onUploadFile={onUploadFile}
-                onImageChange={(u) => onChangeBgImage('copyright', u)}
-                onFocus={() => onFocusSpread('copyright_toc')}
-              />
+          {renderBgPresetPicker('copyright', 'copyright_toc')}
             </>
           )}
-          {!pageVisualOnly && (
+          {showContentFields && (
             <>
           {showCopyrightBookNameInput && (
             <MiniInputRow
@@ -820,24 +777,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               }}
             />
           </InspectorPropertyRow>
-          <BgPresetPicker
-            pageKey="back_cover_inside"
-            switchIdPrefix={switchIdPrefix}
-            bgCustom={backCoverInsideBgCustom}
-            imageUrl={values.customPageImages.back_cover_inside}
-            disabled={disabled}
-            onSelectPreset={(val) => {
-              onChangeBgMode('back_cover_inside', 'custom');
-              onChangeBgImage('back_cover_inside', val);
-            }}
-            onClearBgImage={() => {
-              onChangeBgMode('back_cover_inside', 'default');
-              onChangeBgImage('back_cover_inside', undefined);
-            }}
-            onUploadFile={onUploadFile}
-            onImageChange={(u) => onChangeBgImage('back_cover_inside', u)}
-            onFocus={() => onFocusSpread('back_cover_inside')}
-          />
+          {renderBgPresetPicker('back_cover_inside', 'back_cover_inside')}
         </InspectorSection>
       )}
 
@@ -847,7 +787,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           title={!visiblePage ? '封四' : undefined}
           onPointerDown={() => onFocusSpread('back_cover')}
         >
-          {!contentOnly && (
+          {showVisuals && (
             <>
               <div className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
@@ -918,27 +858,10 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                   </button>
                 </div>
               </div>
-              <BgPresetPicker
-                pageKey="back_cover"
-                switchIdPrefix={switchIdPrefix}
-                bgCustom={backCoverBgCustom}
-                imageUrl={values.customPageImages.back_cover}
-                disabled={disabled}
-                onSelectPreset={(val) => {
-                  onChangeBgMode('back_cover', 'custom');
-                  onChangeBgImage('back_cover', val);
-                }}
-                onClearBgImage={() => {
-                  onChangeBgMode('back_cover', 'default');
-                  onChangeBgImage('back_cover', undefined);
-                }}
-                onUploadFile={onUploadFile}
-                onImageChange={(u) => onChangeBgImage('back_cover', u)}
-                onFocus={() => onFocusSpread('back_cover')}
-              />
+          {renderBgPresetPicker('back_cover', 'back_cover')}
             </>
           )}
-          {!pageVisualOnly && (
+          {showContentFields && (
             <>
           <InspectorSwitchRow
             id={`${switchIdPrefix}-showBackCoverJunwang`}

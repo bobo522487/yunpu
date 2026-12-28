@@ -36,11 +36,11 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({
         {/* 顶部品牌印记 */}
         <div className="relative z-10 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-card border border-border shadow-[var(--shadow-card)] flex items-center justify-center shrink-0">
-            <WorkspaceLogoIcon className="w-6 h-6" />
+            <WorkspaceLogoIcon size={28} className="w-7 h-7" />
           </div>
           <div className="leading-tight">
             <div className="text-[16px] font-semibold tracking-tight text-foreground">
-              云谱
+              天天族谱
             </div>
             <div className="text-[12px] text-muted-foreground">
               家族世系与典籍协作台
@@ -153,7 +153,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({
 
         {/* 底部克制落款 */}
         <div className="relative z-10 flex items-center justify-between text-[12px] text-muted-foreground">
-          <span>云谱 Yunpu</span>
+          <span>天天族谱</span>
           <span>GEDCOM 7.0 兼容</span>
         </div>
       </aside>
@@ -164,9 +164,9 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({
         <header className="flex items-center justify-between lg:justify-end">
           <div className="flex items-center gap-2.5 lg:hidden">
             <div className="w-9 h-9 rounded-lg bg-card border border-border shadow-[var(--shadow-card)] flex items-center justify-center">
-              <WorkspaceLogoIcon className="w-5 h-5" />
+              <WorkspaceLogoIcon size={24} className="w-6 h-6" />
             </div>
-            <span className="text-[15px] font-semibold tracking-tight">云谱</span>
+            <span className="text-[15px] font-semibold tracking-tight">天天族谱</span>
           </div>
 
           <div

@@ -6,7 +6,7 @@ export interface LineageTreeIconProps extends SVGProps<SVGSVGElement> {
 }
 
 /**
- * 云谱品牌与世系「上 1 下 3」空心节点图标（严格延续 Lucide Network 的 6×6 空心圆角方框比例，
+ * 世系专用「上 1 下 3」空心节点图标（严格延续 Lucide Network 的 6×6 空心圆角方框比例，
  * 兼容 LucideIcon 的 size / strokeWidth / className 接口）。
  */
 export function LineageTreeIcon({

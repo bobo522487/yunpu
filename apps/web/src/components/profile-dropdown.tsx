@@ -37,7 +37,7 @@ export function ProfileDropdown({
 }: ProfileDropdownProps) {
   const [open, setOpen] = useDialogState()
   const user = useAuthStore((s) => s.user)
-  const displayName = user?.name || '云谱用户'
+  const displayName = user?.name || '天天族谱用户'
   const secondaryIdentity = user?.phoneNumber
     ? maskPhone(user.phoneNumber)
     : user?.email || '微信登录用户'

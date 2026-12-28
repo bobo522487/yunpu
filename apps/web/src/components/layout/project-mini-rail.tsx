@@ -2,7 +2,7 @@ import { Fragment, useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { resolveProjectCapabilities } from '@yunpu/shared'
 import { cn } from '@/lib/utils'
-import { LineageTreeIcon } from '@/components/icons/lineage-tree-icon'
+import { WorkspaceLogoIcon } from '@/components/common/YunpuIcons'
 import { railItems } from './project-mini-rail-items'
 import { useProjectQuery } from '@/features/dashboard/queries'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -21,15 +21,15 @@ type ProjectMiniRailProps = {
 }
 
 /**
- * 云谱品牌徽标（32×32px，置于 56px 迷你图标轨顶部 48px 槽位，参照 NocoDB 左上角纯品牌 Logo）。
+ * 天天族谱品牌印章徽标（32×32px，置于 56px 迷你图标轨顶部 48px 槽位）。
  */
 function YunpuBrandLogo() {
   return (
     <span
       data-testid='nc-mini-sidebar-brand-logo'
-      className='flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs'
+      className='inline-flex h-8 w-8 shrink-0 items-center justify-center'
     >
-      <LineageTreeIcon size={20} strokeWidth={2} />
+      <WorkspaceLogoIcon size={32} className='h-8 w-8' />
     </span>
   )
 }
@@ -155,7 +155,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
               params={projectId ? { projectId } : undefined}
               activeOptions={{ exact: true }}
               activeProps={{ 'aria-current': undefined }}
-              aria-label='云谱 · 返回工作台首页'
+              aria-label='天天族谱 · 返回工作台首页'
               data-testid='nc-mini-sidebar-current-family'
               className='flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
             >
@@ -163,7 +163,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
             </Link>
           </TooltipTrigger>
           <TooltipContent side='right' sideOffset={8}>
-            云谱 · 返回工作台首页
+            天天族谱 · 返回工作台首页
           </TooltipContent>
         </Tooltip>
       </div>

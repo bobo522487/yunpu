@@ -169,7 +169,7 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
     expect(tableSrc).toContain('h-9 border-r border-border/60')
   })
 
-  it('全站品牌 Logo（LineageTreeIcon、WorkspaceLogoIcon、AppTitle 与 favicon）统一为上 1 下 3 描边方框图形', () => {
+  it('世系独享上 1 下 3 描边方框图标，全站品牌 Logo（WorkspaceLogoIcon、AppTitle、导轨徽标与 favicon）统一为主题色「天天族谱」印章', () => {
     const iconSrc = readFileSync(
       resolve(layoutDir, '../icons/lineage-tree-icon.tsx'),
       'utf8'
@@ -182,6 +182,10 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
       resolve(layoutDir, 'app-title.tsx'),
       'utf8'
     )
+    const miniRailSrc = readFileSync(
+      resolve(layoutDir, 'project-mini-rail.tsx'),
+      'utf8'
+    )
     const faviconLightMode = readFileSync(
       resolve(layoutDir, '../../../public/images/favicon.svg'),
       'utf8'
@@ -191,12 +195,28 @@ describe('NocoDB 工作台 App Shell 与四段式右侧框架约束（ADR-0197�
       'utf8'
     )
 
-    for (const svgSrc of [iconSrc, yunpuIconsSrc, faviconLightMode, faviconDarkMode]) {
-      expect(svgSrc).toContain('M14 9v10')
-      expect(svgSrc).toContain('M5 19v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4')
-    }
+    // 世系专用上 1 下 3 空心方框图标保持完整
+    expect(iconSrc).toContain('M14 9v10')
+    expect(iconSrc).toContain('M5 19v-4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v4')
     expect(iconSrc).not.toContain('<circle')
-    expect(appTitleSrc).toContain('LineageTreeIcon')
-    expect(appTitleSrc).not.toContain('Command')
+
+    // 品牌 Logo 复用堂号印章 VermilionSeal 并跟随主题色 --primary / --primary-foreground
+    expect(yunpuIconsSrc).toContain('VermilionSeal')
+    expect(yunpuIconsSrc).toContain('sealText="天天族谱"')
+    expect(yunpuIconsSrc).toContain('sealBg="var(--primary)"')
+    expect(yunpuIconsSrc).toContain('sealFg="var(--primary-foreground)"')
+    expect(appTitleSrc).toContain('WorkspaceLogoIcon')
+    expect(appTitleSrc).toContain('天天族谱')
+    expect(miniRailSrc).toContain('WorkspaceLogoIcon')
+    expect(miniRailSrc).toContain('天天族谱')
+
+    // 浏览器 favicon 使用默认主题色的 2×2 右起竖排「天天族谱」印章
+    for (const svgSrc of [faviconLightMode, faviconDarkMode]) {
+      expect(svgSrc).toContain('aria-label="天天族谱"')
+      expect(svgSrc).toContain('<text x="27" y="13.5">天</text>')
+      expect(svgSrc).toContain('<text x="27" y="27.5">天</text>')
+      expect(svgSrc).toContain('<text x="13" y="13.5">族</text>')
+      expect(svgSrc).toContain('<text x="13" y="27.5">谱</text>')
+    }
   })
 })

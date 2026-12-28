@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { LineageTreeIcon } from '@/components/icons/lineage-tree-icon'
+import { WorkspaceLogoIcon } from '@/components/common/YunpuIcons'
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -18,11 +18,11 @@ export function AppTitle() {
           onClick={() => void navigate({ to: '/' })}
           className='h-12 text-sm group-data-[collapsible=icon]:p-0!'
         >
-          <div className='flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground'>
-            <LineageTreeIcon size={18} strokeWidth={2} />
+          <div className='flex aspect-square size-8 items-center justify-center'>
+            <WorkspaceLogoIcon size={32} className='size-8' />
           </div>
           <div className='grid flex-1 text-start text-sm leading-tight'>
-            <span className='truncate font-semibold'>云谱</span>
+            <span className='truncate font-semibold'>天天族谱</span>
           </div>
         </SidebarMenuButton>
       </SidebarMenuItem>

@@ -81,7 +81,7 @@ describe('census poster & display state helpers', () => {
     expect(sanitizePosterFilename('张氏/大房:采丁 2026')).toBe(
       '张氏-大房-采丁-2026.png',
     );
-    expect(sanitizePosterFilename('   ')).toBe('云谱采丁海报.png');
+    expect(sanitizePosterFilename('   ')).toBe('天天族谱采丁海报.png');
     expect(formatCensusDate(null)).toBe('长期有效');
   });
 });

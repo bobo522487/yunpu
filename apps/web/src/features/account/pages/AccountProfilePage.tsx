@@ -163,7 +163,7 @@ export function AccountProfilePage() {
     ? maskPhone(phoneNumber)
     : wechatBound
       ? '微信扫码账号'
-      : email || '云谱账号';
+      : email || '天天族谱账号';
 
   return (
     <div className="space-y-8 border-t border-border pt-6">
@@ -597,7 +597,7 @@ export function AccountProfilePage() {
         open={unbindDialogOpen}
         onOpenChange={setUnbindDialogOpen}
         title="确认解绑微信？"
-        desc="解绑后将无法使用该微信扫码登录此云谱账号，后续可随时重新绑定。"
+        desc="解绑后将无法使用该微信扫码登录此天天族谱账号，后续可随时重新绑定。"
         confirmText="确认解绑"
         cancelBtnText="取消"
         destructive

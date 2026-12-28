@@ -135,7 +135,7 @@ export const BindWechatModal: React.FC<BindWechatModalProps> = ({
     <ModalShell open={open} onClose={onClose} size="sm">
       <ModalHeader
         title="绑定微信账号"
-        subtitle="绑定后可直接通过微信「扫一扫」快速登录云谱"
+        subtitle="绑定后可直接通过微信「扫一扫」快速登录天天族谱"
         onClose={onClose}
       />
       <ModalBody className="flex flex-col items-center text-center space-y-4">
@@ -197,7 +197,7 @@ export const BindWechatModal: React.FC<BindWechatModalProps> = ({
             aria-hidden="true"
           />
           {qr?.qrFallback
-            ? '打开「云谱」微信小程序扫码或输口令绑定'
+            ? '打开「天天族谱」微信小程序扫码或输口令绑定'
             : '使用微信「扫一扫」确认绑定'}
         </p>
 

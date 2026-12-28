@@ -302,7 +302,7 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
         <div className='mx-auto max-w-lg space-y-2'>
           <div className='flex items-center justify-between'>
             <span className='inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium tracking-wide'>
-              云谱 · 家族采丁登记
+              天天族谱 · 家族采丁登记
             </span>
             {task && (
               <Badge

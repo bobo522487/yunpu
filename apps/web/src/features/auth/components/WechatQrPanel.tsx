@@ -170,11 +170,11 @@ export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({
         <p className="text-[14px] font-medium text-foreground flex items-center justify-center gap-1.5">
           <Smartphone size={15} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           {qr?.qrFallback
-            ? '请打开「云谱」微信小程序扫码登录'
+            ? '请打开「天天族谱」微信小程序扫码登录'
             : '请使用微信「扫一扫」登录'}
         </p>
         <p className="text-[12px] text-muted-foreground">
-          首次扫码将自动创建云谱账号并进入工作区
+          首次扫码将自动创建天天族谱账号并进入工作区
         </p>
       </div>
 

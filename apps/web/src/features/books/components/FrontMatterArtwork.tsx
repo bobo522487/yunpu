@@ -97,6 +97,8 @@ export function buildVermilionSealSvgString(
   sealText: string,
   size = 24,
   sealBg = '#B8332A',
+  sealFg = '#FFF9F2',
+  sealBorder = '#F8E9D8',
 ): string {
   const chars = Array.from((sealText || '宗谱珍藏').slice(0, 4));
   const c0 = escapeAttr(chars[0] ?? '宗');
@@ -104,10 +106,12 @@ export function buildVermilionSealSvgString(
   const c2 = escapeAttr(chars[2] ?? '珍');
   const c3 = escapeAttr(chars[3] ?? '藏');
   const bg = escapeAttr(sealBg);
+  const fg = escapeAttr(sealFg);
+  const border = escapeAttr(sealBorder);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40" aria-label="${escapeAttr(sealText)}">
     <rect x="1.5" y="1.5" width="37" height="37" rx="3" fill="${bg}" />
-    <rect x="3.5" y="3.5" width="33" height="33" rx="2" fill="none" stroke="#F8E9D8" stroke-width="1" stroke-opacity="0.82" />
-    <g fill="#FFF9F2" font-family='"QIJIC","Noto Serif SC","Songti SC",serif' font-size="13.5" font-weight="700" text-anchor="middle" dominant-baseline="central">
+    <rect x="3.5" y="3.5" width="33" height="33" rx="2" fill="none" stroke="${border}" stroke-width="1" stroke-opacity="0.82" />
+    <g fill="${fg}" font-family='"QIJIC","Noto Serif SC","Songti SC",serif' font-size="13.5" font-weight="700" text-anchor="middle" dominant-baseline="central">
       <text x="27" y="13.5">${c0}</text>
       <text x="27" y="27.5">${c1}</text>
       <text x="13" y="13.5">${c2}</text>
@@ -120,15 +124,28 @@ export const VermilionSeal: React.FC<{
   sealText: string;
   size?: number;
   sealBg?: string;
-}> = ({ sealText, size = 24, sealBg = '#B8332A' }) => {
+  sealFg?: string;
+  sealBorder?: string;
+  className?: string;
+  decorative?: boolean;
+}> = ({
+  sealText,
+  size = 24,
+  sealBg = '#B8332A',
+  sealFg = '#FFF9F2',
+  sealBorder = '#F8E9D8',
+  className = 'shrink-0',
+  decorative = false,
+}) => {
   const chars = Array.from((sealText || '宗谱珍藏').slice(0, 4));
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 40 40"
-      aria-label={sealText}
-      className="shrink-0"
+      aria-label={decorative ? undefined : sealText}
+      aria-hidden={decorative ? true : undefined}
+      className={className}
     >
       <rect x="1.5" y="1.5" width="37" height="37" rx="3" fill={sealBg} />
       <rect
@@ -138,12 +155,12 @@ export const VermilionSeal: React.FC<{
         height="33"
         rx="2"
         fill="none"
-        stroke="#F8E9D8"
+        stroke={sealBorder}
         strokeWidth="1"
         strokeOpacity="0.82"
       />
       <g
-        fill="#FFF9F2"
+        fill={sealFg}
         fontFamily='"QIJIC", "Noto Serif SC", "Songti SC", serif'
         fontSize="13.5"
         fontWeight="700"

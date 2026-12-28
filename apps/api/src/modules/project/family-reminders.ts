@@ -504,6 +504,7 @@ export async function getFamilyRemindersOverview(
           targetEditionId: familyActivity.targetEditionId,
           title: familyActivity.title,
           summary: familyActivity.summary,
+          metadata: familyActivity.metadata,
           createdAt: isoTimestamp(familyActivity.createdAt),
         })
         .from(familyActivity)
@@ -544,11 +545,27 @@ export async function getFamilyRemindersOverview(
 
       const announcements: FamilyAnnouncement[] = announcementRows;
 
+      const activitiesWithTargets = activityRows.map((row, idx) => {
+        const meta =
+          row.metadata && typeof row.metadata === "object"
+            ? (row.metadata as Record<string, unknown>)
+            : null;
+        const rawArticleId = meta?.articleId;
+        const targetArticleId =
+          typeof rawArticleId === "string" && rawArticleId.trim()
+            ? rawArticleId.trim()
+            : null;
+        return {
+          ...activities[idx],
+          targetArticleId,
+        };
+      });
+
       const latestUpdates = composeLatestUpdates({
         referenceDate,
         announcements,
         calendarEvents,
-        activities,
+        activities: activitiesWithTargets,
       });
 
       return {

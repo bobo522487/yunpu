@@ -4,7 +4,10 @@ import type {
   FamilyCalendarEvent,
 } from "@yunpu/shared";
 import { describe, expect, it } from "vitest";
-import { composeLatestUpdates } from "./latest-updates-composer";
+import {
+  composeLatestUpdates,
+  type LatestUpdateActivityInput,
+} from "./latest-updates-composer";
 
 const PROJECT_ID = "00000000-0000-4000-8000-000000000001";
 const USER_ID = "00000000-0000-4000-8000-000000000002";
@@ -78,7 +81,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
       },
     ];
 
-    const activities: FamilyActivity[] = [
+    const activities: LatestUpdateActivityInput[] = [
       {
         id: "00000000-0000-4000-8000-000000000020",
         projectId: PROJECT_ID,
@@ -99,6 +102,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
         targetPersonId: null,
         targetBookId: null,
         targetEditionId: null,
+        targetArticleId: "00000000-0000-4000-8000-000000000099",
         title: "新发布谱文：《家训十则》",
         summary: "已录入家族谱文库。",
         createdAt: "2026-12-19T00:00:00.000Z",
@@ -144,6 +148,11 @@ describe("composeLatestUpdates (ADR-0139)", () => {
     expect(tagsById["act:00000000-0000-4000-8000-000000000021"]).toBe(
       "updated",
     );
+    const articleItem = items.find(
+      (i) => i.id === "act:00000000-0000-4000-8000-000000000021",
+    );
+    expect(articleItem?.targetKind).toBe("article");
+    expect(articleItem?.targetId).toBe("00000000-0000-4000-8000-000000000099");
     expect(tagsById["act:00000000-0000-4000-8000-000000000022"]).toBe("added");
     expect(labelsById["act:00000000-0000-4000-8000-000000000022"]).toBe("新增");
   });

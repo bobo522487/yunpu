@@ -10,6 +10,7 @@ import {
   Megaphone,
   Pin,
   QrCode,
+  RotateCw,
   UserCheck,
   UserRound,
   X,
@@ -19,6 +20,12 @@ import { toast } from 'sonner';
 import { FamilySwitcherDropdown } from '@/components/layout/family-switcher-dropdown';
 import { WorkspaceFrame } from '@/components/layout/workspace-frame';
 import { Button } from '@/components/ui/button';
+import {
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalShell,
+} from '@/components/ui/modal';
 import { useBooksQuery } from '@/features/books/queries';
 import { useCensusPendingCountQuery } from '@/features/census/queries';
 import { useMyPersonBinding } from '@/features/person-binding/useMyPersonBinding';
@@ -105,10 +112,10 @@ function formatUpdateTime(item: LatestUpdateItem): string {
 }
 
 /**
- * 单家族首页（左侧案头实体谱书展台 + 右侧三行叠放「世系 / 谱文 / 谱书」工作入口，ADR-0212）：
+ * 单家族首页（左侧平面最新谱书封面 + 右侧等比例紧凑三行「世系 / 谱文 / 谱书」工作入口，ADR-0212）：
  * - 家族切换与新建统一收口至顶栏 FamilySwitcherDropdown，首页完全聚焦于当前家族；
- * - 桌面端 max-w-5xl 非对称 5:7 分栏：左侧展示当前家族真实谱书立体封面与底部极简家族铭牌行，右侧纵向叠放「世系 / 谱文 / 谱书」三行；
- * - 下方同宽衔接「最新动态」（最多 5 条，支持点击直达）。
+ * - 桌面端 max-w-4xl 左右分栏：左侧 212×298 纯净平面封面（仅展示最新一本谱书，hover/focus 浮现底部磨砂操作胶囊），右侧三行纵向等高对齐；
+ * - 下方同宽衔接「最新动态」（最多 5 条，支持公告详情弹窗与精确跳转）。
  */
 export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
   projectId,
@@ -155,6 +162,8 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
 
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [inviteDialogUrl, setInviteDialogUrl] = useState<string | null>(null);
+  const [activeAnnouncement, setActiveAnnouncement] =
+    useState<LatestUpdateItem | null>(null);
 
   const books = useMemo(() => booksQuery.data ?? [], [booksQuery.data]);
   const personCount = stats?.totalPersons ?? project?.personCount ?? 0;
@@ -302,10 +311,15 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
 
   const handleUpdateClick = (item: LatestUpdateItem) => {
     if (!project) return;
+    if (item.targetKind === 'announcement') {
+      setActiveAnnouncement(item);
+      return;
+    }
     if (item.targetKind === 'article') {
       void navigate({
         to: '/projects/$projectId/articles',
         params: { projectId: project.id },
+        search: item.targetId ? { articleId: item.targetId } : undefined,
       });
       return;
     }
@@ -313,14 +327,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
       void navigate({
         to: '/projects/$projectId/books',
         params: { projectId: project.id },
-      });
-      return;
-    }
-    if (item.targetKind === 'announcement' && canAccessSettings) {
-      void navigate({
-        to: '/projects/$projectId/settings',
-        params: { projectId: project.id },
-        search: { section: 'announcements' },
+        search: item.targetId ? { book: item.targetId } : undefined,
       });
       return;
     }
@@ -338,14 +345,14 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
         scrollable
         headerLeading={<FamilySwitcherDropdown projectId={projectId} />}
       >
-        <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 space-y-6">
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
-            <div className="h-[440px] animate-pulse rounded-2xl bg-muted/40 md:col-span-5" />
-            <div className="flex flex-col gap-3 md:col-span-7">
+        <div className="mx-auto w-full max-w-4xl space-y-6 px-5 py-8 sm:px-8">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-[212px_minmax(0,1fr)] md:gap-6">
+            <div className="mx-auto h-[298px] w-[212px] animate-pulse rounded-[6px] bg-muted/40" />
+            <div className="flex flex-col gap-2.5 md:h-[298px]">
               {[1, 2, 3].map((idx) => (
                 <div
                   key={idx}
-                  className="h-[138px] flex-1 animate-pulse rounded-2xl bg-muted/40"
+                  className="h-[92px] flex-1 animate-pulse rounded-xl bg-muted/40"
                 />
               ))}
             </div>
@@ -396,7 +403,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
         data-testid="family-home-page"
         className="min-h-full bg-background"
       >
-        <div className="mx-auto w-full max-w-5xl space-y-6 px-5 pt-6 pb-10 sm:px-8">
+        <div className="mx-auto w-full max-w-4xl space-y-6 px-5 pt-6 pb-10 sm:px-8">
           {/* 条件状态提醒条（仅只读角色、未绑定本人或存在待审采丁/入族申请时浮现） */}
           {(hasPendingReminders || showUnboundReminder || !canWrite) && (
             <div className="flex flex-wrap items-center gap-2">
@@ -467,32 +474,30 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
             </div>
           )}
 
-          {/* 首屏主舞台：左侧实体谱书展台（5 列）+ 右侧三行叠放「世系 / 谱文 / 谱书」（7 列） */}
+          {/* 首屏主舞台：左侧 212×298 平面最新谱书封面 + 右侧等高紧凑三行「世系 / 谱文 / 谱书」 */}
           <section
             data-testid="family-home-stage"
-            className="grid grid-cols-1 gap-5 md:grid-cols-12 md:items-stretch"
+            className="grid grid-cols-1 items-center gap-5 md:grid-cols-[212px_minmax(0,1fr)] md:items-stretch md:gap-6"
           >
-            <div className="md:col-span-5">
-              <FamilyBookShowcase
-                project={project}
-                books={books}
-                activeFamilyLayoutConfig={familyLayoutRecord?.layoutConfig}
-                canWrite={canWrite}
-                canAccessSettings={canAccessSettings}
-                canManageMembers={canManageMembers}
-                creatingInvite={creatingInvite}
-                onOpenBook={handleOpenBook}
-                onOpenInfo={() => {
-                  setSaveInfoError(null);
-                  setInfoModalOpen(true);
-                }}
-                onQuickInvite={() => void handleQuickInvite()}
-              />
-            </div>
+            <FamilyBookShowcase
+              project={project}
+              books={books}
+              activeFamilyLayoutConfig={familyLayoutRecord?.layoutConfig}
+              canWrite={canWrite}
+              canAccessSettings={canAccessSettings}
+              canManageMembers={canManageMembers}
+              creatingInvite={creatingInvite}
+              onOpenBook={handleOpenBook}
+              onOpenInfo={() => {
+                setSaveInfoError(null);
+                setInfoModalOpen(true);
+              }}
+              onQuickInvite={() => void handleQuickInvite()}
+            />
 
             <div
               data-testid="family-home-hub-rows"
-              className="flex h-full flex-col gap-3 md:col-span-7"
+              className="flex flex-col gap-2.5 md:h-[298px]"
             >
               {hubRows.map((row) => {
                 const Icon = row.icon;
@@ -504,7 +509,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                     params={{ projectId: project.id }}
                     data-testid={`family-home-row-${row.id}`}
                     className={cn(
-                      'group relative flex flex-1 items-center justify-between gap-4 overflow-hidden rounded-2xl border px-5 py-5 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-6 motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+                      'group relative flex flex-1 items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-5 motion-reduce:transition-none motion-reduce:hover:translate-y-0',
                       isRecommended
                         ? 'border-primary/35 bg-primary/[0.045] hover:border-primary/55 hover:bg-primary/[0.07]'
                         : 'border-border/75 bg-card hover:border-primary/35 hover:bg-muted/25',
@@ -513,37 +518,37 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                     {isRecommended && (
                       <span
                         aria-hidden="true"
-                        className="absolute inset-y-4 left-0 w-[3px] rounded-r-full bg-primary"
+                        className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-primary"
                       />
                     )}
 
-                    <div className="flex min-w-0 items-center gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
                       <span
                         className={cn(
-                          'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-200',
+                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-200',
                           isRecommended
                             ? 'bg-primary text-primary-foreground shadow-xs'
                             : 'bg-muted/80 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary',
                         )}
                       >
-                        <Icon className="h-5 w-5" aria-hidden="true" />
+                        <Icon className="h-4 w-4" aria-hidden="true" />
                       </span>
 
-                      <div className="min-w-0 space-y-1">
-                        <h2 className="text-base font-semibold tracking-tight text-foreground">
+                      <div className="min-w-0 space-y-0.5">
+                        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
                           {row.title}
                         </h2>
-                        <p className="truncate text-[13px] text-muted-foreground">
+                        <p className="truncate text-xs text-muted-foreground">
                           {row.subtitle}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-4">
+                    <div className="flex shrink-0 items-center gap-3">
                       <div className="flex items-baseline gap-1 text-right">
                         <span
                           className={cn(
-                            'text-2xl font-semibold tracking-tight tabular-nums',
+                            'text-xl font-semibold tracking-tight tabular-nums',
                             isRecommended ? 'text-primary' : 'text-foreground',
                           )}
                         >
@@ -610,13 +615,32 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                 ))}
               </div>
             ) : remindersQuery.isError ? (
-              <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-6 text-center">
-                <p className="text-sm font-medium text-destructive">
-                  最新动态加载失败
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {errorMessage(remindersQuery.error)}
-                </p>
+              <div className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-6 text-center">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-destructive">
+                    最新动态加载失败
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {errorMessage(remindersQuery.error)}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="family-home-updates-retry-btn"
+                  disabled={remindersQuery.isFetching}
+                  onClick={() => void remindersQuery.refetch()}
+                >
+                  <RotateCw
+                    className={cn(
+                      'mr-1.5 h-3.5 w-3.5',
+                      remindersQuery.isFetching && 'animate-spin',
+                    )}
+                    aria-hidden="true"
+                  />
+                  {remindersQuery.isFetching ? '重新加载中…' : '重新加载'}
+                </Button>
               </div>
             ) : latestUpdates.length === 0 ? (
               <div className="space-y-1.5 rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-8 text-center">
@@ -632,11 +656,11 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                 {latestUpdates.map((item) => {
                   const timeLabel = formatUpdateTime(item);
                   const clickable =
+                    item.targetKind === 'announcement' ||
                     item.targetKind === 'person' ||
                     item.targetKind === 'article' ||
                     item.targetKind === 'book' ||
-                    item.targetKind === 'calendar' ||
-                    (item.targetKind === 'announcement' && canAccessSettings);
+                    item.targetKind === 'calendar';
                   const detailText =
                     item.summary || item.announcementContent || '';
 
@@ -700,6 +724,70 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
             )}
           </section>
         </div>
+
+        {/* 家族公告全文详情弹窗（所有角色均可查看，管理员可直达公告管理） */}
+        <ModalShell
+          open={Boolean(activeAnnouncement)}
+          onClose={() => setActiveAnnouncement(null)}
+          size="md"
+          data-testid="family-home-announcement-modal"
+          ariaLabel={activeAnnouncement?.title ?? '家族公告详情'}
+        >
+          {activeAnnouncement && (
+            <>
+              <ModalHeader
+                title={activeAnnouncement.title}
+                subtitle={
+                  <span className="inline-flex items-center gap-2">
+                    {activeAnnouncement.isPinned && (
+                      <span className="inline-flex items-center gap-0.5 font-medium text-amber-700 dark:text-amber-300">
+                        <Pin className="h-3 w-3" aria-hidden="true" />
+                        置顶公告
+                      </span>
+                    )}
+                    {formatUpdateTime(activeAnnouncement) && (
+                      <span>{formatUpdateTime(activeAnnouncement)}</span>
+                    )}
+                  </span>
+                }
+                icon={<Megaphone className="h-4 w-4 text-primary" aria-hidden="true" />}
+                onClose={() => setActiveAnnouncement(null)}
+              />
+              <ModalBody>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+                  {activeAnnouncement.announcementContent?.trim() ||
+                    activeAnnouncement.summary ||
+                    '暂无公告正文'}
+                </p>
+              </ModalBody>
+              <ModalFooter>
+                {canAccessSettings && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    onClick={() => setActiveAnnouncement(null)}
+                  >
+                    <Link
+                      to="/projects/$projectId/settings"
+                      params={{ projectId: project.id }}
+                      search={{ section: 'announcements' }}
+                    >
+                      管理家族公告
+                    </Link>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setActiveAnnouncement(null)}
+                >
+                  我知道了
+                </Button>
+              </ModalFooter>
+            </>
+          )}
+        </ModalShell>
 
         {/* 邀请族人链接与二维码弹窗 */}
         {inviteDialogUrl && (

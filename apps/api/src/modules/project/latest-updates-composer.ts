@@ -63,7 +63,11 @@ function mapActivityTag(type: FamilyActivity["type"]): LatestUpdateTag {
   }
 }
 
-function mapActivityTarget(act: FamilyActivity): {
+export type LatestUpdateActivityInput = FamilyActivity & {
+  targetArticleId?: string | null;
+};
+
+function mapActivityTarget(act: LatestUpdateActivityInput): {
   targetKind: LatestUpdateItem["targetKind"];
   targetId: string | null;
 } {
@@ -71,7 +75,7 @@ function mapActivityTarget(act: FamilyActivity): {
     return { targetKind: "book", targetId: act.targetBookId };
   }
   if (act.type === "article_published") {
-    return { targetKind: "article", targetId: null };
+    return { targetKind: "article", targetId: act.targetArticleId ?? null };
   }
   if (act.targetPersonId) {
     return { targetKind: "person", targetId: act.targetPersonId };
@@ -98,7 +102,7 @@ export function composeLatestUpdates(input: {
   referenceDate: string;
   announcements: FamilyAnnouncement[];
   calendarEvents: FamilyCalendarEvent[];
-  activities: FamilyActivity[];
+  activities: LatestUpdateActivityInput[];
 }): LatestUpdateItem[] {
   const pinned: RankedUpdate[] = [];
   const regular: RankedUpdate[] = [];

@@ -289,25 +289,25 @@ export function resolveTargetBreadcrumb(
 ): { section: string; title: string; scopeBadge?: string } {
   switch (target.kind) {
     case 'global':
-      return { section: '谱书设置', title: '全局参数' };
+      return { section: '谱书设置', title: '全书设置' };
     case 'front_matter':
       return FRONT_MATTER_BREADCRUMBS[target.pageKey];
     case 'blank_spacer':
       return { section: '封底', title: '空白衬页' };
     case 'toc':
-      return { section: '目录', title: '目录样式' };
+      return { section: '目录', title: '目录' };
     case 'index':
-      return { section: '索引', title: '检索表设置' };
+      return { section: '索引', title: '检索表' };
     case 'lineage_tree':
       return {
         section: '世系',
-        title: '世系图设置',
+        title: '世系图',
         scopeBadge: '作用于全书世系图',
       };
     case 'lineage_table':
       return {
         section: '世系',
-        title: '世系表设置',
+        title: '世系表',
         scopeBadge: '作用于全书世系表',
       };
     case 'lineage_node': {

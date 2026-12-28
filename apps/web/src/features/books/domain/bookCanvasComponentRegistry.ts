@@ -53,7 +53,7 @@ export interface CanvasComponentSpec {
   label: string;
   pageLabel: string;
   category: CanvasComponentCategory;
-  /** ADR-0207：组件分类（基础组件 / 族谱组件），默认族谱组件 */
+  /** ADR-0207：组件分类（标准组件 / 族谱组件），默认族谱组件 */
   componentGroup?: BookComponentGroup;
   /** ADR-0207：是否支持文本样式区（默认有 textBinding 或非纯图形元素为 true） */
   supportsTextStyle?: boolean;

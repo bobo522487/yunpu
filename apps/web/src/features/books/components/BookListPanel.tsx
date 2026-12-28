@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import {
   ArrowDown,
@@ -53,6 +53,26 @@ interface BookModalState {
 }
 
 const EMPTY_BOOKS: BookRecord[] = [];
+const SIDEBAR_SPLIT_STORAGE_KEY = 'yunpu.bookSidebarSplitPercent';
+const DEFAULT_SIDEBAR_SPLIT_PERCENT = 58;
+const MIN_SIDEBAR_SPLIT_PERCENT = 25;
+const MAX_SIDEBAR_SPLIT_PERCENT = 80;
+
+function readSavedSidebarSplitPercent(): number {
+  if (typeof window === 'undefined') return DEFAULT_SIDEBAR_SPLIT_PERCENT;
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_SPLIT_STORAGE_KEY);
+    if (!raw) return DEFAULT_SIDEBAR_SPLIT_PERCENT;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return DEFAULT_SIDEBAR_SPLIT_PERCENT;
+    return Math.min(
+      MAX_SIDEBAR_SPLIT_PERCENT,
+      Math.max(MIN_SIDEBAR_SPLIT_PERCENT, parsed),
+    );
+  } catch {
+    return DEFAULT_SIDEBAR_SPLIT_PERCENT;
+  }
+}
 
 /**
  * 与世系、谱文共用同一套 `SidebarCreateButton` + `Tree`（`TreeItem`）原语的谱书侧边栏（ADR-0200 / ADR-0209）：
@@ -87,11 +107,24 @@ export const BookListPanel: React.FC = () => {
   );
   const selectBook = useBookStore((s) => s.selectBook);
 
+  const setSidebarMounted = useBookSidebarSlotStore((s) => s.setSidebarMounted);
   const setPortalHost = useBookSidebarSlotStore((s) => s.setPortalHost);
+  const setComponentPortalHost = useBookSidebarSlotStore(
+    (s) => s.setComponentPortalHost,
+  );
+  const hasComponents = useBookSidebarSlotStore((s) => s.hasComponents);
+  const hasComponentsBookId = useBookSidebarSlotStore(
+    (s) => s.hasComponentsBookId,
+  );
   const statusByBookId = useBookSidebarSlotStore((s) => s.statusByBookId);
   const dispatchBookAction = useBookSidebarSlotStore(
     (s) => s.dispatchBookAction,
   );
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const [topSplitPercent, setTopSplitPercent] = useState<number>(
+    readSavedSidebarSplitPercent,
+  );
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
 
   const { createBook, updateBookMeta, duplicateBook, deleteBook } =
     useBookActions(activeProjectId);
@@ -131,16 +164,75 @@ export const BookListPanel: React.FC = () => {
   }, [activeBookId]);
 
   useEffect(() => {
+    setSidebarMounted(true);
     return () => {
+      setSidebarMounted(false);
       setPortalHost(null, null);
+      setComponentPortalHost(null, null);
     };
-  }, [setPortalHost]);
+  }, [setSidebarMounted, setPortalHost, setComponentPortalHost]);
 
   const handlePortalHostRef = useCallback(
     (el: HTMLDivElement | null) => {
       setPortalHost(el ? activeBookId : null, el);
     },
     [activeBookId, setPortalHost],
+  );
+
+  const handleComponentPortalHostRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      setComponentPortalHost(el ? activeBookId : null, el);
+    },
+    [activeBookId, setComponentPortalHost],
+  );
+
+  const persistSplitPercent = useCallback((nextPercent: number) => {
+    const clamped = Math.min(
+      MAX_SIDEBAR_SPLIT_PERCENT,
+      Math.max(MIN_SIDEBAR_SPLIT_PERCENT, Math.round(nextPercent * 10) / 10),
+    );
+    setTopSplitPercent(clamped);
+    try {
+      window.localStorage.setItem(SIDEBAR_SPLIT_STORAGE_KEY, String(clamped));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const handleStartSplitDrag = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      const container = splitContainerRef.current;
+      if (!container) return;
+      setIsDraggingSplit(true);
+      let latestPercent = topSplitPercent;
+
+      const handleMouseMove = (moveEvent: MouseEvent) => {
+        const rect = container.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        const ratio = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+        latestPercent = Math.min(
+          MAX_SIDEBAR_SPLIT_PERCENT,
+          Math.max(MIN_SIDEBAR_SPLIT_PERCENT, ratio),
+        );
+        setTopSplitPercent(latestPercent);
+      };
+
+      const handleMouseUp = () => {
+        setIsDraggingSplit(false);
+        persistSplitPercent(latestPercent);
+        window.removeEventListener('mousemove', handleMouseMove);
+        window.removeEventListener('mouseup', handleMouseUp);
+      };
+
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+    },
+    [persistSplitPercent, topSplitPercent],
+  );
+
+  const showComponentPane = Boolean(
+    activeBookId && hasComponents && hasComponentsBookId === activeBookId,
   );
 
   const isOnBookSettingsRoute = /\/books\/[^/]+\/settings\/?$/.test(pathname);
@@ -358,8 +450,22 @@ export const BookListPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 共享 Tree 组件：谱书 → 文件夹（封面/扉页/卷段/章节）→ 页面 */}
-      <div className={`min-h-0 flex-1 overflow-y-auto px-2 pb-3 ${canWrite ? '' : 'pt-2'}`}>
+      {/* 上下可拖动分栏：上方谱书页面目录树 + 下方当前页组件目录树（ADR-0210） */}
+      <div
+        ref={splitContainerRef}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <div
+          data-testid="book-sidebar-pages-pane"
+          style={
+            showComponentPane
+              ? { flex: `0 0 ${topSplitPercent.toFixed(1)}%` }
+              : undefined
+          }
+          className={`${
+            showComponentPane ? 'min-h-[120px]' : 'min-h-0 flex-1'
+          } overflow-y-auto px-2 pb-3 ${canWrite ? '' : 'pt-2'}`}
+        >
         {booksQuery.isPending && books.length === 0 ? (
           <div className="px-3 py-6 text-center text-[12px] text-muted-foreground">
             正在加载谱书目录...
@@ -590,6 +696,58 @@ export const BookListPanel: React.FC = () => {
               ) : null
             }
           />
+        )}
+        </div>
+
+        {showComponentPane && (
+          <>
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="拖动调整页面目录树与组件目录树的高度比例，双击恢复默认"
+              aria-valuenow={Math.round(topSplitPercent)}
+              aria-valuemin={MIN_SIDEBAR_SPLIT_PERCENT}
+              aria-valuemax={MAX_SIDEBAR_SPLIT_PERCENT}
+              tabIndex={0}
+              data-testid="book-sidebar-split-handle"
+              title="拖动调整页面与组件区高度，双击恢复默认比例"
+              onMouseDown={handleStartSplitDrag}
+              onDoubleClick={() =>
+                persistSplitPercent(DEFAULT_SIDEBAR_SPLIT_PERCENT)
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  persistSplitPercent(topSplitPercent - 4);
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  persistSplitPercent(topSplitPercent + 4);
+                }
+              }}
+              className={`group flex h-2 shrink-0 cursor-row-resize items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                isDraggingSplit ? 'bg-primary/15' : 'hover:bg-primary/10'
+              }`}
+            >
+              <div
+                className={`h-px w-full transition-colors ${
+                  isDraggingSplit
+                    ? 'bg-primary'
+                    : 'bg-border/80 group-hover:bg-primary/60'
+                }`}
+              />
+            </div>
+
+            <div
+              data-testid="book-sidebar-components-pane"
+              className="flex min-h-[120px] flex-1 flex-col overflow-hidden"
+            >
+              <div
+                ref={handleComponentPortalHostRef}
+                data-testid="book-tree-components-slot"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              />
+            </div>
+          </>
         )}
       </div>
 

@@ -87,3 +87,26 @@ export function buildFamilyCoverPreview(project: FamilyCoverSource): {
     coverPage: built.coverSpread[0],
   };
 }
+
+function getBookTimestamp(book: BookRecord): number {
+  const raw = book.updatedAt || book.createdAt;
+  if (!raw) return 0;
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/** 按更新时间（回退创建时间）倒序选取最新一本谱书；无谱书时返回 null。 */
+export function pickLatestBook(books: readonly BookRecord[]): BookRecord | null {
+  if (books.length === 0) return null;
+  let latest = books[0];
+  let latestTime = getBookTimestamp(latest);
+  for (let i = 1; i < books.length; i += 1) {
+    const candidate = books[i];
+    const candidateTime = getBookTimestamp(candidate);
+    if (candidateTime > latestTime) {
+      latest = candidate;
+      latestTime = candidateTime;
+    }
+  }
+  return latest;
+}

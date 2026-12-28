@@ -4,8 +4,8 @@ import {
   hasCanvasComponentStyleOverride,
   isCanvasComponentHideable,
   isCanvasComponentHidden,
-  listCanvasComponentSpecs,
   readCanvasComponentText,
+  resolveClickableCanvasSpecsForTarget,
   type CanvasComponentSpec,
 } from '../domain/bookCanvasComponentRegistry';
 import type { BookWorkspaceTarget } from '../domain/bookWorkspaceSelection';
@@ -13,6 +13,8 @@ import type { BookLayoutConfig, BookRecord } from '../types';
 
 export interface BookPageComponentListProps {
   target: BookWorkspaceTarget;
+  /** 可选由 bookInspectorModel 预解析的可点击组件清单（省略则按 target 从单一事实源推导） */
+  specs?: readonly CanvasComponentSpec[];
   book: BookRecord;
   layout: BookLayoutConfig;
   resolvedHall: string;
@@ -23,41 +25,17 @@ export interface BookPageComponentListProps {
   onToggleVisibility?: (componentId: string, visible: boolean) => void;
 }
 
-function getClickableFrontMatterPrefixes(target: BookWorkspaceTarget): string[] {
-  if (target.kind !== 'front_matter') return [];
-  if (target.pageKey === 'cover') return ['cover.'];
-  if (target.pageKey === 'title_page') return ['title.'];
-  if (target.pageKey === 'copyright') return ['copyright.'];
-  if (target.pageKey === 'back_cover') return ['back.'];
-  // cover_inside / back_cover_inside 无画布可点击组件，自动隐藏组件清单（ADR-0206）
-  return [];
-}
+/** 兼容重导出，单一事实源位于 `bookCanvasComponentRegistry.resolveClickableCanvasSpecsForTarget`。 */
+export const listClickableCanvasSpecsForTarget =
+  resolveClickableCanvasSpecsForTarget;
 
 /**
- * 解析当前页面节点对应的画布可点击组件列表（ADR-0206）：
- * - 仅返回可在画布上点击定位的 front_matter_field 组件；
- * - 无可点击组件的页面（封二、封三、谱文、总目、检索表、世系等）返回空数组，驱动右侧下半区自动隐藏。
- */
-export function listClickableCanvasSpecsForTarget(
-  target: BookWorkspaceTarget,
-): CanvasComponentSpec[] {
-  const prefixes = getClickableFrontMatterPrefixes(target);
-  if (prefixes.length === 0) return [];
-  return listCanvasComponentSpecs().filter(
-    (spec) =>
-      spec.category === 'front_matter_field' &&
-      prefixes.some((prefix) => spec.id.startsWith(prefix)),
-  );
-}
-
-/**
- * 右侧检查器下半区常驻「组件清单」（ADR-0206）：
- * - 展示当前页全部画布可点击组件，高亮当前选中项；
- * - 点击组件行在画布高亮并切换上半区至「组件设置」；再次点击已选中行返回「页面设置」；
- * - 右侧眼睛按钮支持一键隐藏/恢复组件。
+ * 右侧检查器下半区常驻「组件清单」UI 适配器（ADR-0206）：
+ * 不自持任何装帧前缀硬编码，直接渲染由领域层解析好的可点击组件列表。
  */
 export const BookPageComponentList: React.FC<BookPageComponentListProps> = ({
   target,
+  specs: providedSpecs,
   book,
   layout,
   resolvedHall,
@@ -67,9 +45,9 @@ export const BookPageComponentList: React.FC<BookPageComponentListProps> = ({
   onClearComponentSelection,
   onToggleVisibility,
 }) => {
-  const specs = useMemo<CanvasComponentSpec[]>(
-    () => listClickableCanvasSpecsForTarget(target),
-    [target],
+  const specs = useMemo<readonly CanvasComponentSpec[]>(
+    () => providedSpecs ?? resolveClickableCanvasSpecsForTarget(target),
+    [providedSpecs, target],
   );
 
   if (specs.length === 0) {

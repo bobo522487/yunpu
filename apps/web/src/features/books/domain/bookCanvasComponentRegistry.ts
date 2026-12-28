@@ -5,6 +5,8 @@ import type {
   BookRecord,
   FrontMatterFieldTypography,
 } from '../types';
+import { getFrontMatterPageDescriptor } from './bookFrontMatterDescriptor';
+import type { BookWorkspaceTarget } from './bookWorkspaceSelection';
 
 export type CanvasComponentCategory = 'front_matter_field' | 'interior_block';
 
@@ -533,4 +535,22 @@ export function buildCanvasComponentStylePatch(
     publishingMeta: nextPub,
     replacePublishingMeta: true,
   };
+}
+
+/**
+ * 解析指定页面节点上的画布可点击组件列表（单一事实源，ADR-0206）：
+ * - 装帧页的可点击前缀统一从 `bookFrontMatterDescriptor` 读取；
+ * - 无画布可点击组件的页面返回空数组，驱动右侧检查器下半区自动隐藏。
+ */
+export function resolveClickableCanvasSpecsForTarget(
+  target: BookWorkspaceTarget,
+): CanvasComponentSpec[] {
+  if (target.kind !== 'front_matter') return [];
+  const { clickableSpecPrefixes } = getFrontMatterPageDescriptor(target.pageKey);
+  if (clickableSpecPrefixes.length === 0) return [];
+  return CANVAS_COMPONENT_SPECS.filter(
+    (spec) =>
+      spec.category === 'front_matter_field' &&
+      clickableSpecPrefixes.some((prefix) => spec.id.startsWith(prefix)),
+  );
 }

@@ -47,6 +47,10 @@ export interface BookFocusedCanvasStageProps {
   onCommitComponentText: (componentId: string, nextValue: string) => void;
   onHideComponent: (componentId: string) => void;
   onResetComponentStyle: (componentId: string) => void;
+  onUpdateComponentBox?: (
+    componentId: string,
+    boxPatch: { x?: number; y?: number; width?: number; height?: number },
+  ) => void;
   onReorderCanvasWidgets: (
     nodeId: string,
     activeWidgetId: string,
@@ -92,6 +96,7 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
   onCommitComponentText,
   onHideComponent,
   onResetComponentStyle,
+  onUpdateComponentBox,
   onReorderCanvasWidgets,
   onCopyCanvasWidget,
   onAddFixedPage,
@@ -296,6 +301,7 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
           onCommitComponentText={onCommitComponentText}
           onHideComponent={onHideComponent}
           onResetComponentStyle={onResetComponentStyle}
+          onUpdateComponentBox={onUpdateComponentBox}
           onReorderCanvasWidgets={onReorderCanvasWidgets}
           onCopyCanvasWidget={onCopyCanvasWidget}
         />

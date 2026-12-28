@@ -98,6 +98,10 @@ export interface BookUnifiedReaderStageProps {
   onCommitComponentText?: (componentId: string, nextValue: string) => void;
   onHideComponent?: (componentId: string) => void;
   onResetComponentStyle?: (componentId: string) => void;
+  onUpdateComponentBox?: (
+    componentId: string,
+    boxPatch: { x?: number; y?: number; width?: number; height?: number },
+  ) => void;
   onReorderCanvasWidgets?: (
     nodeId: string,
     activeWidgetId: string,
@@ -133,6 +137,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   onCommitComponentText,
   onHideComponent,
   onResetComponentStyle,
+  onUpdateComponentBox,
   onReorderCanvasWidgets,
   onCopyCanvasWidget,
 }) => {
@@ -672,6 +677,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
               onCommitComponentText={onCommitComponentText}
               onHideComponent={onHideComponent}
               onResetComponentStyle={onResetComponentStyle}
+              onUpdateComponentBox={onUpdateComponentBox}
               onReorderCanvasWidgets={onReorderCanvasWidgets}
               onCopyCanvasWidget={onCopyCanvasWidget}
             />

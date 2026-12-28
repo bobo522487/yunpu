@@ -47,6 +47,10 @@ export interface BookFlipReaderSpreadViewProps {
   onCommitComponentText?: (componentId: string, nextValue: string) => void;
   onHideComponent?: (componentId: string) => void;
   onResetComponentStyle?: (componentId: string) => void;
+  onUpdateComponentBox?: (
+    componentId: string,
+    boxPatch: { x?: number; y?: number; width?: number; height?: number },
+  ) => void;
   onReorderCanvasWidgets?: (
     nodeId: string,
     activeWidgetId: string,
@@ -89,6 +93,7 @@ export const BookFlipReaderSpreadView: React.FC<
   onCommitComponentText,
   onHideComponent,
   onResetComponentStyle,
+  onUpdateComponentBox,
   onReorderCanvasWidgets,
   onCopyCanvasWidget,
 }) => {
@@ -157,7 +162,9 @@ export const BookFlipReaderSpreadView: React.FC<
           onSelectComponent={onSelectComponent ?? (() => undefined)}
           onCommitText={onCommitComponentText}
           onHideComponent={onHideComponent}
+          scale={scale}
           onResetStyle={onResetComponentStyle}
+          onUpdateComponentBox={onUpdateComponentBox}
           onReorderCanvasWidgets={onReorderCanvasWidgets}
           onCopyCanvasWidget={onCopyCanvasWidget}
         >

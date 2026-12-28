@@ -46,11 +46,17 @@ export type CanvasVisibilityKey =
   | 'showBackCoverCustodyNote'
   | 'showCopyrightQr';
 
+export type BookComponentGroup = 'basic' | 'genealogy';
+
 export interface CanvasComponentSpec {
   id: string;
   label: string;
   pageLabel: string;
   category: CanvasComponentCategory;
+  /** ADR-0207：组件分类（基础组件 / 族谱组件），默认族谱组件 */
+  componentGroup?: BookComponentGroup;
+  /** ADR-0207：是否支持文本样式区（默认有 textBinding 或非纯图形元素为 true） */
+  supportsTextStyle?: boolean;
   /** 若存在，支持画布双击就地编辑与右侧文本编辑 */
   textBinding?: CanvasTextBinding;
   /** 若存在，支持字形样式覆盖（layout.publishingMeta.fieldStyles[fieldStyleKey]） */
@@ -284,6 +290,8 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     label: '扫码阅谱二维码',
     pageLabel: '版权页',
     category: 'front_matter_field',
+    supportsTextStyle: false,
+    fieldStyleKey: 'copyright.qr',
     visibilityKey: 'showCopyrightQr',
   },
 
@@ -302,6 +310,8 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     label: '封底印章',
     pageLabel: '封底',
     category: 'front_matter_field',
+    supportsTextStyle: false,
+    fieldStyleKey: 'back.seal',
     visibilityKey: 'showBackCoverSeal',
   },
   {
@@ -440,8 +450,30 @@ export function buildCanvasComponentTextPatch(
   };
 }
 
+export function resolveCanvasComponentStyleKey(
+  spec: CanvasComponentSpec,
+): string {
+  return spec.fieldStyleKey ?? spec.id;
+}
+
+export function isCanvasComponentTextStyled(spec: CanvasComponentSpec): boolean {
+  if (spec.supportsTextStyle === false) return false;
+  if (spec.category !== 'front_matter_field') return false;
+  return Boolean(spec.textBinding || spec.fieldStyleKey || spec.supportsTextStyle);
+}
+
+function resolveEffectiveHiddenFieldKey(
+  spec: CanvasComponentSpec,
+): string | undefined {
+  if (spec.hiddenFieldKey) return spec.hiddenFieldKey;
+  if (!spec.visibilityKey && spec.category === 'front_matter_field') {
+    return spec.id;
+  }
+  return undefined;
+}
+
 export function isCanvasComponentHideable(spec: CanvasComponentSpec): boolean {
-  return Boolean(spec.visibilityKey || spec.hiddenFieldKey);
+  return Boolean(spec.visibilityKey || resolveEffectiveHiddenFieldKey(spec));
 }
 
 export function isCanvasComponentHidden(
@@ -454,8 +486,9 @@ export function isCanvasComponentHidden(
     const layoutVal = (layout as Record<string, unknown>)[spec.visibilityKey];
     if (layoutVal === false) return true;
   }
-  if (spec.hiddenFieldKey) {
-    return Boolean(pub?.hiddenFields?.includes(spec.hiddenFieldKey));
+  const hiddenKey = resolveEffectiveHiddenFieldKey(spec);
+  if (hiddenKey) {
+    return Boolean(pub?.hiddenFields?.includes(hiddenKey));
   }
   return false;
 }
@@ -476,12 +509,13 @@ export function buildCanvasComponentVisibilityPatch(
   if (spec.visibilityKey) {
     nextPub[spec.visibilityKey] = visible;
   }
-  if (spec.hiddenFieldKey) {
+  const hiddenKey = resolveEffectiveHiddenFieldKey(spec);
+  if (hiddenKey) {
     const prev = new Set(nextPub.hiddenFields ?? []);
     if (visible) {
-      prev.delete(spec.hiddenFieldKey);
+      prev.delete(hiddenKey);
     } else {
-      prev.add(spec.hiddenFieldKey);
+      prev.add(hiddenKey);
     }
     nextPub.hiddenFields = Array.from(prev);
   }
@@ -497,8 +531,10 @@ export function hasCanvasComponentStyleOverride(
   spec: CanvasComponentSpec,
   layout: BookLayoutConfig,
 ): boolean {
-  if (!spec.fieldStyleKey) return false;
-  return Boolean(layout.publishingMeta?.fieldStyles?.[spec.fieldStyleKey]);
+  const styleKey = resolveCanvasComponentStyleKey(spec);
+  const entry = layout.publishingMeta?.fieldStyles?.[styleKey];
+  if (!entry) return false;
+  return Object.values(entry).some((v) => v !== undefined && v !== '');
 }
 
 export function buildCanvasComponentStylePatch(
@@ -507,7 +543,7 @@ export function buildCanvasComponentStylePatch(
   layout: BookLayoutConfig,
   patch: Partial<FrontMatterFieldTypography> | null,
 ): BookMetaInput | null {
-  if (!spec.fieldStyleKey) return null;
+  const styleKey = resolveCanvasComponentStyleKey(spec);
   const base = buildBaseBookMetaInput(book);
   const prevPub: BookPublishingMeta = {
     ...(layout.publishingMeta ?? {}),
@@ -516,12 +552,22 @@ export function buildCanvasComponentStylePatch(
   const prevFieldStyles = { ...(prevPub.fieldStyles ?? {}) };
 
   if (patch === null) {
-    delete prevFieldStyles[spec.fieldStyleKey];
+    delete prevFieldStyles[styleKey];
   } else {
-    prevFieldStyles[spec.fieldStyleKey] = {
-      ...(prevFieldStyles[spec.fieldStyleKey] ?? {}),
+    const merged: Record<string, unknown> = {
+      ...(prevFieldStyles[styleKey] ?? {}),
       ...patch,
     };
+    for (const [k, v] of Object.entries(merged)) {
+      if (v === undefined || v === '') {
+        delete merged[k];
+      }
+    }
+    if (Object.keys(merged).length === 0) {
+      delete prevFieldStyles[styleKey];
+    } else {
+      prevFieldStyles[styleKey] = merged as FrontMatterFieldTypography;
+    }
   }
 
   const nextPub: BookPublishingMeta = {

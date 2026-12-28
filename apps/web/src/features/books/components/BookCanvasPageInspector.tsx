@@ -22,17 +22,23 @@ import {
   BOOK_CANVAS_GRID_LAYOUT_OPTIONS,
   cloneBookWidgetInstance,
   getBookWidgetDefinition,
+  isLegacyBookWidgetType,
 } from '../domain/bookWidgetRegistry';
 import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
-import { BookCanvasDataWidgetFields } from './BookCanvasDataWidgetFields';
 import type {
   BookCanvasGridLayout,
   BookWidgetInstance,
-  BookWidgetTimelineItem,
   CatalogCanvasPageNode,
 } from '../types';
+import {
+  ComponentAppearanceSection,
+  ComponentBoxGeometrySection,
+  ComponentImageFieldsSection,
+  ComponentTextStyleSection,
+} from './BookComponentCommonPropertySections';
 
 export interface BookCanvasPageInspectorProps {
+  projectId?: string;
   node: CatalogCanvasPageNode;
   selectedWidgetId?: string | null;
   canWrite: boolean;
@@ -52,30 +58,19 @@ export interface BookCanvasPageInspectorProps {
   onRemovePage: () => void;
 }
 
-const METRIC_OPTIONS: readonly {
-  key: 'members' | 'generations' | 'charts' | 'articles';
-  label: string;
-}[] = [
-  { key: 'members', label: '入谱族人' },
-  { key: 'generations', label: '传承世代' },
-  { key: 'charts', label: '收录支系' },
-  { key: 'articles', label: '收录谱文' },
-];
-
 /**
- * 组件页（Canvas Page）右侧属性检查器（ADR-0202）：
- * - 页面态：标题、目录收录、约束式栅格模式（single / two_col / hero_two_col）与组件清单；
- * - 单组件聚焦态：面包屑返回页面态，按组件类型呈现专属数据与样式表单。
+ * 组件页（Canvas Page）右侧属性检查器（ADR-0202 / ADR-0207）：
+ * - 页面态：标题、栅格布局、目录收录与基础组件清单；
+ * - 单组件聚焦态：统一复用位置/尺寸/样式通用区 + 基础文本/图片个性化区；
+ * - 历史存量旧微件：只读容错提示 + 隐藏/删除操作。
  */
 export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = ({
+  projectId,
   node,
   selectedWidgetId = null,
   canWrite,
   onSelectWidget,
   onUpdateNode,
-  lineageTree = [],
-  personsByChart = {},
-  generationWords = [],
   onRequestAddWidget,
   onRemovePage,
 }) => {
@@ -115,8 +110,18 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
   if (activeWidget) {
     const def = getBookWidgetDefinition(activeWidget.type);
     const idx = widgets.findIndex((w) => w.id === activeWidget.id);
+    const isLegacy = isLegacyBookWidgetType(activeWidget.type);
+    const isTextWidget =
+      activeWidget.type === 'text' || activeWidget.type === 'rich_text';
+    const isImageWidget = activeWidget.type === 'image';
     const isTwoCol =
       node.gridLayout === 'two_col' || node.gridLayout === 'hero_two_col';
+
+    const categoryHint = isLegacy
+      ? '历史组件'
+      : isImageWidget
+        ? '基础组件 · 图片'
+        : '基础组件 · 文本';
 
     return (
       <div
@@ -125,301 +130,119 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
       >
         <InspectorHeaderBar
           testId="book-canvas-widget-inspector-header"
-          section={node.displayTitle}
+          section={`${node.displayTitle} · ${categoryHint}`}
           title={def.label}
           backLabel={node.displayTitle}
           onBack={() => onSelectWidget(null)}
         />
 
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 space-y-5">
-          {/* 内容配置 */}
-          <InspectorSection title="组件内容">
-            {(activeWidget.type === 'heading_plaque' ||
-              activeWidget.type === 'rich_text' ||
-              activeWidget.type === 'family_stats' ||
-              activeWidget.type === 'timeline' ||
-              activeWidget.type === 'qr_card') && (
-              <InspectorPropertyRow label="标题">
-                <input
-                  type="text"
-                  disabled={!canWrite}
-                  value={activeWidget.title ?? ''}
-                  onChange={(e) =>
-                    updateWidget(activeWidget.id, { title: e.target.value })
-                  }
-                  className={INSPECTOR_INPUT_CLASS}
-                />
-              </InspectorPropertyRow>
-            )}
+          {isLegacy ? (
+            <div className="rounded-md border border-border/80 bg-[var(--surface-subtle)] p-3 text-[12px] leading-relaxed text-muted-foreground">
+              该组件为旧版历史组件，仅保留只读兼容渲染，不再支持新增或参数编辑。如需调整可先隐藏或删除后使用「基础组件（文本 / 图片）」替代。
+            </div>
+          ) : (
+            <>
+              {/* 通用属性：位置（X/Y）与尺寸（宽/高） */}
+              <ComponentBoxGeometrySection
+                values={{
+                  x: activeWidget.x,
+                  y: activeWidget.y,
+                  width: activeWidget.width,
+                  height: activeWidget.height,
+                }}
+                disabled={!canWrite}
+                onChange={(patch) => updateWidget(activeWidget.id, patch)}
+              />
 
-            {activeWidget.type === 'heading_plaque' && (
-              <>
-                <InspectorPropertyRow label="副标题">
-                  <input
-                    type="text"
-                    disabled={!canWrite}
-                    value={activeWidget.subtitle ?? ''}
-                    onChange={(e) =>
-                      updateWidget(activeWidget.id, { subtitle: e.target.value })
-                    }
-                    className={INSPECTOR_INPUT_CLASS}
-                  />
-                </InspectorPropertyRow>
-                <InspectorPropertyRow label="装饰样式">
-                  <select
-                    disabled={!canWrite}
-                    value={activeWidget.variant ?? 'ornament'}
-                    onChange={(e) =>
-                      updateWidget(activeWidget.id, { variant: e.target.value })
-                    }
-                    className={INSPECTOR_INPUT_CLASS}
-                  >
-                    <option value="ornament">古籍装饰线</option>
-                    <option value="plain">素雅无装饰</option>
-                  </select>
-                </InspectorPropertyRow>
-              </>
-            )}
+              {/* 通用属性：样式（隐藏、背景颜色、背景图片） */}
+              <ComponentAppearanceSection
+                projectId={projectId}
+                values={{
+                  hidden: Boolean(activeWidget.hidden),
+                  backgroundColor: activeWidget.backgroundColor,
+                  backgroundImage: activeWidget.backgroundImage,
+                }}
+                disabled={!canWrite}
+                onToggleHidden={(hidden) =>
+                  updateWidget(activeWidget.id, { hidden })
+                }
+                onChangeAppearance={(patch) =>
+                  updateWidget(activeWidget.id, patch)
+                }
+              />
 
-            {activeWidget.type === 'rich_text' && (
-              <>
-                <InspectorPropertyRow label="正文内容">
-                  <textarea
-                    rows={4}
-                    disabled={!canWrite}
-                    value={activeWidget.body ?? ''}
-                    onChange={(e) =>
-                      updateWidget(activeWidget.id, { body: e.target.value })
-                    }
-                    className={`${INSPECTOR_INPUT_CLASS} h-auto py-1.5`}
-                  />
-                </InspectorPropertyRow>
-                <InspectorPropertyRow label="卡片风格">
-                  <select
-                    disabled={!canWrite}
-                    value={activeWidget.variant ?? 'quote'}
-                    onChange={(e) =>
-                      updateWidget(activeWidget.id, { variant: e.target.value })
-                    }
-                    className={INSPECTOR_INPUT_CLASS}
-                  >
-                    <option value="quote">题词引文框</option>
-                    <option value="plain">素白边框</option>
-                  </select>
-                </InspectorPropertyRow>
-              </>
-            )}
-
-            {activeWidget.type === 'family_stats' && (
-              <div className="space-y-1.5">
-                <div className="text-[12px] text-muted-foreground">展示指标</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {METRIC_OPTIONS.map((opt) => {
-                    const current = activeWidget.metrics ?? [
-                      'members',
-                      'generations',
-                      'charts',
-                      'articles',
-                    ];
-                    const checked = current.includes(opt.key);
-                    return (
-                      <label
-                        key={opt.key}
-                        className="flex items-center gap-1.5 rounded border border-border/80 px-2 py-1.5 text-[12px] text-foreground cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={!canWrite}
-                          checked={checked}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? [...current, opt.key]
-                              : current.filter((k) => k !== opt.key);
-                            if (next.length > 0) {
-                              updateWidget(activeWidget.id, { metrics: next });
-                            }
-                          }}
-                        />
-                        <span>{opt.label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {activeWidget.type === 'timeline' && (
-              <div className="space-y-2">
-                {(activeWidget.items ?? []).map((item, itemIdx) => {
-                  const updateItem = (patch: Partial<BookWidgetTimelineItem>) => {
-                    const nextItems = (activeWidget.items ?? []).map((it) =>
-                      it.id === item.id ? { ...it, ...patch } : it,
-                    );
-                    updateWidget(activeWidget.id, { items: nextItems });
-                  };
-                  return (
-                    <div
-                      key={item.id}
-                      className="space-y-1.5 rounded-md border border-border/80 bg-[var(--surface-subtle)] p-2"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          disabled={!canWrite}
-                          value={item.year}
-                          placeholder="年代"
-                          onChange={(e) => updateItem({ year: e.target.value })}
-                          className="h-7 w-24 rounded border border-input bg-background px-2 text-[12px]"
-                        />
-                        <input
-                          type="text"
-                          disabled={!canWrite}
-                          value={item.title}
-                          placeholder="事件标题"
-                          onChange={(e) => updateItem({ title: e.target.value })}
-                          className="h-7 flex-1 rounded border border-input bg-background px-2 text-[12px]"
-                        />
-                        {canWrite && (
-                          <button
-                            type="button"
-                            aria-label={`删除条目 ${itemIdx + 1}`}
-                            onClick={() =>
-                              updateWidget(activeWidget.id, {
-                                items: (activeWidget.items ?? []).filter(
-                                  (it) => it.id !== item.id,
-                                ),
-                              })
-                            }
-                            className="yp-touch-target inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          >
-                            <Trash2 size={12} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                      <input
-                        type="text"
+              {/* 文本组件个性化：文本内容 + 文本样式 */}
+              {isTextWidget && (
+                <>
+                  <InspectorSection title="文本内容">
+                    <InspectorPropertyRow label="内容">
+                      <textarea
+                        rows={4}
+                        data-testid="canvas-widget-text-body-input"
                         disabled={!canWrite}
-                        value={item.description ?? ''}
-                        placeholder="简述（可选）"
+                        value={activeWidget.body ?? ''}
+                        placeholder="请输入文本内容"
                         onChange={(e) =>
-                          updateItem({ description: e.target.value })
+                          updateWidget(activeWidget.id, {
+                            body: e.target.value,
+                          })
                         }
-                        className="h-7 w-full rounded border border-input bg-background px-2 text-[12px]"
+                        className={`${INSPECTOR_INPUT_CLASS} h-auto py-1.5`}
                       />
-                    </div>
-                  );
-                })}
-                {canWrite && (
-                  <button
-                    type="button"
-                    onClick={() =>
+                    </InspectorPropertyRow>
+                  </InspectorSection>
+
+                  <ComponentTextStyleSection
+                    labelPrefix="文本"
+                    values={{
+                      color: activeWidget.color,
+                      fontFamily: activeWidget.fontFamily ?? 'song',
+                      fontSize: activeWidget.fontSize ?? 16,
+                      textAlign:
+                        activeWidget.textAlign ?? activeWidget.align ?? 'left',
+                      fontWeight: activeWidget.fontWeight ?? 'normal',
+                      fontStyle: activeWidget.fontStyle ?? 'normal',
+                      letterSpacing: activeWidget.letterSpacing ?? 0,
+                    }}
+                    disabled={!canWrite}
+                    onChange={(patch) =>
                       updateWidget(activeWidget.id, {
-                        items: [
-                          ...(activeWidget.items ?? []),
-                          {
-                            id: `tl_${Date.now().toString(36)}`,
-                            year: '2026 年',
-                            title: '新增大事记',
-                            description: '',
-                          },
-                        ],
+                        ...patch,
+                        ...(patch.textAlign ? { align: patch.textAlign } : {}),
                       })
                     }
-                    className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1 rounded-md border border-dashed border-border text-[12px] font-medium text-muted-foreground hover:border-primary/50 hover:text-primary"
-                  >
-                    <Plus size={13} aria-hidden="true" />
-                    <span>新增大事记条目</span>
-                  </button>
-                )}
-              </div>
-            )}
+                  />
+                </>
+              )}
 
-            {activeWidget.type === 'qr_card' && (
-              <InspectorPropertyRow label="引导文案">
-                <input
-                  type="text"
+              {/* 图片组件个性化：图片来源 + 填充方式 */}
+              {isImageWidget && (
+                <ComponentImageFieldsSection
+                  projectId={projectId}
+                  imageUrl={activeWidget.imageUrl}
+                  imageFit={activeWidget.imageFit ?? 'cover'}
                   disabled={!canWrite}
-                  value={activeWidget.caption ?? ''}
-                  onChange={(e) =>
-                    updateWidget(activeWidget.id, { caption: e.target.value })
-                  }
-                  className={INSPECTOR_INPUT_CLASS}
+                  onChange={(patch) => updateWidget(activeWidget.id, patch)}
                 />
-              </InspectorPropertyRow>
-            )}
-
-            {activeWidget.type === 'seal_divider' && (
-              <>
-                <InspectorPropertyRow label="样式">
-                  <select
-                    disabled={!canWrite}
-                    value={activeWidget.variant ?? 'seal'}
-                    onChange={(e) =>
-                      updateWidget(activeWidget.id, { variant: e.target.value })
-                    }
-                    className={INSPECTOR_INPUT_CLASS}
-                  >
-                    <option value="seal">朱文方印</option>
-                    <option value="line">古籍分割线</option>
-                  </select>
-                </InspectorPropertyRow>
-                {(activeWidget.variant ?? 'seal') === 'seal' && (
-                  <InspectorPropertyRow label="印文（4字内）">
-                    <input
-                      type="text"
-                      maxLength={4}
-                      disabled={!canWrite}
-                      value={activeWidget.sealText ?? ''}
-                      onChange={(e) =>
-                        updateWidget(activeWidget.id, {
-                          sealText: e.target.value,
-                        })
-                      }
-                      className={INSPECTOR_INPUT_CLASS}
-                    />
-                  </InspectorPropertyRow>
-                )}
-              </>
-            )}
-          </InspectorSection>
-
-          {/* 排布与显隐 */}
-          {(activeWidget.type === 'lineage_excerpt' ||
-            activeWidget.type === 'person_roster' ||
-            activeWidget.type === 'generation_poem') && (
-            <BookCanvasDataWidgetFields
-              widget={activeWidget}
-              canWrite={canWrite}
-              lineageTree={lineageTree}
-              personsByChart={personsByChart}
-              generationWords={generationWords}
-              onUpdate={(patch) => updateWidget(activeWidget.id, patch)}
-            />
+              )}
+            </>
           )}
 
-          <InspectorSection title="排布与显示">
-            {(activeWidget.type === 'heading_plaque' ||
-              activeWidget.type === 'rich_text' ||
-              activeWidget.type === 'seal_divider') && (
-              <InspectorPropertyRow label="对齐方式">
-                <select
-                  disabled={!canWrite}
-                  value={activeWidget.align ?? 'center'}
-                  onChange={(e) =>
-                    updateWidget(activeWidget.id, {
-                      align: e.target.value as 'left' | 'center' | 'right',
-                    })
-                  }
-                  className={INSPECTOR_INPUT_CLASS}
-                >
-                  <option value="left">左对齐</option>
-                  <option value="center">居中</option>
-                  <option value="right">右对齐</option>
-                </select>
-              </InspectorPropertyRow>
+          {/* 层级顺序与快捷操作 */}
+          <InspectorSection title="排布与操作">
+            {isLegacy && (
+              <InspectorSwitchRow
+                label="隐藏组件"
+                checked={Boolean(activeWidget.hidden)}
+                disabled={!canWrite}
+                onCheckedChange={(hidden) =>
+                  updateWidget(activeWidget.id, { hidden })
+                }
+              />
             )}
 
-            {isTwoCol && (
+            {!isLegacy && isTwoCol && (
               <InspectorPropertyRow label="栅格跨度">
                 <select
                   disabled={!canWrite}
@@ -437,48 +260,45 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
               </InspectorPropertyRow>
             )}
 
-            <InspectorSwitchRow
-              label="在书页中显示"
-              checked={!activeWidget.hidden}
-              disabled={!canWrite}
-              onCheckedChange={(checked) =>
-                updateWidget(activeWidget.id, { hidden: !checked })
-              }
-            />
-
             {canWrite && (
               <div className="flex items-center gap-1.5 pt-1">
-                <button
-                  type="button"
-                  disabled={idx <= 0}
-                  onClick={() => moveWidget(activeWidget.id, -1)}
-                  className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-border text-[12px] text-foreground hover:bg-accent disabled:opacity-35"
-                >
-                  <ArrowUp size={13} aria-hidden="true" />
-                  <span>上移</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={idx < 0 || idx >= widgets.length - 1}
-                  onClick={() => moveWidget(activeWidget.id, 1)}
-                  className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-border text-[12px] text-foreground hover:bg-accent disabled:opacity-35"
-                >
-                  <ArrowDown size={13} aria-hidden="true" />
-                  <span>下移</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCopiedWidget(activeWidget)}
-                  title="复制组件以便跨页粘贴"
-                  className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-border px-2 text-[12px] text-foreground hover:bg-accent"
-                >
-                  <Copy size={13} aria-hidden="true" />
-                  <span>复制</span>
-                </button>
+                {!isLegacy && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={idx <= 0}
+                      onClick={() => moveWidget(activeWidget.id, -1)}
+                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-border text-[12px] text-foreground transition-[background-color] duration-150 hover:bg-accent disabled:opacity-35"
+                    >
+                      <ArrowUp size={13} aria-hidden="true" />
+                      <span>上移</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx < 0 || idx >= widgets.length - 1}
+                      onClick={() => moveWidget(activeWidget.id, 1)}
+                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border border-border text-[12px] text-foreground transition-[background-color] duration-150 hover:bg-accent disabled:opacity-35"
+                    >
+                      <ArrowDown size={13} aria-hidden="true" />
+                      <span>下移</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCopiedWidget(activeWidget)}
+                      title="复制组件以便跨页粘贴"
+                      className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-border px-2 text-[12px] text-foreground transition-[background-color] duration-150 hover:bg-accent"
+                    >
+                      <Copy size={13} aria-hidden="true" />
+                      <span>复制</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => removeWidget(activeWidget.id)}
-                  className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-destructive/30 px-2.5 text-[12px] text-destructive hover:bg-destructive/10"
+                  className={`yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border border-destructive/30 px-2.5 text-[12px] text-destructive transition-[background-color] duration-150 hover:bg-destructive/10 ${
+                    isLegacy ? 'w-full' : ''
+                  }`}
                 >
                   <Trash2 size={13} aria-hidden="true" />
                   <span>删除</span>
@@ -545,17 +365,23 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
           <div className="space-y-1.5">
             {widgets.map((widget) => {
               const def = getBookWidgetDefinition(widget.type);
+              const previewLabel =
+                widget.type === 'text'
+                  ? (widget.body?.trim().slice(0, 14) || def.label)
+                  : widget.title || def.label;
               return (
                 <div
                   key={widget.id}
-                  className="flex items-center justify-between gap-2 rounded-md border border-border/80 bg-[var(--surface-subtle)] px-2.5 py-1.5"
+                  className={`flex items-center justify-between gap-2 rounded-md border border-border/80 bg-[var(--surface-subtle)] px-2.5 py-1.5 ${
+                    widget.hidden ? 'opacity-55' : ''
+                  }`}
                 >
                   <button
                     type="button"
                     onClick={() => onSelectWidget(widget.id)}
                     className="yp-touch-target min-w-0 flex-1 cursor-pointer truncate text-left text-[12px] font-medium text-foreground hover:text-primary"
                   >
-                    {widget.title || def.label}
+                    {previewLabel}
                   </button>
                   {canWrite && (
                     <button
@@ -585,10 +411,10 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
                 className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-primary/40 bg-primary/5 text-[12px] font-medium text-primary transition-[background-color] duration-150 hover:bg-primary/10"
               >
                 <Plus size={13} aria-hidden="true" />
-                <span>添加组件</span>
+                <span>添加基础组件</span>
               </button>
             )}
-            {canWrite && copiedWidget && (
+            {canWrite && copiedWidget && !isLegacyBookWidgetType(copiedWidget.type) && (
               <button
                 type="button"
                 data-testid="canvas-inspector-paste-widget-btn"
@@ -613,7 +439,7 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
             <button
               type="button"
               onClick={onRemovePage}
-              className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-destructive/30 text-[12px] font-medium text-destructive hover:bg-destructive/10"
+              className="yp-touch-target inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-destructive/30 text-[12px] font-medium text-destructive transition-[background-color] duration-150 hover:bg-destructive/10"
             >
               <Trash2 size={13} aria-hidden="true" />
               <span>删除此组件页</span>

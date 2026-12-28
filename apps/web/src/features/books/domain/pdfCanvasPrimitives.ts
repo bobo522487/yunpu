@@ -107,6 +107,9 @@ export function buildFieldCanvasFont(
   fontSize: number;
   letterSpacing: number;
   fontFamily: string;
+  color?: string;
+  textAlign?: 'left' | 'center' | 'right';
+  backgroundColor?: string;
 } {
   const typo = resolveFieldTypography(fieldKey, style, fieldStyles);
   const rawSize = Math.round(typo.fontSize * scale);
@@ -118,12 +121,22 @@ export function buildFieldCanvasFont(
   const isCalligraphy =
     typo.fontFamily === 'qijic' || typo.fontFamily === 'mashanzheng' || typo.fontFamily === 'zhaohua';
   const weight =
-    options?.boldIfNonCalligraphy && !isCalligraphy ? '600' : '400';
+    typo.fontWeight === 'bold'
+      ? '700'
+      : typo.fontWeight === 'normal'
+        ? '400'
+        : options?.boldIfNonCalligraphy && !isCalligraphy
+          ? '600'
+          : '400';
+  const fontStylePrefix = typo.fontStyle === 'italic' ? 'italic ' : '';
   return {
-    fontCss: `${weight} ${fontSize}px ${stack}`,
+    fontCss: `${fontStylePrefix}${weight} ${fontSize}px ${stack}`,
     fontSize,
     letterSpacing,
     fontFamily: stack,
+    color: typo.color,
+    textAlign: typo.textAlign,
+    backgroundColor: typo.backgroundColor,
   };
 }
 

@@ -5,10 +5,13 @@ import type {
   CatalogCanvasPageNode,
 } from '../types';
 
+export type BookWidgetCategory = 'basic' | 'legacy';
+
 export interface BookWidgetDefinition {
   type: BookWidgetType;
   label: string;
   description: string;
+  category: BookWidgetCategory;
   defaultSpan: 1 | 2;
   isDataBound?: boolean;
   createDefault: (id: string) => BookWidgetInstance;
@@ -35,44 +38,90 @@ export const BOOK_CANVAS_GRID_LAYOUT_OPTIONS: readonly {
 }[] = [
   { value: 'single', label: '单栏流式', hint: '组件按顺序垂直排布' },
   { value: 'two_col', label: '双栏均分', hint: '两列等宽栅格，支持通栏跨列' },
-  { value: 'hero_two_col', label: '首行通栏 + 双栏', hint: '首块通栏标题，下方双栏混排' },
+  { value: 'hero_two_col', label: '首行通栏 + 双栏', hint: '首块通栏，下方双栏混排' },
 ] as const;
 
+/**
+ * 基础组件注册表（ADR-0207）：
+ * 组件页新增入口仅提供两类通用基础组件——文本与图片。
+ */
 export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   {
-    type: 'heading_plaque',
-    label: '标题牌匾',
-    description: '卷首大标题、副标题与古籍装饰线',
+    type: 'text',
+    label: '文本',
+    description: '自定义文字内容，支持颜色、字体、字号、对齐、加粗、斜体与字间距',
+    category: 'basic',
     defaultSpan: 2,
     createDefault: (id) => ({
       id,
-      type: 'heading_plaque',
+      type: 'text',
       span: 2,
-      title: '家族概况',
-      subtitle: '敬宗收族 · 薪火相传',
-      align: 'center',
-      variant: 'ornament',
+      body: '双击或在右侧属性面板输入文本内容',
+      textAlign: 'left',
+      fontFamily: 'song',
+      fontSize: 16,
+      fontWeight: 'normal',
+      fontStyle: 'normal',
+      letterSpacing: 0,
     }),
   },
   {
+    type: 'image',
+    label: '图片',
+    description: '支持本地上传、内置预设或图片链接，以及裁切铺满、完整适应、拉伸填满',
+    category: 'basic',
+    defaultSpan: 2,
+    createDefault: (id) => ({
+      id,
+      type: 'image',
+      span: 2,
+      imageFit: 'cover',
+    }),
+  },
+] as const;
+
+/**
+ * 历史存量微件只读兼容定义（ADR-0207）：
+ * 已从「添加组件」面板中移除，仅用于解析和兼容渲染历史谱书中的旧数据。
+ */
+export const LEGACY_BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
+  {
     type: 'rich_text',
-    label: '题词 / 文本块',
-    description: '卷首题词、引文框或说明段落',
+    label: '文本块（旧版）',
+    description: '历史富文本块，可按基础文本编辑样式',
+    category: 'basic',
     defaultSpan: 2,
     createDefault: (id) => ({
       id,
       type: 'rich_text',
       span: 2,
       title: '编修弁言',
-      body: '参天之木，必有其根；怀山之水，必有其源。谨以本卷纪家族源流、世系传承与先贤懿行，以启后昆。',
+      body: '参天之木，必有其根；怀山之水，必有其源。',
       align: 'left',
       variant: 'quote',
     }),
   },
   {
+    type: 'heading_plaque',
+    label: '标题牌匾（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
+    defaultSpan: 2,
+    createDefault: (id) => ({
+      id,
+      type: 'heading_plaque',
+      span: 2,
+      title: '家族概况',
+      subtitle: '',
+      align: 'center',
+      variant: 'ornament',
+    }),
+  },
+  {
     type: 'family_stats',
-    label: '家族概况统计卡',
-    description: '实时汇总入谱族人、传承世代、支系与谱文',
+    label: '家族概况统计卡（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
     defaultSpan: 2,
     isDataBound: true,
     createDefault: (id) => ({
@@ -85,8 +134,9 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   },
   {
     type: 'lineage_excerpt',
-    label: '世系切片卡',
-    description: '绑定支系与起始先祖，自动生成 2–4 代脉络概览',
+    label: '世系切片卡（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
     defaultSpan: 2,
     isDataBound: true,
     createDefault: (id) => ({
@@ -101,8 +151,9 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   },
   {
     type: 'person_roster',
-    label: '族人名录 / 先贤卡',
-    description: '按世代筛选或手选族人，以 2/3 列卡片呈现风采',
+    label: '族人名录卡（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
     defaultSpan: 2,
     isDataBound: true,
     createDefault: (id) => ({
@@ -117,8 +168,9 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   },
   {
     type: 'generation_poem',
-    label: '字辈派语卡',
-    description: '实时同步家族字辈派语，支持古籍格律方阵排布',
+    label: '字辈派语卡（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
     defaultSpan: 2,
     isDataBound: true,
     createDefault: (id) => ({
@@ -132,40 +184,23 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   },
   {
     type: 'timeline',
-    label: '修谱大事记时间轴',
-    description: '按年代编排迁徙、建祠与历次修谱历程',
+    label: '修谱大事记时间轴（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
     defaultSpan: 2,
     createDefault: (id) => ({
       id,
       type: 'timeline',
       span: 2,
       title: '历次修谱纪事',
-      items: [
-        {
-          id: `${id}-1`,
-          year: '清光绪年间',
-          title: '首修宗谱',
-          description: '合族立议，始辑先祖源流与各房世系。',
-        },
-        {
-          id: `${id}-2`,
-          year: '2008 年',
-          title: '续修铅印',
-          description: '整理旧谱残卷，补录近百年繁衍世次。',
-        },
-        {
-          id: `${id}-3`,
-          year: '2026 年',
-          title: '云谱数字化三修',
-          description: '建立家族数字档案，同步印制纸本与电子宗谱。',
-        },
-      ],
+      items: [],
     }),
   },
   {
     type: 'qr_card',
-    label: '扫码阅谱卡',
-    description: '嵌入当前谱书微信小程序码与说明文案',
+    label: '扫码阅谱卡（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
     defaultSpan: 1,
     createDefault: (id) => ({
       id,
@@ -177,8 +212,9 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   },
   {
     type: 'seal_divider',
-    label: '印章 / 装饰分割',
-    description: '朱文方印落款或古籍装饰分割线',
+    label: '印章 / 装饰分割（已退场）',
+    description: '历史存量微件，仅保留只读兼容渲染',
+    category: 'legacy',
     defaultSpan: 2,
     createDefault: (id) => ({
       id,
@@ -191,14 +227,27 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
   },
 ] as const;
 
+const ALL_WIDGET_DEFS: readonly BookWidgetDefinition[] = [
+  ...BOOK_WIDGET_DEFINITIONS,
+  ...LEGACY_BOOK_WIDGET_DEFINITIONS,
+];
+
 const WIDGET_DEF_MAP = new Map<BookWidgetType, BookWidgetDefinition>(
-  BOOK_WIDGET_DEFINITIONS.map((def) => [def.type, def]),
+  ALL_WIDGET_DEFS.map((def) => [def.type, def]),
 );
 
 export function getBookWidgetDefinition(
   type: BookWidgetType,
 ): BookWidgetDefinition {
   return WIDGET_DEF_MAP.get(type) ?? BOOK_WIDGET_DEFINITIONS[0]!;
+}
+
+export function isBasicBookWidgetType(type: BookWidgetType): boolean {
+  return type === 'text' || type === 'image' || type === 'rich_text';
+}
+
+export function isLegacyBookWidgetType(type: BookWidgetType): boolean {
+  return getBookWidgetDefinition(type).category === 'legacy';
 }
 
 export function createBookWidgetInstance(
@@ -244,93 +293,25 @@ export function cloneCanvasPageNode(
   };
 }
 
+/**
+ * 新建组件页模板（ADR-0207）：
+ * 去除原 4 套家族数据微件模板，仅保留空白自由页。
+ */
 export const BOOK_CANVAS_PAGE_TEMPLATES: readonly BookCanvasPageTemplate[] = [
-  {
-    id: 'family_overview',
-    label: '家族概况页',
-    description: '标题牌匾 + 家族实时统计卡 + 题词引文 + 朱文印章',
-    defaultTitle: '家族概况',
-    gridLayout: 'hero_two_col',
-    buildWidgets: (prefix) => [
-      createBookWidgetInstance('heading_plaque', `${prefix}_1`),
-      createBookWidgetInstance('family_stats', `${prefix}_2`),
-      createBookWidgetInstance('rich_text', `${prefix}_3`),
-      createBookWidgetInstance('seal_divider', `${prefix}_4`),
-    ],
-  },
-  {
-    id: 'branch_spotlight',
-    label: '支系源流展示页',
-    description: '标题牌匾 + 动态世系切片卡 + 支系源流说明',
-    defaultTitle: '支系源流',
-    gridLayout: 'single',
-    buildWidgets: (prefix) => [
-      {
-        ...createBookWidgetInstance('heading_plaque', `${prefix}_1`),
-        title: '支系源流考',
-        subtitle: '本支世系脉络与迁徙概览',
-      },
-      createBookWidgetInstance('lineage_excerpt', `${prefix}_2`),
-      {
-        ...createBookWidgetInstance('rich_text', `${prefix}_3`),
-        title: '支系纪略',
-        body: '本支自始迁祖肇基以来，耕读传家、枝繁叶茂。可于右侧检查器绑定对应支系与起始先祖，自动同步最新世系脉络。',
-      },
-    ],
-  },
-  {
-    id: 'ancestors_gallery',
-    label: '先贤 / 编委风采页',
-    description: '标题牌匾 + 动态族人名录卡 + 家族字辈派语方阵',
-    defaultTitle: '先贤风采',
-    gridLayout: 'single',
-    buildWidgets: (prefix) => [
-      {
-        ...createBookWidgetInstance('heading_plaque', `${prefix}_1`),
-        title: '先贤人物与字辈',
-        subtitle: '德泽流芳 · 派语昭穆',
-      },
-      createBookWidgetInstance('person_roster', `${prefix}_2`),
-      createBookWidgetInstance('generation_poem', `${prefix}_3`),
-    ],
-  },
-  {
-    id: 'chronicle',
-    label: '修谱大事记页',
-    description: '标题牌匾 + 修谱时间轴 + 扫码阅谱卡',
-    defaultTitle: '修谱大事记',
-    gridLayout: 'single',
-    buildWidgets: (prefix) => [
-      {
-        ...createBookWidgetInstance('heading_plaque', `${prefix}_1`),
-        title: '修谱大事记',
-        subtitle: '历代先贤纂修源流考',
-      },
-      createBookWidgetInstance('timeline', `${prefix}_2`),
-      {
-        ...createBookWidgetInstance('qr_card', `${prefix}_3`),
-        span: 2,
-      },
-    ],
-  },
   {
     id: 'blank',
     label: '空白组件页',
-    description: '仅含标题牌匾，按需自由插入组件',
+    description: '默认包含一段基础文本，可按需自由添加文本与图片组件',
     defaultTitle: '新建组件页',
     gridLayout: 'single',
     buildWidgets: (prefix) => [
-      {
-        ...createBookWidgetInstance('heading_plaque', `${prefix}_1`),
-        title: '新建组件页',
-        subtitle: '',
-      },
+      createBookWidgetInstance('text', `${prefix}_1`),
     ],
   },
 ] as const;
 
 export function createCanvasPageNode(
-  templateId: BookCanvasPageTemplate['id'],
+  templateId: BookCanvasPageTemplate['id'] = 'blank',
   displayTitle?: string,
 ): CatalogCanvasPageNode {
   const template =

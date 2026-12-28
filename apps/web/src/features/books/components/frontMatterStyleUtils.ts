@@ -4,6 +4,10 @@ import {
   getFrontMatterFontStack,
   resolveFieldTypography,
 } from '../domain/bookCover';
+import {
+  isCoverBgPresetToken,
+  resolveCoverBgPresetDataUri,
+} from '../domain/bookCoverBgPresets';
 import type { BookFrontMatterStyle } from '../types';
 
 export function isFieldHighlighted(
@@ -20,6 +24,16 @@ export function highlightClass(active: boolean): string {
     : '';
 }
 
+function resolveBgImageCss(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const src = isCoverBgPresetToken(trimmed)
+    ? resolveCoverBgPresetDataUri(trimmed)
+    : trimmed;
+  return src ? `url("${src}")` : undefined;
+}
+
 export function fieldTextStyle(
   fieldKey: string,
   style: BookFrontMatterStyle,
@@ -27,11 +41,35 @@ export function fieldTextStyle(
   vertical = false,
 ): React.CSSProperties {
   const typo = resolveFieldTypography(fieldKey, style, payload.fieldStyles);
+  const bgImageCss = resolveBgImageCss(typo.backgroundImage);
+  const hasAbsolutePos = typo.x !== undefined || typo.y !== undefined;
+
   return {
     fontFamily: getFrontMatterFontStack(typo.fontFamily),
-    fontWeight: 400,
+    fontWeight: typo.fontWeight === 'bold' ? 700 : 400,
+    fontStyle: typo.fontStyle === 'italic' ? 'italic' : 'normal',
     fontSize: `${typo.fontSize}px`,
     letterSpacing: `${typo.letterSpacing}px`,
+    ...(typo.color ? { color: typo.color } : {}),
+    ...(typo.textAlign ? { textAlign: typo.textAlign } : {}),
+    ...(typo.backgroundColor ? { backgroundColor: typo.backgroundColor } : {}),
+    ...(bgImageCss
+      ? {
+          backgroundImage: bgImageCss,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : {}),
+    ...(hasAbsolutePos
+      ? {
+          position: 'absolute' as const,
+          left: typo.x !== undefined ? `${typo.x}mm` : undefined,
+          top: typo.y !== undefined ? `${typo.y}mm` : undefined,
+          zIndex: 5,
+        }
+      : {}),
+    ...(typo.width !== undefined ? { width: `${typo.width}mm` } : {}),
+    ...(typo.height !== undefined ? { height: `${typo.height}mm` } : {}),
     ...(vertical
       ? {
           writingMode: 'vertical-rl' as const,

@@ -56,6 +56,16 @@ export interface CoreFrontMatterFieldTypography {
   fontFamily?: CoreFrontMatterFontFamily;
   fontSize?: number;
   letterSpacing?: number;
+  color?: string;
+  textAlign?: "left" | "center" | "right";
+  fontWeight?: "normal" | "bold";
+  fontStyle?: "normal" | "italic";
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  backgroundColor?: string;
+  backgroundImage?: string;
 }
 
 export interface CoreFrontMatterCopyrightRow {

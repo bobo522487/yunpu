@@ -53,6 +53,12 @@ function estimateWidgetHeight(
   baseFontPx: number,
 ): number {
   switch (widget.type) {
+    case 'text': {
+      const lineEst = Math.max(1, Math.min(8, Math.ceil((widget.body?.length ?? 16) / 24)));
+      return Math.round(baseFontPx * (1.8 + lineEst * 1.65));
+    }
+    case 'image':
+      return Math.round(baseFontPx * 10);
     case 'heading_plaque':
       return Math.round(baseFontPx * 5.2);
     case 'rich_text': {
@@ -110,7 +116,54 @@ function drawWidget(
   const pad = Math.round(baseFontPx * 0.9);
 
   ctx.save();
+  if (widget.backgroundColor) {
+    ctx.fillStyle = widget.backgroundColor;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+  }
   switch (widget.type) {
+    case 'text': {
+      const fontPx = widget.fontSize
+        ? Math.max(8, Math.min(72, widget.fontSize))
+        : baseFontPx;
+      const weight = widget.fontWeight === 'bold' ? '700' : '400';
+      const fStyle = widget.fontStyle === 'italic' ? 'italic ' : '';
+      const align = widget.textAlign ?? widget.align ?? 'left';
+      ctx.fillStyle = widget.color || ink;
+      ctx.font = `${fStyle}${weight} ${fontPx}px ${bodyFont}`;
+      ctx.textAlign = align;
+      const anchorX =
+        align === 'center'
+          ? rect.x + rect.w / 2
+          : align === 'right'
+            ? rect.x + rect.w - pad
+            : rect.x + pad;
+      const lines = wrapLines(ctx, widget.body || '', Math.max(20, rect.w - pad * 2), 12);
+      let cursorY = rect.y + pad + fontPx;
+      for (const line of lines) {
+        ctx.fillText(line, anchorX, cursorY);
+        cursorY += Math.round(fontPx * 1.6);
+      }
+      break;
+    }
+
+    case 'image': {
+      if (!widget.backgroundColor) {
+        ctx.fillStyle = '#faf8f4';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      }
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.fillStyle = muted;
+      ctx.font = `400 ${Math.round(baseFontPx * 0.9)}px ${bodyFont}`;
+      ctx.textAlign = 'center';
+      const label = widget.imageUrl
+        ? `图片（${widget.imageFit ?? 'cover'}）`
+        : '图片占位';
+      ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + baseFontPx * 0.35);
+      break;
+    }
+
     case 'heading_plaque': {
       const titlePx = Math.round(baseFontPx * 1.75);
       const subPx = Math.round(baseFontPx * 0.95);
@@ -529,9 +582,29 @@ export function drawCanvasPage(
   let pendingRowHeight = 0;
 
   visible.forEach((widget, idx) => {
+    const customW =
+      widget.width !== undefined ? widget.width * pxPerMm : undefined;
+    const customH =
+      widget.height !== undefined ? widget.height * pxPerMm : undefined;
+    if (widget.x !== undefined || widget.y !== undefined) {
+      const absX = widget.x !== undefined ? widget.x * pxPerMm : box.x;
+      const absY = widget.y !== undefined ? widget.y * pxPerMm : box.y;
+      const absW = customW ?? box.w;
+      const absH = customH ?? estimateWidgetHeight(widget, scene, baseFontPx);
+      drawWidget(
+        ctx,
+        widget,
+        scene,
+        { x: absX, y: absY, w: absW, h: absH },
+        bodyFont,
+        baseFontPx,
+      );
+      return;
+    }
+
     const forceHero = scene.gridLayout === 'hero_two_col' && idx === 0;
     const isFullWidth = !isTwoCol || forceHero || widget.span === 2;
-    const wHeight = estimateWidgetHeight(widget, scene, baseFontPx);
+    const wHeight = customH ?? estimateWidgetHeight(widget, scene, baseFontPx);
 
     if (isFullWidth) {
       if (colIndex > 0) {

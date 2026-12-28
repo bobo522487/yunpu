@@ -174,7 +174,7 @@ export const InspectorSingleRowNumberInput: React.FC<
     />
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute right-2.5 text-[11px] font-medium text-[#9CA3AF] select-none"
+      className="pointer-events-none absolute right-2.5 text-[12px] font-medium text-[#9CA3AF] select-none"
     >
       {unit}
     </span>

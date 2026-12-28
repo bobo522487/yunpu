@@ -705,8 +705,9 @@ describe('ADR-0208 Unified Page Properties (preset / direction / backgroundColor
 
     const book: BookRecord = { ...makeTestBook(), sections: updated.sections };
     const { pages } = compileBookEdition({
+      projectId: 'proj-1',
       book,
-      articlesById: {},
+      articlesByKey: {},
       lineageTree: [],
       personsByChart: {},
       graphIndexByChart: {},

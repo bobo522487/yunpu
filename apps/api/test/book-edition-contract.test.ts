@@ -73,8 +73,9 @@ describe("book edition publishing contract (ADR-0099)", () => {
 });
 
 describe("book front-matter & QR code contract (ADR-0103)", () => {
-  test("exposes 8 front-matter styles and 8 font families including qijic", () => {
+  test("exposes 9 front-matter styles (including none) and 8 font families including qijic", () => {
     expect(BOOK_FRONT_MATTER_STYLES).toEqual([
+      "none",
       "pine_gold",
       "indigo_gold",
       "ochre_ivory",

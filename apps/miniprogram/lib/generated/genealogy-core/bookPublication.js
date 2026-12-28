@@ -206,7 +206,8 @@ function normalizeCompiledPage(rawPage, index = 0) {
         title: String(page.title || page.headerTitle || ""),
         author: String(page.author || ""),
         contentHtml: rawHtml,
-        pageTemplate: page.pageTemplate === "pine_gold" ||
+        pageTemplate: page.pageTemplate === "none" ||
+            page.pageTemplate === "pine_gold" ||
             page.pageTemplate === "indigo_gold" ||
             page.pageTemplate === "ochre_ivory" ||
             page.pageTemplate === "cinnabar_gold" ||

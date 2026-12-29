@@ -67,7 +67,7 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
     }
   };
 
-  const updaterLabel = updatedByName?.trim() || '家族编委会';
+  void updatedByName;
   const resolvedWidth: PagelessWidthId =
     pagelessWidth ?? (fullWidth ? 'full' : 'standard');
   const pagelessBgClass =
@@ -144,22 +144,16 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
             )}
           </div>
 
-          {/* Single-line updater meta row: 更新者 某某 YYYY-MM-DD HH:mm */}
-          <div
-            data-testid="article-updater-meta"
-            className="mt-2 flex items-center gap-1.5 pl-[34px] text-[14px] leading-5 text-[#6a7184] dark:text-muted-foreground"
-          >
-            <span>
-              更新者 {updaterLabel}
-              {updatedAt ? ` ${updatedAt}` : ''}
-            </span>
-            {isSaving && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>正在保存…</span>
-              </>
-            )}
-          </div>
+          {(updatedAt || isSaving) && (
+            <div
+              data-testid="article-updater-meta"
+              className="mt-2 flex items-center gap-1.5 pl-[34px] text-[13px] leading-5 text-[#6a7184] dark:text-muted-foreground"
+            >
+              {updatedAt && <span>{updatedAt}</span>}
+              {updatedAt && isSaving && <span aria-hidden="true">·</span>}
+              {isSaving && <span>正在保存…</span>}
+            </div>
+          )}
         </header>
 
         {/* Flow Prose Canvas */}

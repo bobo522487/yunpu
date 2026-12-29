@@ -134,6 +134,7 @@ export function resolveArticlePageFramePadding(
  */
 export function resolveArticleSheetSpec(
   layout?: BookLayoutConfig | null,
+  initialBanxinSide?: BanxinSide,
 ): ArticleSheetSpec {
   const effectiveLayout = layout ?? DEFAULT_BOOK_LAYOUT;
   const paperMm = resolvePaperDimensionsMm(effectiveLayout.paperSize);
@@ -169,14 +170,12 @@ export function resolveArticleSheetSpec(
     right: rightChromeGeometry,
   };
 
-  const oddGeom =
-    chromeGeometryBySide[
-      resolveArticlePageBanxinSide(1, effectiveLayout.bindingStyle)
-    ];
-  const evenGeom =
-    chromeGeometryBySide[
-      resolveArticlePageBanxinSide(2, effectiveLayout.bindingStyle)
-    ];
+  const firstSide: BanxinSide =
+    initialBanxinSide ??
+    resolveArticlePageBanxinSide(1, effectiveLayout.bindingStyle);
+  const secondSide: BanxinSide = firstSide === 'left' ? 'right' : 'left';
+  const oddGeom = chromeGeometryBySide[firstSide];
+  const evenGeom = chromeGeometryBySide[secondSide];
 
   const oddLeft = oddGeom.contentBox.x;
   const oddRight = Math.max(

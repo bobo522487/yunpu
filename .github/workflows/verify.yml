@@ -1,55 +1,116 @@
 name: verify
 
-# 真实的构建/测试门禁：lint、全量 Vitest（Node 26 LTS）、真实 Chromium 组件测试与核心 Playwright E2E（ADR-0213）。
+# 分层并行门禁 + 路径分流 + 单一聚合门禁 ci-gate（ADR-0213 / ADR-0215）。
+# - pull_request：按改动路径精准触发受影响域，新推送自动取消同 PR 旧运行。
+# - push to main：全量回归兜底，不取消主干运行。
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verify:
+  changes:
     runs-on: ubuntu-24.04
+    outputs:
+      unit_fast: ${{ steps.resolve.outputs.unit_fast }}
+      api: ${{ steps.resolve.outputs.api }}
+      env_tests: ${{ steps.resolve.outputs.env_tests }}
+      web: ${{ steps.resolve.outputs.web }}
+      e2e: ${{ steps.resolve.outputs.e2e }}
+      prod_scripts: ${{ steps.resolve.outputs.prod_scripts }}
     steps:
       - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
 
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name == 'pull_request'
         with:
-          node-version: 26
+          filters: |
+            api:
+              - 'apps/api/**'
+              - 'packages/db/**'
+              - 'packages/shared/**'
+              - 'packages/genealogy-core/**'
+              - 'packages/book-engine/**'
+              - 'contracts/**'
+              - 'tests/**'
+              - 'scripts/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'vitest.config.ts'
+              - '.github/workflows/verify.yml'
+            env_tests:
+              - 'scripts/**'
+              - 'compose*.yaml'
+              - 'packages/db/**'
+              - 'tests/env/**'
+              - '.github/workflows/verify.yml'
+            web:
+              - 'apps/web/**'
+              - 'apps/miniprogram/**'
+              - 'packages/shared/**'
+              - 'packages/design-tokens/**'
+              - 'packages/genealogy-core/**'
+              - 'packages/book-engine/**'
+              - 'contracts/**'
+              - 'scripts/gen-*.ts'
+              - 'scripts/gen-*.mjs'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/verify.yml'
+            e2e:
+              - 'apps/web/**'
+              - 'apps/api/**'
+              - 'packages/shared/**'
+              - 'packages/db/**'
+              - 'packages/genealogy-core/**'
+              - 'packages/book-engine/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - '.github/workflows/verify.yml'
+            prod_scripts:
+              - 'scripts/prod/**'
+              - 'compose.prod.yaml'
+              - 'packages/db/migrations/**'
+              - '.github/workflows/verify.yml'
 
-      - name: Install (frozen lockfile)
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm run lint:api
-
-      - name: OpenAPI contract drift
-        run: pnpm contract:check
-
-      - name: OpenAPI derived clients drift
-        run: pnpm clients:check
-
-      - name: Docker availability
+      - name: Resolve final trigger flags
+        id: resolve
+        shell: bash
         run: |
-          docker version
-          docker compose version
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "unit_fast=true" >> "$GITHUB_OUTPUT"
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "env_tests=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            echo "prod_scripts=true" >> "$GITHUB_OUTPUT"
+          else
+            API="${{ steps.filter.outputs.api }}"
+            WEB="${{ steps.filter.outputs.web }}"
+            if [ "$API" = "true" ] || [ "$WEB" = "true" ]; then
+              echo "unit_fast=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "unit_fast=false" >> "$GITHUB_OUTPUT"
+            fi
+            echo "api=${API}" >> "$GITHUB_OUTPUT"
+            echo "env_tests=${{ steps.filter.outputs.env_tests }}" >> "$GITHUB_OUTPUT"
+            echo "web=${WEB}" >> "$GITHUB_OUTPUT"
+            echo "e2e=${{ steps.filter.outputs.e2e }}" >> "$GITHUB_OUTPUT"
+            echo "prod_scripts=${{ steps.filter.outputs.prod_scripts }}" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Start development environment
-        run: scripts/env.sh up development
-
-      - name: Start test environment
-        run: scripts/env.sh up test
-
-      - name: Full test suite
-        run: pnpm test:all
-
-  verify-web:
+  unit-fast:
+    needs: [changes]
+    if: needs.changes.outputs.unit_fast == 'true'
     runs-on: ubuntu-24.04
-    container:
-      image: mcr.microsoft.com/playwright:v1.59.1-noble
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -58,38 +119,28 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          cache: pnpm
 
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
-      - name: Design token drift
-        run: pnpm tokens:check
+      - name: Lint API & contract/client drift
+        run: |
+          pnpm run lint:api
+          pnpm contract:check
+          pnpm clients:check
 
-      - name: Shared core CJS drift
-        run: pnpm core:cjs:check
+      - name: Pure unit tests (core, book-engine, book, miniprogram, api/src)
+        run: |
+          pnpm --filter @yunpu/genealogy-core test
+          pnpm --filter @yunpu/genealogy-core typecheck
+          pnpm --filter @yunpu/book-engine test
+          pnpm --filter @yunpu/book-engine typecheck
+          pnpm exec vitest run --config vitest.config.ts tests/book tests/miniprogram apps/api/src
 
-      - name: MiniProgram icon asset drift
-        run: pnpm icons:check
-
-      - name: OpenAPI derived clients drift
-        run: pnpm clients:check
-
-      - name: Lint and typecheck web
-        run: pnpm run lint:web
-
-      - name: Typecheck MiniProgram JS
-        run: pnpm run lint:miniprogram
-
-      - name: Build web
-        run: pnpm run build:web
-
-      - name: Web unit tests
-        run: pnpm run test:web
-
-      - name: Web browser component tests (blocking)
-        run: pnpm run test:web:browser
-
-  e2e-web:
+  verify-env:
+    needs: [changes]
+    if: needs.changes.outputs.env_tests == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -100,6 +151,139 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Start development & test environments
+        run: |
+          scripts/env.sh up development
+          scripts/env.sh up test
+
+      - name: Environment verification tests
+        run: pnpm exec vitest run --config vitest.config.ts tests/env
+
+  verify-api:
+    needs: [changes]
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Start test environment
+        run: scripts/env.sh up test
+
+      - name: API & DB integration tests (shard ${{ matrix.shard }}/3)
+        run: >-
+          pnpm exec vitest run --config vitest.config.ts --fileParallelism=false
+          --shard=${{ matrix.shard }}/3
+          tests/auth tests/api tests/console tests/genealogy tests/security tests/runtime apps/api/test
+
+  web-check:
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Drift & MiniProgram checks
+        run: |
+          pnpm tokens:check
+          pnpm core:cjs:check
+          pnpm icons:check
+          pnpm clients:check
+          pnpm run lint:miniprogram
+
+      - name: Lint & build web (includes tsr generate + tsc -b + vite build)
+        run: |
+          pnpm --filter @yunpu/web run lint
+          pnpm run build:web
+
+  web-unit:
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Web unit tests
+        run: pnpm run test:web
+
+  web-browser:
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.59.1-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Web browser component tests (blocking)
+        run: pnpm run test:web:browser
+
+  e2e-web:
+    needs: [changes]
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
 
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
@@ -122,11 +306,10 @@ jobs:
       - name: Start test environment (Postgres + Storage + API)
         run: scripts/env.sh up test
 
-      - name: Run test DB migrations
-        run: node --import ./scripts/ts-ext-register.mjs packages/db/src/migrate.ts --env test
-
-      - name: Build web for preview E2E
-        run: pnpm run build:web
+      - name: Build web bundle for preview E2E (typecheck verified in web-check)
+        run: |
+          pnpm --filter @yunpu/web exec tsr generate
+          pnpm --filter @yunpu/web exec vite build
 
       - name: Run Playwright E2E suite
         env:
@@ -145,6 +328,8 @@ jobs:
           retention-days: 7
 
   verify-prod-scripts:
+    needs: [changes]
+    if: needs.changes.outputs.prod_scripts == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -172,9 +357,45 @@ jobs:
           PUBLIC_DOMAIN: example.com
           IMAGE_TAG: verify
         run: |
-          # compose.prod.yaml references env_file paths under YUNPU_ENV_DIR.
-          # CI has no real secrets; create empty placeholders so `config -q`
-          # validates structure without requiring deployment secrets.
           env_dir="$(mktemp -d)"
           touch "${env_dir}/postgres.env" "${env_dir}/migrate.env" "${env_dir}/api.env"
           YUNPU_ENV_DIR="${env_dir}" docker compose -f compose.prod.yaml config -q
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs:
+      - changes
+      - unit-fast
+      - verify-env
+      - verify-api
+      - web-check
+      - web-unit
+      - web-browser
+      - e2e-web
+      - verify-prod-scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check all required jobs succeeded or were skipped
+        shell: bash
+        run: |
+          results=(
+            "changes=${{ needs.changes.result }}"
+            "unit-fast=${{ needs.unit-fast.result }}"
+            "verify-env=${{ needs.verify-env.result }}"
+            "verify-api=${{ needs.verify-api.result }}"
+            "web-check=${{ needs.web-check.result }}"
+            "web-unit=${{ needs.web-unit.result }}"
+            "web-browser=${{ needs.web-browser.result }}"
+            "e2e-web=${{ needs.e2e-web.result }}"
+            "verify-prod-scripts=${{ needs.verify-prod-scripts.result }}"
+          )
+          failed=0
+          for entry in "${results[@]}"; do
+            echo "$entry"
+            status="${entry#*=}"
+            if [ "$status" != "success" ] && [ "$status" != "skipped" ]; then
+              failed=1
+            fi
+          done
+          exit "$failed"

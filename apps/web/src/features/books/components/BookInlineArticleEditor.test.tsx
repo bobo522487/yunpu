@@ -264,13 +264,13 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
 describe('FlowArticleStage real-browser pageless background & width presets (ADR-0219)', () => {
   it.each<{
     bg: PagelessBackgroundId;
-    expectedBg: string;
+    expectedBg: string[];
     width: PagelessWidthId;
     expectedMaxWidth: string;
   }>([
-    { bg: 'rice', expectedBg: 'rgb(251, 248, 241)', width: 'standard', expectedMaxWidth: '772px' },
-    { bg: 'mist', expectedBg: 'rgb(243, 245, 247)', width: 'wide', expectedMaxWidth: '960px' },
-    { bg: 'white', expectedBg: 'rgb(255, 255, 255)', width: 'full', expectedMaxWidth: 'none' },
+    { bg: 'rice', expectedBg: ['rgb(251, 248, 241)'], width: 'standard', expectedMaxWidth: '772px' },
+    { bg: 'mist', expectedBg: ['rgb(243, 245, 247)'], width: 'wide', expectedMaxWidth: '960px' },
+    { bg: 'white', expectedBg: ['rgb(255, 255, 255)', 'oklch(1 0 0)'], width: 'full', expectedMaxWidth: 'none' },
   ])(
     'applies computed background ($bg) and container max-width ($width)',
     async ({ bg, expectedBg, width, expectedMaxWidth }) => {
@@ -284,7 +284,7 @@ describe('FlowArticleStage real-browser pageless background & width presets (ADR
         '[data-testid="article-flow-container"]',
       ) as HTMLElement;
 
-      expect(getComputedStyle(stage).backgroundColor).toBe(expectedBg);
+      expect(expectedBg).toContain(getComputedStyle(stage).backgroundColor);
       expect(getComputedStyle(flowContainer).maxWidth).toBe(expectedMaxWidth);
 
       await unmount();

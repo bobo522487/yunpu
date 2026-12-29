@@ -172,6 +172,8 @@ export const BookInlineArticleEditor: React.FC<
   noteArticleEditRef.current = noteArticleEdit;
   const flushArticleEditRef = useRef(flushArticleEdit);
   flushArticleEditRef.current = flushArticleEdit;
+  const hasPendingArticleEditRef = useRef(hasPendingArticleEdit);
+  hasPendingArticleEditRef.current = hasPendingArticleEdit;
 
   const mentionPeopleRef = useRef<MentionCandidate[]>([]);
   mentionPeopleRef.current = flattenMentionCandidates(
@@ -351,7 +353,8 @@ export const BookInlineArticleEditor: React.FC<
     if (
       !shouldSyncExternalArticleContent({
         hasPendingEdit:
-          hasPendingSaveRef.current || hasPendingArticleEdit(article.id),
+          hasPendingSaveRef.current ||
+          hasPendingArticleEditRef.current(article.id),
         isComposing: isEditorComposing(editor, isEditorComposingRef.current),
         editorJson: persistableContentJson(currentJson),
         externalJson: persistableContentJson(nextContent),
@@ -363,29 +366,18 @@ export const BookInlineArticleEditor: React.FC<
     isSyncingContentRef.current = true;
     editor.commands.setContent(nextContent, false);
     isSyncingContentRef.current = false;
-  }, [article.id, article.contentJson, activeScopeKey, editor, hasPendingArticleEdit]);
+  }, [article.id, article.contentJson, activeScopeKey, editor]);
 
-  // Sync .article-word-prose / .is-vertical classes and pagination plugin state
+  // Ensure .article-word-prose class tracks paginated vs pageless mode cleanly
+  // (PaginationPlus enable/disable & .is-vertical are owned by useWordPaginationSync in paginated mode)
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    const cmds = editor.commands as unknown as {
-      enablePagination?: () => boolean;
-      disablePagination?: () => boolean;
-    };
     if (viewMode === 'pageless') {
       editor.view.dom.classList.remove('article-word-prose', 'is-vertical');
-      cmds.disablePagination?.();
     } else {
       editor.view.dom.classList.add('article-word-prose');
-      if (effectiveWritingMode === 'vertical') {
-        editor.view.dom.classList.add('is-vertical');
-        cmds.disablePagination?.();
-      } else {
-        editor.view.dom.classList.remove('is-vertical');
-        cmds.enablePagination?.();
-      }
     }
-  }, [editor, viewMode, effectiveWritingMode]);
+  }, [editor, viewMode]);
 
   useWordPaginationSync({
     editor: viewMode === 'paginated' ? editor : null,

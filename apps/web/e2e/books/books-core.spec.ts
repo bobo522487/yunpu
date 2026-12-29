@@ -26,6 +26,7 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
     // 1. 新建谱书（勾选自动装入全套固定页与全族世系、谱文）
     const newBookName = 'E2E 回归测试谱书';
     await page.getByTestId('book-list-create-btn').click();
+    await page.getByRole('menuitem', { name: '新建谱书' }).click();
     await page.getByTestId('book-basic-name-input').fill(newBookName);
     await page.getByTestId('book-basic-auto-assemble-checkbox').check();
 

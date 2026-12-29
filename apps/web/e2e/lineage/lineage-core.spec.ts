@@ -16,13 +16,13 @@ test.describe('Lineage Core E2E（世系核心闭环）', () => {
 
     await page.goto(`/projects/${demoProjectId}/lineage`);
 
-    // 1. 验证范例世系目录与画布始祖节点正常渲染
+    // 1. 验证范例世系目录与画布始祖节点正常渲染（同姓世系默认省姓显示「序」）
     const treePanel = page.getByTestId('lineage-tree-panel');
     await expect(treePanel).toBeVisible({ timeout: 15_000 });
     await expect(treePanel.getByText('总世系与支系')).toBeVisible();
     await expect(treePanel.getByText('眉山苏氏总世系')).toBeVisible();
     await expect(
-      page.locator('[role="group"][aria-label*="苏序"]'),
+      page.locator('[role="group"][aria-label*="序，男"]').first(),
     ).toBeVisible({ timeout: 15_000 });
 
     // 2. 新建第二张世系图并验证开基始祖渲染
@@ -41,7 +41,7 @@ test.describe('Lineage Core E2E（世系核心闭环）', () => {
     expect((await createLineageRes).status()).toBe(201);
 
     await expect(
-      page.locator('[role="group"][aria-label*="陈分祖"]'),
+      page.locator('[role="group"][aria-label*="分祖"]').first(),
     ).toBeVisible({ timeout: 15_000 });
 
     // 3. 切回「眉山苏氏总世系」并切换至竖向视图
@@ -49,15 +49,15 @@ test.describe('Lineage Core E2E（世系核心闭环）', () => {
     await page.getByTestId('lineage-view-menu-button').click();
     await page.getByRole('menuitemradio', { name: '竖向' }).click();
 
-    const suXuNode = page.locator('[role="group"][aria-label*="苏序"]');
+    const suXuNode = page.locator('[role="group"][aria-label*="序，男"]').first();
     await expect(suXuNode).toBeVisible({ timeout: 15_000 });
 
-    // 4. 在画布节点上为「苏序」加入儿女（POST /relatives）
+    // 4. 在画布节点上为始祖「序」加入儿女（POST /relatives）
     await suXuNode.click();
     const drawer = page.getByRole('complementary', { name: '人物详情抽屉' });
     await expect(drawer).toBeVisible({ timeout: 15_000 });
 
-    await suXuNode.getByRole('button', { name: '为苏序加入亲属' }).click();
+    await suXuNode.locator('button[aria-label*="加入亲属"]').click();
     await page.getByRole('menuitem', { name: '加入儿女' }).click();
     await page.getByTestId('zh-first-name').fill('季常');
 
@@ -70,10 +70,10 @@ test.describe('Lineage Core E2E（世系核心闭环）', () => {
     expect((await createChildRes).status()).toBe(201);
 
     await expect(
-      page.locator('[role="group"][aria-label*="苏季常"]'),
+      page.locator('[role="group"][aria-label*="季常"]').first(),
     ).toBeVisible({ timeout: 15_000 });
 
-    // 5. 在人物详情抽屉为「苏序」新增称谓属性（PUT /persons/:personId/aggregate）
+    // 5. 在人物详情抽屉为始祖「序」新增称谓属性（PUT /persons/:personId/aggregate）
     await suXuNode.click();
     await expect(drawer).toBeVisible();
     await drawer.getByTestId('basic-info-add-trigger').click();
@@ -102,10 +102,10 @@ test.describe('Lineage Core E2E（世系核心闭环）', () => {
     });
     await treePanel.getByText('眉山苏氏总世系').first().click();
     await expect(
-      page.locator('[role="group"][aria-label*="苏季常"]'),
+      page.locator('[role="group"][aria-label*="季常"]').first(),
     ).toBeVisible({ timeout: 15_000 });
 
-    await page.locator('[role="group"][aria-label*="苏序"]').click();
+    await page.locator('[role="group"][aria-label*="序，男"]').first().click();
     await expect(drawer.getByText('义门公')).toBeVisible({ timeout: 15_000 });
   });
 });

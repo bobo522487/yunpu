@@ -69,7 +69,7 @@ test.describe('Articles Core E2E（谱文核心闭环）', () => {
     // 4. 通过侧栏更多菜单编辑属性完成重命名
     const articleRow = treePanel.locator('li', { hasText: '桐梓修谱序言' }).first();
     await articleRow.hover();
-    await articleRow.getByRole('button', { name: '更多操作' }).click();
+    await articleRow.getByRole('button', { name: '更多操作', exact: true }).click();
     await page.getByRole('menuitem', { name: '编辑属性' }).click();
 
     await expect(titleInput).toBeVisible();
@@ -96,7 +96,7 @@ test.describe('Articles Core E2E（谱文核心闭环）', () => {
     // 5. 删除该谱文并刷新验证彻底移除
     const renamedRow = treePanel.locator('li', { hasText: '桐梓重修谱序' }).first();
     await renamedRow.hover();
-    await renamedRow.getByRole('button', { name: '更多操作' }).click();
+    await renamedRow.getByRole('button', { name: '更多操作', exact: true }).click();
     await page.getByRole('menuitem', { name: '删除谱文' }).click();
 
     const deleteRes = page.waitForResponse(

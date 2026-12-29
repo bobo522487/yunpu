@@ -257,10 +257,6 @@ export const PersonPortraitCropView: React.FC<PersonPortraitCropViewProps> = ({
           </div>
         </div>
 
-        <p className="text-[12px] text-muted-foreground text-center">
-          拖动照片自由调整位置，滚轮或滑块缩放（50%–300%），双击切换适应/铺满
-        </p>
-
         {errorText && (
           <div
             role="alert"

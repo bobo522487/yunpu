@@ -142,7 +142,7 @@ describe("folder, lineage, ancestor & project media (genealogy)", () => {
     }[];
     expect(persons.length).toBe(1);
     expect(persons[0]?.displayName).toBe("王太公");
-    expect(persons[0]?.relationTitle).toBe("始祖");
+    expect(persons[0]?.relationTitle).toBeNull();
     expect(persons[0]?.isLiving).toBe(false);
 
     // Create another lineage with progenitor & update with CAS

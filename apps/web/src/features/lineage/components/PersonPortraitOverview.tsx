@@ -118,9 +118,6 @@ export const PersonPortraitOverview: React.FC<PersonPortraitOverviewProps> = ({
     <div className="pt-4 border-t border-border space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="yp-h3 text-foreground">{displayName}的肖像相片</h3>
-        <span className="text-[12px] text-muted-foreground">
-          点击相片可重新拖动与缩放裁剪
-        </span>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

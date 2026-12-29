@@ -727,6 +727,14 @@ export function parseQuickDateInput(
     };
   }
 
+  // Reject non-date junk text containing neither CJK characters nor digits (e.g. "abc")
+  if (!/[\u4e00-\u9fff\d]/.test(core)) {
+    return {
+      ok: false,
+      error: '请输入有效日期（如 1990-05-12、1990 或 乾隆五十年）。',
+    };
+  }
+
   // 4. Preserve unrecognized archival text safely as phrase when allowed
   if (enableOriginal) {
     if (normalized.length > 300) {

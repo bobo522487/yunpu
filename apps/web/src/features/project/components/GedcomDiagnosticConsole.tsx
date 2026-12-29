@@ -168,7 +168,7 @@ export const GedcomDiagnosticConsole: React.FC<GedcomDiagnosticConsoleProps> = (
             <Input
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="搜索行号 / 姓名 / @I1@"
+              placeholder="搜索诊断"
               aria-label="搜索诊断日志"
               className="h-7 w-44 pl-7 pr-2 text-[12px]"
             />

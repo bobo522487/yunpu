@@ -209,7 +209,6 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
           data-testid="vital-input-surname"
           value={surname}
           disabled={readOnly || saving}
-          placeholder="未填写"
           maxLength={64}
           onChange={(e) => setSurname(e.target.value)}
           onBlur={() => void commitNameFields()}
@@ -225,7 +224,6 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
           data-testid="vital-input-name"
           value={givenName}
           disabled={readOnly || saving}
-          placeholder="未填写"
           maxLength={64}
           onChange={(e) => setGivenName(e.target.value)}
           onBlur={() => void commitNameFields()}
@@ -241,7 +239,6 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
           data-testid="vital-input-generation-word"
           value={generationWord}
           disabled={readOnly || saving}
-          placeholder="未填写"
           maxLength={32}
           onChange={(e) => setGenerationWord(e.target.value)}
           onBlur={() => void commitNameFields()}

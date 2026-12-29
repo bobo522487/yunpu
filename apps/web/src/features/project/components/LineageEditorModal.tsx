@@ -263,7 +263,6 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
                   min={1}
                   max={999}
                   step={1}
-                  placeholder="1"
                   value={startGenerationText}
                   onChange={(e) => {
                     setStartGenerationText(e.target.value);
@@ -304,9 +303,6 @@ export const LineageEditorModal: React.FC<LineageEditorModalProps> = ({
               onChange={setRegionPlace}
               className="bg-card"
             />
-            <p className="text-[12px] text-muted-foreground">
-              支持输入省市区县联想匹配，或点击右侧图标精确选择与填写原始记载
-            </p>
           </div>
           {submitError && (
             <div

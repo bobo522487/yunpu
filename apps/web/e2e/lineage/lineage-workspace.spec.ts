@@ -105,7 +105,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
         res.request().method() === 'POST' &&
         /\/api\/v1\/projects\/[^/]+\/relatives$/.test(res.url()),
     );
-    await page.getByRole('button', { name: '保存并加入' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
     expect((await createChildRes).status()).toBe(201);
     await expect(
       page.locator('[role="group"][aria-label*="苏季常"]'),

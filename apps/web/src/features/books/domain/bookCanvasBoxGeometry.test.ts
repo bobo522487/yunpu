@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   MIN_BOX_SIZE_MM,
@@ -10,9 +7,6 @@ import {
   formatDimensionPill,
   type CanvasBoxMm,
 } from './bookCanvasBoxGeometry';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const readRel = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf-8');
 
 const PAGE_TARGETS = {
   pageWidthMm: 210,
@@ -112,25 +106,4 @@ describe('ADR-0211 PR 2 Canvas Box Geometry, 8-Handle Resize & Magnetic Snap', (
     expect(formatDimensionPill(box, 'resize')).toBe('80 × 32.4 mm');
   });
 
-  it('wires direct drag, 8-handle resize, snap guides, and dimension pill cleanly across overlay and actions', () => {
-    const overlaySrc = readRel('../components/BookCanvasDesignOverlay.tsx');
-    const actionsSrc = readRel('../hooks/useBookCanvasComponentActions.ts');
-    const workspaceSrc = readRel('../components/BookWorkspace.tsx');
-
-    expect(overlaySrc).toContain('canvas-resize-handle-');
-    expect(overlaySrc).toContain('canvas-live-dimension-pill');
-    expect(overlaySrc).toContain('canvas-snap-guide-x-');
-    expect(overlaySrc).toContain('canvas-snap-guide-y-');
-    expect(overlaySrc).toContain('onUpdateComponentBox');
-    expect(actionsSrc).toContain('handleUpdateComponentBox');
-    expect(workspaceSrc).toContain(
-      'onUpdateComponentBox={canvasActions.handleUpdateComponentBox}',
-    );
-
-    for (const src of [overlaySrc, actionsSrc]) {
-      expect(src).not.toMatch(/text-\[1[01]px\]/);
-      expect(src).not.toContain('谱系');
-      expect(src).not.toContain('族员');
-    }
-  });
 });

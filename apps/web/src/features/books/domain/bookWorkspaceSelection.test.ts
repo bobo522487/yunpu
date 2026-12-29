@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { makeArticleStorageKey } from '../../articles/articleData';
@@ -159,34 +157,6 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
     ).toBe('作用于全书世系表');
   });
 
-  it('removes redundant shared-article banner and ADR-0105 instructional copy', () => {
-    const editPaneSrc = readFileSync(
-      resolve(__dirname, '../components/BookContextualEditPane.tsx'),
-      'utf-8',
-    );
-    expect(editPaneSrc).not.toContain('book-context-article-shared-banner');
-    expect(editPaneSrc).not.toContain('部谱书共用');
-
-    const checklistSrc = readFileSync(
-      resolve(__dirname, '../components/BookContentChecklist.tsx'),
-      'utf-8',
-    );
-    expect(checklistSrc).not.toContain('提示：点击条目跳转对应书页');
-
-    const checklistVolumeSrc = readFileSync(
-      resolve(__dirname, '../components/BookContentChecklistVolume.tsx'),
-      'utf-8',
-    );
-    expect(checklistVolumeSrc).not.toContain('拖拽谱文至此');
-    expect(checklistVolumeSrc).not.toContain('点击右上角「添加」收录');
-
-    const extensionsSrc = readFileSync(
-      resolve(__dirname, '../../articles/extensions/createArticleExtensions.ts'),
-      'utf-8',
-    );
-    expect(extensionsSrc).not.toContain('在此撰写谱文正文');
-  });
-
   it('resolves article documents using makeArticleStorageKey in articlesByKey', () => {
     const book = makeBook('b1', 'art-1');
     const mockDoc = {
@@ -249,25 +219,6 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
     expect(okState.effectiveShixiEnabled).toBe(true);
     expect(okState.needsEnableLayoutDiaoxian).toBe(false);
     expect(okState.needsEnableLayoutShixi).toBe(false);
-  });
-
-  it('removes cancelled tocTitle inputs from InlineLineageNodeSettings and hides duplicate toggles in contextual slice', () => {
-    const editPaneSrc = readFileSync(
-      resolve(__dirname, '../components/BookContextualEditPane.tsx'),
-      'utf-8',
-    );
-    expect(editPaneSrc).not.toContain('目录标题');
-    expect(editPaneSrc).not.toContain('inline-lin-title-');
-    expect(editPaneSrc).toContain("tocTitle: '世系图'");
-    expect(editPaneSrc).toContain("tocTitle: '世系表'");
-    expect(editPaneSrc).toContain("tocTitle: '检索表'");
-    expect(editPaneSrc).toContain('onEnsureLayoutFlags');
-
-    const workbenchSrc = readFileSync(
-      resolve(__dirname, '../workbench/BookStyleWorkbench.tsx'),
-      'utf-8',
-    );
-    expect(workbenchSrc).toContain('hideLineageOutputToggles={!isFamily}');
   });
 
   it('resolves workspace target from compiled page for bidirectional canvas-to-inspector sync (ADR-0196)', () => {
@@ -341,32 +292,6 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
     ).toEqual({ kind: 'blank_spacer' });
   });
 
-  it('decouples WordArticleEditor from BookContextualEditPane and wires round-trip return strip in ArticlesPage (ADR-0196)', () => {
-    const editPaneSrc = readFileSync(
-      resolve(__dirname, '../components/BookContextualEditPane.tsx'),
-      'utf-8',
-    );
-    expect(editPaneSrc).not.toContain('WordArticleEditor');
-    expect(editPaneSrc).not.toContain('ArticleConflictDialog');
-    expect(editPaneSrc).toContain('book-context-article-inspector');
-    expect(editPaneSrc).toContain('book-article-edit-link');
-    expect(editPaneSrc).toContain('前往谱文库编辑');
-
-    const articlesPageSrc = readFileSync(
-      resolve(__dirname, '../../articles/pages/ArticlesPage.tsx'),
-      'utf-8',
-    );
-    expect(articlesPageSrc).toContain('articles-return-to-book-bar');
-    expect(articlesPageSrc).toContain('fromBook');
-
-    const addModalSrc = readFileSync(
-      resolve(__dirname, '../components/AddArticleModal.tsx'),
-      'utf-8',
-    );
-    expect(addModalSrc).toContain('add-article-create-link');
-    expect(articlesPageSrc).toContain('routeSearch.fromNode');
-  });
-
   it('round-trips article nodeId via ?node= search param and restores all three panes (ADR-0196)', () => {
     const book = makeBook('b1', 'art-42');
     expect(parseBookWorkspaceSearch({ book: 'b1', node: ' node-b1-art ' })).toEqual({
@@ -394,12 +319,5 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
     expect(resolveWorkspaceTargetFromNodeId(book, 'non-existent-node')).toBeNull();
     expect(resolveWorkspaceTargetFromNodeId(book, undefined)).toBeNull();
 
-    const workspaceSrc = readFileSync(
-      resolve(__dirname, '../components/BookWorkspace.tsx'),
-      'utf-8',
-    );
-    expect(workspaceSrc).toContain('resolveWorkspaceTargetFromNodeId');
-    expect(workspaceSrc).toContain('serializeWorkspaceNodeParam');
-    expect(workspaceSrc).toContain('lastRestoredNodeKeyRef');
   });
 });

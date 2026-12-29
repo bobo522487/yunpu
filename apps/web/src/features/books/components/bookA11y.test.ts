@@ -1,14 +1,8 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HelpTipButton } from './HelpTipButton';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const read = (file: string) => readFileSync(resolve(__dirname, file), 'utf-8');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -21,60 +15,6 @@ afterEach(() => {
 });
 
 describe('book workflow accessibility (W12)', () => {
-  it('unifies modals on ModalShell with focus trap and aria wiring', () => {
-    const modal = read('../../../components/ui/modal.tsx');
-    expect(modal).toContain('aria-describedby');
-    expect(modal).toContain('FOCUSABLE_SELECTOR');
-    expect(modal).toContain("e.key !== 'Tab'");
-    expect(modal).toContain('trigger.focus()');
-
-    const basicInfo = read('./BookBasicInfoModal.tsx');
-    expect(basicInfo).toContain('ModalShell');
-    expect(basicInfo).not.toContain('createPortal');
-
-    for (const modalFile of ['./AddArticleModal.tsx', './AddLineageModal.tsx']) {
-      const content = read(modalFile);
-      expect(content).toContain('ModalShell');
-      expect(content).not.toContain('createPortal');
-    }
-
-    const confirm = read(
-      '../../dashboard/components/ConfirmDialog.tsx',
-    );
-    expect(confirm).toContain('ariaLabelledBy');
-    expect(confirm).toContain('ariaDescribedBy');
-  });
-
-  it('provides semantic step navigation with arrow-key support', () => {
-    const nav = read('./BookStepNav.tsx');
-    expect(nav).toContain('<ol ');
-    expect(nav).toContain("aria-current={isActive ? 'step' : undefined}");
-    expect(nav).toContain("key !== 'ArrowRight'");
-    expect(nav).toContain('Home');
-    expect(nav).toContain('End');
-    expect(read('./BookWorkspace.tsx')).toContain('BookWorkspaceMobileBar');
-    expect(read('./BookWorkspace.tsx')).toContain('<BookWorkspaceTopBar');
-  });
-
-  it('keeps catalog reorder controls visible with focus rings and labels', () => {
-    const toolbar = read('./CatalogToolbar.tsx');
-    expect(toolbar).toContain('focus-visible:ring-2');
-    const article = read('./CatalogArticleCard.tsx');
-    expect(article).toContain('moveUpLabel="上移条目"');
-    expect(article).toContain('moveDownLabel="下移条目"');
-    for (const file of [
-      'BookCatalogWorkbench.tsx',
-      'CatalogArticleCard.tsx',
-      'CatalogSystemCard.tsx',
-      'CatalogLineageCard.tsx',
-      'CatalogSection.tsx',
-      'CatalogToolbar.tsx',
-    ]) {
-      expect(read(`./${file}`), `${file} hover-only hidden`).not.toContain(
-        'group-hover:opacity-100',
-      );
-    }
-  });
 
   it('opens and closes HelpTipButton by keyboard with aria state', async () => {
     host = document.createElement('div');

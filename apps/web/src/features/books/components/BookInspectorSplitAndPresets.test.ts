@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FAMILY_LAYOUT,
@@ -206,46 +204,4 @@ describe('ADR-0206: 右侧互斥属性面板、上下分栏组件清单、装帧
     expect(listClickableCanvasSpecsForTarget({ kind: 'index' })).toEqual([]);
   });
 
-  it('源码结构护栏：锁定侧边栏高亮、移除双 Tab、上下分栏与页面视觉边界及字号规范', () => {
-    const workspaceSrc = readFileSync(
-      resolve(__dirname, './BookWorkspace.tsx'),
-      'utf-8',
-    );
-    const paneSrc = readFileSync(
-      resolve(__dirname, './BookContextualEditPane.tsx'),
-      'utf-8',
-    );
-    const listSrc = readFileSync(
-      resolve(__dirname, './BookPageComponentList.tsx'),
-      'utf-8',
-    );
-    const formSrc = readFileSync(
-      resolve(__dirname, '../workbench/FrontMatterSettingsForm.tsx'),
-      'utf-8',
-    );
-
-    // Bug 1: 编辑态锁定侧边栏高亮
-    expect(workspaceSrc).toContain(
-      'lockHighlightToSelection={!launchPreviewOpen}',
-    );
-
-    // Q1/Q2/Q5 + ADR-0210: 移除顶部双 Tab 与右侧重复组件清单，右侧专注属性检查器，组件目录树迁至左侧栏下半区
-    expect(paneSrc).not.toContain('book-inspector-dual-tabs');
-    expect(paneSrc).not.toContain('book-inspector-tab-page');
-    expect(paneSrc).not.toContain('book-inspector-tab-component');
-    expect(paneSrc).toContain('book-inspector-upper-pane');
-    expect(paneSrc).not.toContain('book-inspector-component-list-pane');
-    expect(paneSrc).toContain('resolveBookInspectorState');
-    expect(paneSrc).toContain('frontMatterSurfaceMode={upperPane.frontMatterSurfaceMode}');
-
-    // Q3/Q4: 页面视觉边界与内置预设底图选择器
-    expect(formSrc).toContain('FrontMatterSurfaceMode');
-    expect(formSrc).toContain('renderBgPresetPicker');
-    expect(formSrc).toContain('BgPresetPicker');
-    expect(formSrc).toContain('COVER_BG_PRESETS');
-
-    // W13 响应性字号护栏：禁止 10px/11px 极小字号
-    expect(listSrc).not.toMatch(/text-\[(?:10|11)px\]/);
-    expect(formSrc).not.toMatch(/text-\[(?:10|11)px\]/);
-  });
 });

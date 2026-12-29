@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { DiaoxianPerson } from './diaoxianLayout';
 import {
@@ -280,22 +278,4 @@ describe('lineageTreeDrawPlan — pure geometry helpers & module boundaries', ()
     expect(anchor.bottomY).toBeGreaterThan(anchor.dotCenterY);
   });
 
-  it('keeps both HTML and PDF adapters decoupled from diaoxianLayout and breaks diaoxianLayout -> bookPageScene cycle', () => {
-    const webAdapter = fs.readFileSync(
-      path.resolve(__dirname, '../components/CompiledLineageTreeBody.tsx'),
-      'utf8',
-    );
-    const pdfAdapter = fs.readFileSync(
-      path.resolve(__dirname, 'pdfLineageTreeRenderer.ts'),
-      'utf8',
-    );
-    const layoutEngine = fs.readFileSync(
-      path.resolve(__dirname, 'diaoxianLayout.ts'),
-      'utf8',
-    );
-
-    expect(webAdapter).not.toMatch(/from\s+['"][^'"]*diaoxianLayout['"]/);
-    expect(pdfAdapter).not.toMatch(/from\s+['"][^'"]*diaoxianLayout['"]/);
-    expect(layoutEngine).not.toMatch(/from\s+['"][^'"]*bookPageScene['"]/);
-  });
 });

@@ -1,7 +1,4 @@
 import { BookPageViewer } from './BookPageViewer';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -20,8 +17,6 @@ import {
   stepPageIndex,
 } from './bookPageViewerUtils';
 import { BookViewerReader } from './BookViewerReader';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 function makeBook(): BookRecord {
   return {
@@ -203,19 +198,4 @@ describe('BookPageViewer & thin shells', () => {
     expect(html).not.toContain('data-testid="unified-reader-print-btn"');
   });
 
-  it('ensures BookViewerReader delegates to BookUnifiedReaderStage in readOnlyViewer mode without forbidden terms', () => {
-    const content = readFileSync(resolve(__dirname, 'BookViewerReader.tsx'), 'utf-8');
-    expect(content).toContain('BookUnifiedReaderStage');
-    expect(content).toContain('readOnlyViewer');
-    expect(content).not.toContain('CompiledPageRenderer');
-    expect(content).not.toContain('世系');
-    expect(content).not.toContain('族员');
-
-    const viewerContent = readFileSync(
-      resolve(__dirname, 'BookPageViewer.tsx'),
-      'utf-8',
-    );
-    expect(viewerContent).not.toContain('世系');
-    expect(viewerContent).not.toContain('族员');
-  });
 });

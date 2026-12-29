@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FlattenedItem } from '@/components/common/Tree/types';
 import {
@@ -196,39 +194,4 @@ describe('ADR-0209 bookSidebarTreeModel', () => {
     });
   });
 
-  it('structural guardrail: lineage, articles, and books sidebars share SidebarCreateButton and Tree primitives with no legacy chrome or banned terms', () => {
-    const repoRoot = resolve(__dirname, '../../../../../..');
-    const read = (rel: string) => readFileSync(resolve(repoRoot, rel), 'utf-8');
-
-    const lineageSrc = read('apps/web/src/features/project/components/LineageTreePanel.tsx');
-    const articleSrc = read('apps/web/src/features/project/components/ArticleTreePanel.tsx');
-    const bookListSrc = read('apps/web/src/features/books/components/BookListPanel.tsx');
-    const bookTreeSrc = read('apps/web/src/features/books/components/BookSidebarTree.tsx');
-    const readerSidebarSrc = read('apps/web/src/features/books/components/BookUnifiedReaderSidebar.tsx');
-    const createBtnSrc = read('apps/web/src/components/layout/sidebar-create-button.tsx');
-
-    for (const src of [lineageSrc, articleSrc, bookListSrc]) {
-      expect(src).toContain('SidebarCreateButton');
-      expect(src).toContain('components/common/Tree/Tree');
-    }
-
-    expect(bookListSrc).not.toContain('筛选谱书');
-    expect(bookListSrc).not.toContain('ChevronRight');
-    expect(bookListSrc).not.toContain('ChevronDown');
-
-    expect(bookTreeSrc).toContain("from '@/components/common/Tree/Tree'");
-    expect(bookTreeSrc).toContain('NocoFolderIcon');
-    expect(bookTreeSrc).toContain('NocoFolderOpenIcon');
-    expect(bookTreeSrc).not.toContain('ChevronRight');
-    expect(bookTreeSrc).not.toContain('ChevronDown');
-
-    expect(readerSidebarSrc).toContain('StaticTree');
-    expect(readerSidebarSrc).toContain('NocoFolderIcon');
-
-    for (const src of [createBtnSrc, bookListSrc, bookTreeSrc, readerSidebarSrc]) {
-      expect(src).not.toMatch(/text-\[(?:10|11)px\]/);
-      expect(src).not.toContain('谱系');
-      expect(src).not.toContain('族员');
-    }
-  });
 });

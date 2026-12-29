@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -64,15 +62,6 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
     expect(result.stepPx).toBe(84);
     expect(result.contentHeightPx).toBe(12 * 84);
     expect(result.scale).toBe(1);
-  });
-
-  it('never renders internal scrollbars (overflow-auto / overflow-y-auto) in CompiledLineageTreeBody', () => {
-    const source = fs.readFileSync(
-      path.resolve(__dirname, 'CompiledLineageTreeBody.tsx'),
-      'utf8',
-    );
-    expect(source).not.toMatch(/\boverflow-(?:y-)?auto\b/);
-    expect(source).not.toMatch(/\boverflow-(?:y-)?scroll\b/);
   });
 
   it('computes exact vertical diaoxian dot center and bottom exit matching caption presence and name length', () => {

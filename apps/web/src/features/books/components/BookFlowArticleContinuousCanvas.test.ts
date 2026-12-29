@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ArticleLayoutOverrideSchema,
@@ -233,41 +231,4 @@ describe('ADR-0205 多页流式谱文低代码编排与篇内连续画布', () =
     expect(shouldMountFlowPage(22, 25, 2)).toBe(false);
   });
 
-  it('wires continuous flow stream, mode switch, per-article override controls, and role-scoped components with >=12px text', () => {
-    const stageSrc = readFileSync(
-      resolve(__dirname, './BookFocusedCanvasStage.tsx'),
-      'utf-8',
-    );
-    const streamSrc = readFileSync(
-      resolve(__dirname, './BookFocusedFlowStream.tsx'),
-      'utf-8',
-    );
-    const paneSrc = readFileSync(
-      resolve(__dirname, './BookContextualEditPane.tsx'),
-      'utf-8',
-    );
-    const compListSrc = readFileSync(
-      resolve(__dirname, './BookPageComponentList.tsx'),
-      'utf-8',
-    );
-
-    expect(stageSrc).toContain('BookFocusedFlowStream');
-    expect(stageSrc).not.toContain('book-focused-canvas-bar');
-    expect(stageSrc).toContain('const useContinuousFlow = isMultiPageFlow;');
-    expect(streamSrc).toContain('shouldMountFlowPage');
-    expect(streamSrc).toContain('getFocusedPageRoleLabel');
-    expect(streamSrc).toContain('flow-page-ruler-');
-    expect(streamSrc).toContain('flow-page-skeleton-');
-    // ADR-0208: 谱文页面属性统一收口至页面/布局/样式三段式结构
-    expect(paneSrc).toContain('BookPageCommonPropertySections');
-    expect(paneSrc).toContain('book-article-start-odd-switch');
-    expect(paneSrc).toContain('book-article-end-even-switch');
-    expect(paneSrc).toContain('book-article-override-reset-btn');
-    // ADR-0206: 无画布可点击组件的流式谱文自动隐藏下半区组件清单，100% 高度留给页面设置
-    expect(compListSrc).toContain('listClickableCanvasSpecsForTarget');
-
-    // W13: no 10px/11px text in new flow canvas components
-    expect(stageSrc).not.toMatch(/text-\[(?:10|11)px\]/);
-    expect(streamSrc).not.toMatch(/text-\[(?:10|11)px\]/);
-  });
 });

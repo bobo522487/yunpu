@@ -6,6 +6,40 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
+const SHARED_RESTRICTED_IMPORT_PATHS = [
+  {
+    name: 'bun',
+    message:
+      'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
+  },
+  {
+    name: 'bun:test',
+    message:
+      'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
+  },
+  {
+    name: '@yunpu/db',
+    message:
+      'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
+  },
+  {
+    name: '@yunpu/api',
+    message:
+      'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
+  },
+]
+
+const SHARED_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: ['**/apps/api/**', '**/packages/db/**'],
+    message:
+      'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
+  },
+]
+
+const NO_FS_IN_SRC_MESSAGE =
+  'ADR-0213: 禁止在 apps/web/src（含测试）中导入 Node fs 模块进行源码字符串检查；请改用纯函数单测、Vitest Browser 组件测试（样式用 ?raw）或 Playwright E2E。'
+
 export default defineConfig(
   { ignores: ['dist', 'src/components/ui', 'src/routeTree.gen.ts'] },
   {
@@ -57,35 +91,26 @@ export default defineConfig(
       'no-restricted-imports': [
         'error',
         {
+          paths: SHARED_RESTRICTED_IMPORT_PATHS,
+          patterns: SHARED_RESTRICTED_IMPORT_PATTERNS,
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
           paths: [
-            {
-              name: 'bun',
-              message:
-                'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
-            },
-            {
-              name: 'bun:test',
-              message:
-                'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
-            },
-            {
-              name: '@yunpu/db',
-              message:
-                'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
-            },
-            {
-              name: '@yunpu/api',
-              message:
-                'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
-            },
+            ...SHARED_RESTRICTED_IMPORT_PATHS,
+            { name: 'fs', message: NO_FS_IN_SRC_MESSAGE },
+            { name: 'node:fs', message: NO_FS_IN_SRC_MESSAGE },
+            { name: 'fs/promises', message: NO_FS_IN_SRC_MESSAGE },
+            { name: 'node:fs/promises', message: NO_FS_IN_SRC_MESSAGE },
           ],
-          patterns: [
-            {
-              group: ['**/apps/api/**', '**/packages/db/**'],
-              message:
-                'apps/web may only import @yunpu/shared, never @yunpu/db, @yunpu/api runtime code, or Bun APIs',
-            },
-          ],
+          patterns: SHARED_RESTRICTED_IMPORT_PATTERNS,
         },
       ],
     },

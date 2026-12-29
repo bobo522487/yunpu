@@ -16,7 +16,13 @@ test.describe('E2E Infrastructure & Isolated Tenant Fixture Smoke', () => {
 
     await page.goto(`/projects/${tenant.demoProjectId}`);
     await expect(page).toHaveURL(new RegExp(`/projects/${tenant.demoProjectId}`));
-    await expect(page.getByTestId('nc-sidebar-userinfo')).toBeVisible({
+    await expect(
+      page.getByRole('navigation', { name: '业务工作台导航' }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: '用户菜单' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText('眉山苏氏族谱（范例）')).toBeVisible({
       timeout: 15_000,
     });
   });

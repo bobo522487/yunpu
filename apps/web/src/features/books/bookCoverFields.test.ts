@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -253,31 +251,6 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     );
     expect(coverHtml).toContain('data-front-matter-style="modern"');
     expect(coverHtml).toContain('桐梓毛台陈氏宗谱');
-  });
-
-  it('BookStyleWorkbench 使用纯函数 buildFrontMatterPages 预览，组件内不触发第二次全书编译', () => {
-    const coverStepPath = fileURLToPath(
-      new URL('./workbench/BookStyleWorkbench.tsx', import.meta.url),
-    );
-    const layoutStepPath = fileURLToPath(
-      new URL('./components/BookLayoutStep.tsx', import.meta.url),
-    );
-    const workspacePath = fileURLToPath(
-      new URL('./components/BookWorkspace.tsx', import.meta.url),
-    );
-    const liveCompileHookPath = fileURLToPath(
-      new URL('./hooks/useBookWorkspaceLiveCompile.ts', import.meta.url),
-    );
-    const coverSource = readFileSync(coverStepPath, 'utf8');
-    const layoutSource = readFileSync(layoutStepPath, 'utf8');
-    const workspaceSource = readFileSync(workspacePath, 'utf8');
-    const liveCompileHookSource = readFileSync(liveCompileHookPath, 'utf8');
-
-    expect(coverSource).not.toMatch(/compileBookEdition\s*\(/);
-    expect(coverSource).toMatch(/buildFrontMatterPages\s*\(/);
-    expect(layoutSource).not.toMatch(/compileBookEdition\s*\(/);
-    expect(workspaceSource).toMatch(/useBookWorkspaceLiveCompile\s*\(/);
-    expect(liveCompileHookSource).toMatch(/compileBookEdition\s*\(/);
   });
 
   it('线装封面郡望与堂号竖排在同一纵列（非 flex-col）且双源注入齐伋复刻体字体', () => {

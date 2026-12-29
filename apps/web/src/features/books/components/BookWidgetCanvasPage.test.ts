@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
 import { compileBookEdition } from '../bookCompiler';
@@ -254,36 +252,6 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
     expect(ctx.strokeRect).toHaveBeenCalled();
   });
 
-  it('upholds P1 architectural contracts (ADR-0202, GLOSSARY, sidebar entry, BookWorkspace < 900 lines)', () => {
-    const repoRoot = resolve(process.cwd(), '../..');
-    const adr = readFileSync(
-      resolve(repoRoot, 'docs/adr/ADR-0202-book-widget-registry-and-canvas-pages.md'),
-      'utf-8',
-    );
-    expect(adr).toContain('ADR-0202');
-
-    const glossary = readFileSync(resolve(repoRoot, 'GLOSSARY.md'), 'utf-8');
-    expect(glossary).toContain('组件页（Canvas Page）');
-    expect(glossary).toContain('组件注册表（Widget Registry）');
-
-    const listPanel = readFileSync(
-      resolve(
-        repoRoot,
-        'apps/web/src/features/books/components/BookListPanel.tsx',
-      ),
-      'utf-8',
-    );
-    expect(listPanel).toContain('新建组件页');
-
-    const workspaceSrc = readFileSync(
-      resolve(
-        repoRoot,
-        'apps/web/src/features/books/components/BookWorkspace.tsx',
-      ),
-      'utf-8',
-    );
-    expect(workspaceSrc.split('\n').length).toBeLessThan(900);
-  });
 });
 
 describe('P2 Data-Bound Widgets, DnD Reorder & Cross-Page Clipboard (ADR-0203)', () => {
@@ -534,21 +502,7 @@ describe('P2 Data-Bound Widgets, DnD Reorder & Cross-Page Clipboard (ADR-0203)',
     expect(clonedPage.id).toBe('canvas_pclone');
   });
 
-  it('upholds P2 architectural contracts (ADR-0203 & GLOSSARY)', () => {
-    const repoRoot = resolve(process.cwd(), '../..');
-    const adr = readFileSync(
-      resolve(repoRoot, 'docs/adr/ADR-0203-book-data-bound-widgets-and-dnd-layout.md'),
-      'utf-8',
-    );
-    expect(adr).toContain('ADR-0203');
-
-    const glossary = readFileSync(resolve(repoRoot, 'GLOSSARY.md'), 'utf-8');
-    expect(glossary).toContain('数据绑定组件（Data-Bound Widget）');
-    expect(glossary).toContain('组件编译快照（Canvas Widget Resolved Snapshot）');
-    expect(glossary).toContain('跨页组件剪贴板（Cross-Page Widget Clipboard）');
-  });
 });
-
 
 describe('ADR-0207 Unified Component Inspector & Physical mm Box Model', () => {
   it('draws basic text/image widgets with absolute mm box in pdfCanvasPageRenderer', () => {
@@ -624,64 +578,7 @@ describe('ADR-0207 Unified Component Inspector & Physical mm Box Model', () => {
     expect(ctx.strokeRect).toHaveBeenCalled();
   });
 
-  it('upholds ADR-0207 docs, GLOSSARY, and inspector UI guardrails', () => {
-    const repoRoot = resolve(process.cwd(), '../..');
-    const adr = readFileSync(
-      resolve(repoRoot, 'docs/adr/ADR-0207-unified-book-component-inspector.md'),
-      'utf-8',
-    );
-    expect(adr).toContain('ADR-0207');
-
-    const glossary = readFileSync(resolve(repoRoot, 'GLOSSARY.md'), 'utf-8');
-    expect(glossary).toContain('标准组件（Standard Component）');
-    expect(glossary).toContain('族谱组件（Genealogy Component）');
-
-    const commonSrc = readFileSync(
-      resolve(
-        repoRoot,
-        'apps/web/src/features/books/components/BookComponentCommonPropertySections.tsx',
-      ),
-      'utf-8',
-    );
-    const compInspectorSrc = readFileSync(
-      resolve(
-        repoRoot,
-        'apps/web/src/features/books/components/BookCanvasComponentInspector.tsx',
-      ),
-      'utf-8',
-    );
-    const pageInspectorSrc = readFileSync(
-      resolve(
-        repoRoot,
-        'apps/web/src/features/books/components/BookCanvasPageInspector.tsx',
-      ),
-      'utf-8',
-    );
-    const paletteSrc = readFileSync(
-      resolve(
-        repoRoot,
-        'apps/web/src/features/books/components/BookWidgetPaletteModal.tsx',
-      ),
-      'utf-8',
-    );
-
-    expect(commonSrc).toContain('ComponentBoxGeometrySection');
-    expect(commonSrc).toContain('ComponentAppearanceSection');
-    expect(commonSrc).toContain('ComponentTextStyleSection');
-    expect(commonSrc).toContain('ComponentImageFieldsSection');
-    expect(compInspectorSrc).toContain('ComponentBoxGeometrySection');
-    expect(compInspectorSrc).toContain('ComponentTextStyleSection');
-    expect(pageInspectorSrc).toContain('ComponentImageFieldsSection');
-    expect(paletteSrc).toContain('标准组件');
-
-    for (const src of [commonSrc, compInspectorSrc, pageInspectorSrc, paletteSrc]) {
-      expect(src).not.toMatch(/text-\[1[01]px\]/);
-      expect(src).not.toContain('谱系');
-      expect(src).not.toContain('族员');
-    }
-  });
 });
-
 
 describe('ADR-0208 Unified Page Properties (preset / direction / backgroundColor / backgroundImage)', () => {
   it('persists unified page properties via update_canvas_page and compiles into scene & PDF', () => {

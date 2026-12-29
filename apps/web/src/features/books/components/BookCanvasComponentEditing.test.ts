@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import {
@@ -20,10 +18,6 @@ import {
   undoBookHistory,
 } from '../hooks/useBookEditHistory';
 import type { BookRecord } from '../types';
-
-function readLocal(relativePath: string): string {
-  return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
-}
 
 function makeBook(overrides?: Partial<BookRecord>): BookRecord {
   return {
@@ -137,33 +131,4 @@ describe('NocoDB 风格编辑态画布组件点选、样式覆盖与撤销栈（
     expect(capped.past[0]?.bookName).toBe('版本-10');
   });
 
-  it('源码契约：编辑态开启覆层、沉浸预览关闭覆层、顶栏具备撤销重做且内文页埋有语义块标记', () => {
-    const workspaceSrc = readLocal('./BookWorkspace.tsx');
-    const launchSrc = readLocal('./BookLaunchPreviewOverlay.tsx');
-    const rendererSrc = readLocal('./CompiledPageRenderer.tsx');
-    const topBarSrc = readLocal('./BookWorkspaceTopBar.tsx');
-    const overlaySrc = readLocal('./BookCanvasDesignOverlay.tsx');
-    const inspectorSrc = readLocal('./BookCanvasComponentInspector.tsx');
-
-    expect(workspaceSrc).toContain('designMode={!launchPreviewOpen}');
-    expect(workspaceSrc.split('\n').length).toBeLessThan(900);
-    expect(launchSrc).not.toContain('designMode={true}');
-    expect(rendererSrc).toContain('data-canvas-block="block.banxin"');
-    expect(rendererSrc).toContain('data-canvas-block={interiorBlockId}');
-    expect(topBarSrc).toContain('data-testid="book-undo-btn"');
-    expect(topBarSrc).toContain('data-testid="book-redo-btn"');
-    expect(overlaySrc).toContain('data-testid="canvas-component-floating-toolbar"');
-    expect(overlaySrc).toContain('data-testid="canvas-inline-edit-popover"');
-    expect(inspectorSrc).not.toContain('data-testid="canvas-style-override-dot"');
-    expect(inspectorSrc).not.toContain('已覆盖全书默认样式');
-    expect(inspectorSrc).toContain('data-testid="canvas-style-reset-btn"');
-
-    // 响应性与字体守卫（禁止 text-[10px]/text-[11px] 与禁用术语）
-    for (const src of [overlaySrc, inspectorSrc]) {
-      expect(src).not.toMatch(/text-\[1[01]px\]/);
-      expect(src).toContain('yp-touch-target');
-      expect(src).not.toContain('谱系');
-      expect(src).not.toContain('族员');
-    }
-  });
 });

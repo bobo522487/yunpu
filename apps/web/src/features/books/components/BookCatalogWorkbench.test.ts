@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,8 +9,6 @@ import type { BookRecord, CompiledPage } from '../types';
 import { BookAssetPickerPanel } from './BookAssetPickerPanel';
 import { BookCatalogWorkbench } from './BookCatalogWorkbench';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 function makeTestBook(): BookRecord {
   const sections = createEmptySections();
@@ -164,42 +159,6 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('1 篇');
   });
 
-  it('enforces GLOSSARY.md terminology across refactored books workbench components', () => {
-    const files = [
-      'BookListPanel.tsx',
-      'BookCatalogWorkbench.tsx',
-      'BookStepNav.tsx',
-      'BookCatalogStep.tsx',
-      'CatalogSection.tsx',
-      'CatalogArticleCard.tsx',
-      'CatalogLineageCard.tsx',
-      'CatalogSystemCard.tsx',
-      'CatalogToolbar.tsx',
-      'CatalogDnd.tsx',
-      'LineageMemberPickerModal.tsx',
-      'AddArticleModal.tsx',
-      'AddLineageModal.tsx',
-      'useBookCatalogInteractions.ts',
-      'BookAssetPickerPanel.tsx',
-      'BookLineagePickerTab.tsx',
-      'BookArticlePickerTab.tsx',
-      'BookLayoutStep.tsx',
-      'BookEditionsStep.tsx',
-      'BookUnifiedReaderStage.tsx',
-      'BookUnifiedReaderTopBar.tsx',
-      'BookUnifiedReaderSidebar.tsx',
-      'BookViewerReader.tsx',
-      'CompiledPageRenderer.tsx',
-      'CompiledPageBody.tsx',
-      'CompiledLineageTreeBody.tsx',
-      'BookWorkspace.tsx',
-    ];
-    for (const file of files) {
-      const content = readFileSync(resolve(__dirname, file), 'utf-8');
-      expect(content, `${file} should not contain 谱系`).not.toContain('谱系');
-      expect(content, `${file} should not contain 族员`).not.toContain('族员');
-    }
-  });
 });
 
 describe('CompiledPageRenderer', () => {

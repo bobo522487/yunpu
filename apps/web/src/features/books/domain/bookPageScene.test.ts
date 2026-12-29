@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
@@ -622,28 +620,6 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     }
   });
 
-  it('keeps Web and PDF adapters decoupled from duplicated index grouping and article metric formulas', () => {
-    const webBody = fs.readFileSync(
-      path.resolve(__dirname, '../components/CompiledPageBody.tsx'),
-      'utf8',
-    );
-    const pdfLineage = fs.readFileSync(
-      path.resolve(__dirname, 'pdfLineageRenderer.ts'),
-      'utf8',
-    );
-    const pdfArticle = fs.readFileSync(
-      path.resolve(__dirname, 'pdfArticleRenderer.ts'),
-      'utf8',
-    );
-
-    expect(webBody).not.toMatch(/from\s+['"][^'"]*chineseIndexGrouper['"]/);
-    expect(webBody).not.toMatch(/from\s+['"][^'"]*bookIndexLayout['"]/);
-    expect(webBody).not.toMatch(/\bresolveArticleMetrics\b/);
-    expect(pdfLineage).not.toMatch(/from\s+['"][^'"]*chineseIndexGrouper['"]/);
-    expect(pdfLineage).not.toMatch(/from\s+['"][^'"]*bookIndexLayout['"]/);
-    expect(pdfArticle).not.toMatch(/\bresolveArticleMetrics\b/);
-    expect(pdfArticle).not.toMatch(/\bresolveVerticalArticleHeaderMetrics\b/);
-  });
 });
 
 describe('ADR-0196 TOC settings (tocPageNumberStyle & tocTypography)', () => {

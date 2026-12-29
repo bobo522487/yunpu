@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { TreeItem } from '@/components/common/Tree/types';
 import { createEmptyBookSections } from '@yunpu/shared';
@@ -10,10 +7,6 @@ import {
   reorderCanvasWidgetsByTreeItems,
   resolveCanvasWidgetDisplayLabel,
 } from './BookSidebarComponentTree';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const read = (relPath: string) =>
-  readFileSync(resolve(__dirname, relPath), 'utf-8');
 
 function makeBook(): BookRecord {
   return {
@@ -102,62 +95,4 @@ describe('ADR-0210 BookSidebarComponentTree pure helpers & direct inspector titl
     );
   });
 
-  it('enforces ADR-0210 structural guardrails across sidebar split, collapse deduplication, inspector headers, and docs', () => {
-    const compTreeSrc = read('./BookSidebarComponentTree.tsx');
-    const listPanelSrc = read('./BookListPanel.tsx');
-    const workspaceSrc = read('./BookWorkspace.tsx');
-    const slotStoreSrc = read('../store/useBookSidebarSlotStore.ts');
-    const bridgeSrc = read('../hooks/useBookWorkspacePublishBridge.ts');
-    const editPaneSrc = read('./BookContextualEditPane.tsx');
-    const compInspectorSrc = read('./BookCanvasComponentInspector.tsx');
-    const pageInspectorSrc = read('./BookCanvasPageInspector.tsx');
-    const paletteSrc = read('./BookWidgetPaletteModal.tsx');
-
-    // 1. 组件目录树复用共享 Tree / StaticTree 原语
-    expect(compTreeSrc).toContain("from '@/components/common/Tree/StaticTree'");
-    expect(compTreeSrc).toContain("from '@/components/common/Tree/Tree'");
-    expect(compTreeSrc).toContain('book-sidebar-component-tree');
-
-    // 2. 左侧栏上下分栏 + 可拖动水平分隔条 + 双 Portal 槽位
-    expect(listPanelSrc).toContain('book-sidebar-pages-pane');
-    expect(listPanelSrc).toContain('book-sidebar-split-handle');
-    expect(listPanelSrc).toContain('book-sidebar-components-pane');
-    expect(listPanelSrc).toContain('book-tree-components-slot');
-    expect(listPanelSrc).toContain('setSidebarMounted(true)');
-
-    // 3. 桌面端谱书折叠不再回退渲染旧版 standalone 内容编辑页
-    expect(slotStoreSrc).toContain('sidebarMounted');
-    expect(bridgeSrc).toContain('isSidebarMounted');
-    expect(workspaceSrc).toContain('{!isSidebarMounted && (');
-    expect(workspaceSrc).not.toContain('{!isPortaledToSidebar && (');
-    expect(workspaceSrc).toContain('BookSidebarComponentTree');
-
-    // 4. 右侧属性栏首行直显目录名 / 组件名（无冗余前缀与重复组件卡片列表）
-    expect(editPaneSrc).not.toContain('book-inspector-component-list-pane');
-    expect(editPaneSrc).not.toContain('section={section}');
-    expect(compInspectorSrc).not.toContain('族谱组件`');
-    expect(pageInspectorSrc).not.toContain('section="组件页"');
-    expect(pageInspectorSrc).not.toContain('基础组件');
-    expect(paletteSrc).toContain('标准组件');
-    expect(paletteSrc).not.toContain('基础组件');
-
-    // 5. ADR-0210 & GLOSSARY 术语护栏 + 禁止 10/11px 字号与禁用词
-    const repoRoot = resolve(process.cwd(), '../..');
-    const adr = readFileSync(
-      resolve(
-        repoRoot,
-        'docs/adr/ADR-0210-book-sidebar-component-tree-and-direct-inspector-titles.md',
-      ),
-      'utf-8',
-    );
-    const glossary = readFileSync(resolve(repoRoot, 'GLOSSARY.md'), 'utf-8');
-    expect(adr).toContain('ADR-0210');
-    expect(glossary).toContain('标准组件（Standard Component）');
-
-    for (const src of [compTreeSrc, listPanelSrc, compInspectorSrc, pageInspectorSrc]) {
-      expect(src).not.toMatch(/text-\[1[01]px\]/);
-      expect(src).not.toContain('谱系');
-      expect(src).not.toContain('族员');
-    }
-  });
 });

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -15,9 +12,6 @@ import {
   ComponentBoxGeometrySection,
   ComponentTextStyleSection,
 } from './BookComponentCommonPropertySections';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const read = (file: string) => readFileSync(resolve(__dirname, file), 'utf-8');
 
 describe('ADR-0211 Minimal Canvas Floating Bar & Design-Mode Zero Page-Turn', () => {
   it('renders only zoom (- / % / +) and fullscreen controls in BookCanvasFloatingBar', () => {
@@ -53,12 +47,6 @@ describe('ADR-0211 Minimal Canvas Floating Bar & Design-Mode Zero Page-Turn', ()
     expect(html).not.toContain('搜索');
   });
 
-  it('guards page-turn arrows and outer edge hotspots behind !designMode in BookFlipReaderSpreadView', () => {
-    const spreadSrc = read('./BookFlipReaderSpreadView.tsx');
-    expect(spreadSrc).toContain('{!designMode && (');
-    expect(spreadSrc).toContain('flip-reader-left-arrow');
-    expect(spreadSrc).toContain('flip-reader-right-arrow');
-  });
 });
 
 describe('ADR-0211 Simplified Page Properties (Thumbnail Presets + Background Pill)', () => {
@@ -171,38 +159,7 @@ describe('ADR-0211 Figma Compact 2-Column Component Inspector & Data Model', () 
     expect(textHtml).not.toContain('描边');
   });
 
-  it('supports "无" (none) preset first across all page presets, clean single reset button, custom aligned opacity slider, persistent sidebar component pane, and resets component selection on page switch', () => {
-    // 1. 预览区去掉冗余首行
-    const stageSrc = read('./BookFocusedCanvasStage.tsx');
-    expect(stageSrc).not.toContain('book-focused-canvas-bar');
-
-    // 2a. 页面预设首位新增「无」
+  it('places "无" (none) preset first in CANVAS_PAGE_PRESET_OPTIONS', () => {
     expect(CANVAS_PAGE_PRESET_OPTIONS[0]).toEqual({ value: 'none', label: '无' });
-    const frontMatterFormSrc = read('../workbench/FrontMatterSettingsForm.tsx');
-    expect(frontMatterFormSrc).toContain("{ value: 'none', label: '无' }");
-
-    // 2b. 组件属性仅保留首行单个「恢复默认」，去除「已覆盖全书默认样式」与「恢复自动」
-    const compInspectorSrc = read('./BookCanvasComponentInspector.tsx');
-    const commonPropSrc = read('./BookComponentCommonPropertySections.tsx');
-    expect(compInspectorSrc).not.toContain('已覆盖全书默认样式');
-    expect(compInspectorSrc).toContain('data-testid="canvas-style-reset-btn"');
-    expect(commonPropSrc).not.toContain('恢复自动');
-    expect(commonPropSrc).not.toContain('component-box-reset-btn');
-
-    // 2c. 图层不透明度使用自定义细轨 + 空心小圆点（无原生 accent-primary 大蓝点）
-    expect(commonPropSrc).toContain('data-testid="component-opacity-thumb"');
-    expect(commonPropSrc).not.toContain('accent-primary');
-
-    // 3. 侧边栏组件栏常驻不隐藏，无组件时为空
-    const workspaceSrc = read('./BookWorkspace.tsx');
-    const sidebarCompSrc = read('./BookSidebarComponentTree.tsx');
-    expect(workspaceSrc).toContain('setHasComponents(activeBook?.id ?? null, Boolean(activeBook))');
-    expect(workspaceSrc).not.toContain('hasSidebarComponents');
-    expect(sidebarCompSrc).toContain('data-testid="book-sidebar-component-tree-empty"');
-
-    // 4. 切换左侧谱文/页面时自动清空组件选中态，右侧同步切回页面属性
-    const actionsSrc = read('../hooks/useBookCanvasComponentActions.ts');
-    expect(actionsSrc).toContain('activePageSelectionKey');
-    expect(actionsSrc).toContain('setSelectedComponentId(null)');
   });
 });

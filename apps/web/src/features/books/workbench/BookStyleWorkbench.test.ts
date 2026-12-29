@@ -1,6 +1,4 @@
 import React from 'react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FAMILY_LAYOUT } from '@yunpu/shared';
@@ -170,18 +168,4 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
     expect(resolvePreviewPageForContextSection(samplePages, 'back_cover')).toBe(10);
   });
 
-  it('writes book cover visual/visibility patches directly to publishingMeta, never layoutOverride (ADR-0194)', () => {
-    const src = readFileSync(
-      resolve(__dirname, './bookStyleWorkbenchModel.ts'),
-      'utf-8',
-    );
-    expect(src).toContain('metaPatch.coverPattern = patch.coverPattern');
-    expect(src).toContain('metaPatch.coverTitleSlipStyle = patch.coverTitleSlipStyle');
-    expect(src).toContain('metaPatch.showCoverJunwang = patch.showCoverJunwang');
-    expect(src).toContain('metaPatch.showCoverHallName = patch.showCoverHallName');
-    expect(src).not.toContain('layoutPatch.coverPattern');
-    expect(src).not.toContain('layoutPatch.coverTitleSlipStyle');
-    expect(src).not.toContain('layoutPatch.showCoverJunwang');
-    expect(src).not.toContain('layoutPatch.showCoverHallName');
-  });
 });

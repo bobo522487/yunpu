@@ -127,12 +127,34 @@ describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
     expect(generationHtml).not.toContain('data-testid="family-settings-outline"');
     expect(generationHtml).not.toContain('data-testid="family-settings-left-pane-outline"');
     expect(generationHtml).toContain('data-testid="family-generation-section-general"');
+    expect(generationHtml).toContain('默认谱书信息');
+    expect(generationHtml).toContain('data-testid="inline-preset-group-binding"');
+    expect(generationHtml).toContain('data-testid="inline-preset-group-border"');
     expect(generationHtml).toContain('data-testid="script-conversion-group"');
     expect(generationHtml).toContain('data-testid="header-show-hall-switch"');
-    expect(generationHtml).not.toContain('data-testid="binding-style-group"');
-    expect(generationHtml).not.toContain('data-testid="page-border-style-group"');
-    expect(generationHtml).not.toContain('data-testid="layout-preset-row-card"');
     expect(generationHtml).toContain('data-testid="unified-preview-stage"');
+
+    const coverFocusHtml = renderWithQuery(
+      React.createElement(FamilyLayoutSettingsSection, {
+        project: sampleProject,
+        canEdit: true,
+        activeFocus: 'cover',
+        onRefreshProject: vi.fn(),
+      }),
+    );
+    expect(coverFocusHtml).toContain('data-testid="family-generation-section-cover"');
+    expect(coverFocusHtml).toContain('data-testid="family-settings-section-cover"');
+
+    const tocFocusHtml = renderWithQuery(
+      React.createElement(FamilyLayoutSettingsSection, {
+        project: sampleProject,
+        canEdit: true,
+        activeFocus: 'toc',
+        onRefreshProject: vi.fn(),
+      }),
+    );
+    expect(tocFocusHtml).toContain('data-testid="inline-toc-group-visibility"');
+    expect(tocFocusHtml).toContain('data-testid="inline-toc-group-direction"');
 
     const treeFocusHtml = renderWithQuery(
       React.createElement(FamilyLayoutSettingsSection, {
@@ -142,10 +164,23 @@ describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
         onRefreshProject: vi.fn(),
       }),
     );
+    expect(treeFocusHtml).toContain('data-testid="inline-preset-group-generations"');
+    expect(treeFocusHtml).toContain('data-testid="inline-preset-group-tree-variant"');
     expect(treeFocusHtml).toContain('data-testid="show-diaoxian-group"');
     expect(treeFocusHtml).toContain('data-testid="chart-member-scope-group"');
-    expect(treeFocusHtml).not.toContain('data-testid="lineage-tree-variant-select"');
-    expect(treeFocusHtml).not.toContain('data-testid="lineage-tree-generations-group"');
+
+    const tableFocusHtml = renderWithQuery(
+      React.createElement(FamilyLayoutSettingsSection, {
+        project: sampleProject,
+        canEdit: true,
+        activeFocus: 'lineage_table',
+        onRefreshProject: vi.fn(),
+      }),
+    );
+    expect(tableFocusHtml).toContain('data-testid="inline-preset-group-register-style"');
+    expect(tableFocusHtml).toContain('data-testid="inline-preset-group-gen-border"');
+    expect(tableFocusHtml).toContain('data-testid="inline-preset-group-photo"');
+    expect(tableFocusHtml).toContain('data-testid="show-shixi-group"');
 
     const presetHtml = renderWithQuery(
       React.createElement(FamilyPresetStyleSection, {

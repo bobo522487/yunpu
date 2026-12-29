@@ -74,6 +74,8 @@ import {
 
 export type InlineFamilyLayoutMode =
   | 'global'
+  | 'general'
+  | 'style'
   | 'toc'
   | 'index'
   | 'lineage_tree'
@@ -86,6 +88,14 @@ export interface BookInlineFamilyLayoutInspectorProps {
   mode: InlineFamilyLayoutMode;
   sectionPageCount?: number;
   canEdit: boolean;
+  /** 外部受控家族母版配置（用于设置 -> 生成设置复用工作台单一自动保存队列与实时预览，ADR-0214） */
+  externalLayout?: FamilyLayoutConfigInput;
+  onExternalLayoutChange?: (
+    nextLayout: FamilyLayoutConfigInput,
+    delayMs: number,
+  ) => void;
+  /** 去除外层滚动容器与内边距（嵌入已有滚动壳时启用） */
+  frameless?: boolean;
 }
 
 const GEN_NUM_LABELS: Readonly<Record<number, string>> = {
@@ -157,9 +167,23 @@ const TOC_FONT_SIZE_OPTIONS = [
  */
 export const BookInlineFamilyLayoutInspector: React.FC<
   BookInlineFamilyLayoutInspectorProps
-> = ({ projectId, book, layout, mode, sectionPageCount, canEdit }) => {
+> = ({
+  projectId,
+  book,
+  layout,
+  mode,
+  sectionPageCount,
+  canEdit,
+  externalLayout,
+  onExternalLayoutChange,
+  frameless = false,
+}) => {
+  const isExternallyControlled =
+    externalLayout !== undefined && onExternalLayoutChange !== undefined;
   const queryClient = useQueryClient();
-  const layoutQuery = useFamilyLayoutConfigQuery(projectId);
+  const layoutQuery = useFamilyLayoutConfigQuery(
+    isExternallyControlled ? null : projectId,
+  );
   const drill = useBookInspectorDrill();
   const layoutRecord = layoutQuery.data;
 
@@ -188,8 +212,9 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     [layoutRecord],
   );
 
-  const currentLayout =
-    draftState && draftState.projectId === projectId
+  const currentLayout = isExternallyControlled
+    ? externalLayout
+    : draftState && draftState.projectId === projectId
       ? draftState.layout
       : serverLayout;
 
@@ -253,37 +278,47 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     [currentLayout, activePresetId],
   );
 
+  const commitNextLayout = useCallback(
+    (next: FamilyLayoutConfigInput, delayMs: number) => {
+      if (isExternallyControlled) {
+        onExternalLayoutChange(next, delayMs);
+        return;
+      }
+      setDraftState({ projectId, layout: next });
+      scheduleAutoSave(next, delayMs);
+    },
+    [isExternallyControlled, onExternalLayoutChange, projectId, scheduleAutoSave],
+  );
+
   const handleSwitchPreset = useCallback(
     (presetId: BookStylePresetId) => {
-      if (!canEdit || !layoutRecord) return;
+      if (!canEdit || (!isExternallyControlled && !layoutRecord)) return;
       if (resolveBookStylePresetId(familyLayoutRef.current) === presetId) {
         return;
       }
       const next = switchFamilyPresetInstant(familyLayoutRef.current, presetId);
-      setDraftState({ projectId, layout: next });
-      scheduleAutoSave(next, 0);
+      commitNextLayout(next, 0);
     },
-    [canEdit, layoutRecord, projectId, scheduleAutoSave],
+    [canEdit, isExternallyControlled, layoutRecord, commitNextLayout],
   );
 
   const handlePatchPresetOption = useCallback(
     (patch: Partial<BookPresetProfileInput>) => {
-      if (!canEdit || !layoutRecord) return;
+      if (!canEdit || (!isExternallyControlled && !layoutRecord)) return;
       const presetId = resolveBookStylePresetId(familyLayoutRef.current);
       const next = patchFamilyPresetOptionInstant(
         familyLayoutRef.current,
         presetId,
         patch,
       );
-      setDraftState({ projectId, layout: next });
-      scheduleAutoSave(next, 0);
+      commitNextLayout(next, 0);
     },
-    [canEdit, layoutRecord, projectId, scheduleAutoSave],
+    [canEdit, isExternallyControlled, layoutRecord, commitNextLayout],
   );
 
   const handleSharedLayoutPatch = useCallback(
     (patch: Partial<BookLayoutConfig>, delayMs = 180) => {
-      if (!canEdit || !layoutRecord) return;
+      if (!canEdit || (!isExternallyControlled && !layoutRecord)) return;
       const normalizedPatch: Partial<BookLayoutConfig> = patch.bindingStyle
         ? {
             ...patch,
@@ -293,14 +328,23 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             ),
           }
         : patch;
+      const { startPageNo, ...rest } = normalizedPatch;
       const next = extractFamilyLayoutConfig({
         ...familyLayoutRef.current,
-        ...normalizedPatch,
+        ...rest,
+        ...(startPageNo !== undefined
+          ? { defaultStartPageNo: startPageNo }
+          : {}),
       });
-      setDraftState({ projectId, layout: next });
-      scheduleAutoSave(next, delayMs);
+      commitNextLayout(next, delayMs);
     },
-    [canEdit, layoutRecord, layout.paperSize, projectId, scheduleAutoSave],
+    [
+      canEdit,
+      isExternallyControlled,
+      layoutRecord,
+      layout.paperSize,
+      commitNextLayout,
+    ],
   );
 
   const handleRefreshLatest = () => {
@@ -388,7 +432,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     [currentLayout.tocTypography, handleSharedLayoutPatch, resolvedTocTypo],
   );
 
-  const isDisabled = !canEdit || !layoutRecord;
+  const isDisabled = !canEdit || (!isExternallyControlled && !layoutRecord);
 
   const activePresetName =
     BOOK_STYLE_PRESETS.find((p) => p.id === activePresetId)?.name ?? '现代横排';
@@ -477,7 +521,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
         </div>
       )}
 
-      {mode === 'global' && (
+      {(mode === 'global' || mode === 'general') && (
         <>
           <InspectorSection title="版式体例">
             <InspectorPropertyRow label="标准体例">
@@ -716,12 +760,23 @@ export const BookInlineFamilyLayoutInspector: React.FC<
           <BookLayoutSettingsPanel
             embedded
             sharedOnly
-            visibleSections={['general', 'style']}
+            visibleSections={mode === 'general' ? ['general'] : ['general', 'style']}
             book={panelBook}
             onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
             disabled={isDisabled}
           />
         </>
+      )}
+
+      {mode === 'style' && (
+        <BookLayoutSettingsPanel
+          embedded
+          sharedOnly
+          visibleSections={['style']}
+          book={panelBook}
+          onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
+          disabled={isDisabled}
+        />
       )}
 
       {mode === 'toc' && (
@@ -938,22 +993,24 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                   }
                 />
               ) : (
-                <FormSelect
-                  size="sm"
-                  aria-label="世系图世数"
-                  disabled={isDisabled}
-                  value={String(currentGenerations)}
-                  onValueChange={(val) =>
-                    handlePatchPresetOption({
-                      lineageTreeGenerations: Number(val),
-                    })
-                  }
-                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
-                  options={variantSpec.allowedGenerations.map((g) => ({
-                    value: String(g),
-                    label: GEN_NUM_LABELS[g] ?? `${g}世`,
-                  }))}
-                />
+                <div data-testid="inline-preset-group-generations">
+                  <FormSelect
+                    size="sm"
+                    aria-label="世系图世数"
+                    disabled={isDisabled}
+                    value={String(currentGenerations)}
+                    onValueChange={(val) =>
+                      handlePatchPresetOption({
+                        lineageTreeGenerations: Number(val),
+                      })
+                    }
+                    className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                    options={variantSpec.allowedGenerations.map((g) => ({
+                      value: String(g),
+                      label: GEN_NUM_LABELS[g] ?? `${g}世`,
+                    }))}
+                  />
+                </div>
               )}
             </InspectorPropertyRow>
 
@@ -976,22 +1033,24 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                   }
                 />
               ) : (
-                <FormSelect
-                  size="sm"
-                  aria-label="图谱样式"
-                  disabled={isDisabled}
-                  value={currentVariant}
-                  onValueChange={(val) =>
-                    handlePatchPresetOption({
-                      lineageTreeVariant: val as BookLineageTreeVariant,
-                    })
-                  }
-                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
-                  options={variantList.map((item) => ({
-                    value: item.value,
-                    label: item.shortLabel,
-                  }))}
-                />
+                <div data-testid="inline-preset-group-tree-variant">
+                  <FormSelect
+                    size="sm"
+                    aria-label="图谱样式"
+                    disabled={isDisabled}
+                    value={currentVariant}
+                    onValueChange={(val) =>
+                      handlePatchPresetOption({
+                        lineageTreeVariant: val as BookLineageTreeVariant,
+                      })
+                    }
+                    className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                    options={variantList.map((item) => ({
+                      value: item.value,
+                      label: item.shortLabel,
+                    }))}
+                  />
+                </div>
               )}
             </InspectorPropertyRow>
           </InspectorSection>
@@ -1138,8 +1197,8 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     </div>
   );
 
-  // `global` 嵌入在 BookSettingsPage 的单滚动容器内，无需再套内层滚动容器
-  if (mode === 'global') {
+  // `global` / `frameless` 嵌入在外部滚动容器内，无需再套内层滚动容器
+  if (mode === 'global' || frameless) {
     return (
       <div data-testid="book-context-family-style-editor">{content}</div>
     );

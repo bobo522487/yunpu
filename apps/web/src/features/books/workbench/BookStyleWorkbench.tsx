@@ -1,8 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, PanelRightOpen } from 'lucide-react';
-import type { BookWritingDirection, FrontMatterBgPageKey } from '@yunpu/shared';
+import type {
+  BookWritingDirection,
+  FamilyLayoutConfigInput,
+  FrontMatterBgPageKey,
+} from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
-import { InspectorSection } from '@/components/ui/inspector-primitives';
+import {
+  InspectorHeaderBar,
+  InspectorSection,
+} from '@/components/ui/inspector-primitives';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../domain/bookLayoutPreviewData';
 import type { BookStylePreset } from '../domain/bookLayoutPresets';
@@ -12,6 +19,11 @@ import {
 } from '../domain/bookSettingsPreviewJump';
 import { BookPreviewResizeHandle } from '../components/BookPreviewResizeHandle';
 import { BookUnifiedReaderStage } from '../components/BookUnifiedReaderStage';
+import { BookInlineFamilyLayoutInspector } from '../components/BookInlineFamilyLayoutInspector';
+import {
+  BookInspectorDrillProvider,
+  useBookInspectorDrill,
+} from '../components/BookInspectorDrillContext';
 import {
   BookLayoutSettingsPanel,
   type LayoutSettingsTab,
@@ -466,12 +478,29 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     onRefreshLatest?.();
   };
 
+  const handleExternalFamilyLayoutChange = useCallback(
+    (nextLayout: FamilyLayoutConfigInput, delayMs: number) => {
+      commitMutation({
+        snapshot: { scope: 'family', state: nextLayout },
+        delayMs,
+      });
+    },
+    [commitMutation],
+  );
+
   const controlledFamilyFocusLabels: Readonly<Record<GenerationSettingsFocus, string>> = {
     general: '样式',
     style: '字体',
+    cover: '封面-封一',
+    cover_inside: '封面-封二',
+    title_page: '扉页-正面',
+    copyright: '扉页-反面',
+    toc: '目录',
     index: '检索表',
     lineage_tree: '世系图',
     lineage_table: '世系表',
+    back_cover_inside: '封底-封三',
+    back_cover: '封底-封四',
   };
 
   useEffect(() => {
@@ -479,9 +508,16 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     const focusMap: Record<GenerationSettingsFocus, BookContextualSettingsSection> = {
       general: 'lineage_tree',
       style: 'lineage_table',
+      cover: 'cover',
+      cover_inside: 'cover_inside',
+      title_page: 'title_page',
+      copyright: 'copyright',
+      toc: 'toc',
       index: 'index',
       lineage_tree: 'lineage_tree',
       lineage_table: 'lineage_table',
+      back_cover_inside: 'back_cover_inside',
+      back_cover: 'back_cover',
     };
     const target = resolvePreviewPageForContextSection(
       previewStagePagesRef.current,
@@ -530,18 +566,123 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
       {isControlledFamily && controlledFamilyFocus && (
         <section
           data-testid={`family-generation-section-${controlledFamilyFocus}`}
-          className="pb-6"
+          className="flex flex-col gap-5 pb-6"
         >
-          <BookLayoutSettingsPanel
-            embedded
-            sharedOnly
-            visibleSections={[controlledFamilyFocus]}
-            book={previewBook}
-            onLayoutPatch={handleLayoutPanelPatch}
-            onSectionInteract={handleLayoutSectionInteract}
-            onIndexInteract={() => focusSpread('lineage_index')}
-            disabled={!canEdit}
-          />
+          {controlledFamilyFocus === 'general' && (
+            <InspectorSection title="默认谱书信息">
+              <MiniInputRow
+                id="family-global-book-name"
+                label="默认谱名"
+                disabled={!canEdit}
+                maxLength={200}
+                value={frontMatterValues.bookName}
+                onChange={(v) => handleFrontMatterTextChange({ bookName: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="family-global-volume-no"
+                label="默认卷号"
+                disabled={!canEdit}
+                maxLength={40}
+                value={frontMatterValues.volumeNo}
+                onChange={(v) => handleFrontMatterTextChange({ volumeNo: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="family-global-volume-title"
+                label="默认卷名"
+                disabled={!canEdit}
+                maxLength={80}
+                value={frontMatterValues.volumeTitle}
+                onChange={(v) => handleFrontMatterTextChange({ volumeTitle: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="family-global-cover-year"
+                label="默认年份"
+                disabled={!canEdit}
+                maxLength={40}
+                value={frontMatterValues.coverYear}
+                onChange={(v) => handleFrontMatterTextChange({ coverYear: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="family-global-edition-round"
+                label="默认修次"
+                disabled={!canEdit}
+                maxLength={60}
+                value={frontMatterValues.editionRound}
+                onChange={(v) => handleFrontMatterTextChange({ editionRound: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="family-global-editor"
+                label="默认编者"
+                disabled={!canEdit}
+                maxLength={120}
+                value={frontMatterValues.editor}
+                onChange={(v) => handleFrontMatterTextChange({ editor: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="family-global-compilation-date"
+                label="默认编纂日期"
+                disabled={!canEdit}
+                maxLength={60}
+                value={frontMatterValues.compilationDate}
+                onChange={(v) =>
+                  handleFrontMatterTextChange({ compilationDate: v })
+                }
+                onBlur={flushNow}
+              />
+            </InspectorSection>
+          )}
+
+          {(controlledFamilyFocus === 'cover' ||
+            controlledFamilyFocus === 'cover_inside' ||
+            controlledFamilyFocus === 'title_page' ||
+            controlledFamilyFocus === 'copyright' ||
+            controlledFamilyFocus === 'back_cover_inside' ||
+            controlledFamilyFocus === 'back_cover') && (
+            <FrontMatterSettingsForm
+              idPrefix={scopePrefix}
+              sectionTestId={`${scopePrefix}-settings-section-${controlledFamilyFocus}`}
+              disabled={!canEdit}
+              values={frontMatterValues}
+              visiblePage={controlledFamilyFocus}
+              surfaceMode={frontMatterSurfaceMode}
+              showCopyrightQrToggle={false}
+              showCopyrightBookNameInput
+              onChangeText={handleFrontMatterTextChange}
+              onFlushText={flushNow}
+              onChangeStyle={handleFrontMatterStyleChange}
+              onChangeBgMode={handleBgModeChange}
+              onChangeBgImage={handleBgImageChange}
+              onChangeBgColor={handleBgColorChange}
+              onChangePageDirection={handlePageDirectionChange}
+              onUploadFile={uploadAsset}
+              onFocusSpread={focusSpread}
+            />
+          )}
+
+          {(controlledFamilyFocus === 'general' ||
+            controlledFamilyFocus === 'style' ||
+            controlledFamilyFocus === 'toc' ||
+            controlledFamilyFocus === 'index' ||
+            controlledFamilyFocus === 'lineage_tree' ||
+            controlledFamilyFocus === 'lineage_table') &&
+            currentSnapshot.scope === 'family' && (
+              <BookInlineFamilyLayoutInspector
+                projectId={source.projectId}
+                book={previewBook}
+                layout={composedLayout}
+                mode={controlledFamilyFocus}
+                canEdit={canEdit}
+                externalLayout={currentSnapshot.state}
+                onExternalLayoutChange={handleExternalFamilyLayoutChange}
+                frameless
+              />
+            )}
         </section>
       )}
 
@@ -821,58 +962,30 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           }
           className={`${
             mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
-          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden ${
+          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden bg-white dark:bg-background ${
             previewOpen
-              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-r border-border/70'
+              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-r border-[#E7E7E9] dark:border-border'
               : 'lg:flex-1'
           }`}
         >
-          <div className="px-5 py-3 border-b border-border/70 bg-card/60 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[12px] text-muted-foreground shrink-0">
-                {breadcrumb.section}
-              </span>
-              <span className="text-[12px] text-muted-foreground/60 shrink-0">
-                /
-              </span>
-              <h2 className="text-[14px] font-semibold text-foreground truncate">
-                {breadcrumb.title}
-              </h2>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <div
-                role="status"
-                aria-live="polite"
-                data-testid={
-                  isFamily
-                    ? 'unified-autosave-status'
-                    : 'book-settings-autosave-status'
-                }
-                className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground shrink-0"
-              >
-                {renderAutoSaveStatus()}
-              </div>
-              {!previewOpen && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="family-expand-preview-btn"
-                  onClick={() => setPreviewOpen(true)}
-                  className="hidden lg:inline-flex h-7 px-2 text-[12px] gap-1 shrink-0"
-                >
-                  <PanelRightOpen size={13} />
-                  <span>展开预览</span>
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto bg-background">
-            <div className="w-full max-w-2xl mx-auto px-5 sm:px-7 py-5 space-y-4">
+          <BookInspectorDrillProvider
+            resetKey={`${source.scope}:${source.entityKey}:${controlledFamilyFocus ?? effectiveSection}`}
+          >
+            <WorkbenchInspectorBody
+              section={breadcrumb.section}
+              title={breadcrumb.title}
+              statusTestId={
+                isFamily
+                  ? 'unified-autosave-status'
+                  : 'book-settings-autosave-status'
+              }
+              autoSaveStatus={renderAutoSaveStatus()}
+              previewOpen={previewOpen}
+              onExpandPreview={() => setPreviewOpen(true)}
+            >
               {settingsContent}
-            </div>
-          </div>
+            </WorkbenchInspectorBody>
+          </BookInspectorDrillProvider>
         </div>
 
         {previewOpen && (
@@ -916,5 +1029,75 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         </div>
       </div>
     </div>
+  );
+};
+
+interface WorkbenchInspectorBodyProps {
+  section?: string;
+  title: string;
+  statusTestId: string;
+  autoSaveStatus: React.ReactNode;
+  previewOpen: boolean;
+  onExpandPreview: () => void;
+  children: React.ReactNode;
+}
+
+/**
+ * 与谱书右侧属性栏统一的 NocoDB 风格工作台编辑区（ADR-0199 / ADR-0214）：
+ * 顶部 40px InspectorHeaderBar + 面板内下钻视图（BookInspectorDrillProvider）。
+ */
+const WorkbenchInspectorBody: React.FC<WorkbenchInspectorBodyProps> = ({
+  section,
+  title,
+  statusTestId,
+  autoSaveStatus,
+  previewOpen,
+  onExpandPreview,
+  children,
+}) => {
+  const drill = useBookInspectorDrill();
+  const activeDrill = drill?.activeDrill;
+
+  const headerAction = (
+    <div className="flex items-center gap-2 shrink-0">
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid={statusTestId}
+        className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground shrink-0"
+      >
+        {autoSaveStatus}
+      </div>
+      {!previewOpen && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid="family-expand-preview-btn"
+          onClick={onExpandPreview}
+          className="hidden lg:inline-flex h-6 px-2 text-[11.5px] gap-1 shrink-0"
+        >
+          <PanelRightOpen size={12} />
+          <span>展开预览</span>
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      <InspectorHeaderBar
+        section={activeDrill ? undefined : section}
+        title={activeDrill ? activeDrill.title : title}
+        backLabel={activeDrill ? title : undefined}
+        onBack={activeDrill ? drill.closeDrill : undefined}
+        action={activeDrill ? undefined : headerAction}
+      />
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white dark:bg-background">
+        <div className="w-full px-4 py-4 pb-16 flex flex-col gap-5 min-w-0">
+          {activeDrill ? activeDrill.render(drill.closeDrill) : children}
+        </div>
+      </div>
+    </>
   );
 };

@@ -16,12 +16,32 @@ export type RequestsWorkbenchTab = 'pending' | 'invites' | 'bindings';
 export type GenerationSettingsFocus =
   | 'general'
   | 'style'
+  | 'cover'
+  | 'cover_inside'
+  | 'title_page'
+  | 'copyright'
+  | 'toc'
   | 'index'
   | 'lineage_tree'
-  | 'lineage_table';
+  | 'lineage_table'
+  | 'back_cover_inside'
+  | 'back_cover';
 
 export const GENERATION_SETTINGS_FOCUS_LIST: readonly GenerationSettingsFocus[] =
-  ['general', 'style', 'index', 'lineage_tree', 'lineage_table'] as const;
+  [
+    'general',
+    'style',
+    'cover',
+    'cover_inside',
+    'title_page',
+    'copyright',
+    'toc',
+    'index',
+    'lineage_tree',
+    'lineage_table',
+    'back_cover_inside',
+    'back_cover',
+  ] as const;
 
 export const GENERATION_SETTINGS_FOCUS_ITEMS: ReadonlyArray<{
   key: GenerationSettingsFocus;
@@ -29,9 +49,16 @@ export const GENERATION_SETTINGS_FOCUS_ITEMS: ReadonlyArray<{
 }> = [
   { key: 'general', label: '样式' },
   { key: 'style', label: '字体' },
+  { key: 'cover', label: '封面-封一' },
+  { key: 'cover_inside', label: '封面-封二' },
+  { key: 'title_page', label: '扉页-正面' },
+  { key: 'copyright', label: '扉页-反面' },
+  { key: 'toc', label: '目录' },
   { key: 'index', label: '检索表' },
   { key: 'lineage_tree', label: '世系图' },
   { key: 'lineage_table', label: '世系表' },
+  { key: 'back_cover_inside', label: '封底-封三' },
+  { key: 'back_cover', label: '封底-封四' },
 ];
 
 export interface FamilyManagementSearch {
@@ -74,15 +101,15 @@ export function parseGenerationSettingsFocus(
   raw: unknown,
 ): GenerationSettingsFocus | undefined {
   if (
-    raw === 'general' ||
-    raw === 'style' ||
-    raw === 'index' ||
-    raw === 'lineage_tree' ||
-    raw === 'lineage_table'
+    typeof raw === 'string' &&
+    (GENERATION_SETTINGS_FOCUS_LIST as readonly string[]).includes(raw)
   ) {
-    return raw;
+    return raw as GenerationSettingsFocus;
   }
-  if (raw === 'front_matter' || raw === 'layout') {
+  if (raw === 'front_matter') {
+    return 'cover';
+  }
+  if (raw === 'layout') {
     return 'general';
   }
   return undefined;
@@ -136,7 +163,7 @@ export function parseFamilyManagementSearch(
 
   if (section === 'settings') {
     const inferredFocus =
-      rawSection === 'front_matter' ? 'general' : parsedFocus;
+      rawSection === 'front_matter' ? 'cover' : parsedFocus;
     return inferredFocus
       ? { section: 'settings', focus: inferredFocus }
       : { section: 'settings' };

@@ -220,4 +220,94 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
     });
     await expect(previewOverlay).toHaveCount(0);
   });
+
+  test('家族设置 → 生成设置完整 12 项与谱书属性面板风格统一且可持久化', async ({
+    page,
+  }) => {
+    const { demoProjectId } = await createIsolatedTenantViaApi(page, {
+      emailPrefix: 'e2e-family-gen-settings',
+    });
+
+    await page.goto(
+      `/projects/${demoProjectId}/settings?section=settings&focus=general`,
+    );
+
+    // 侧边栏应完整展示 12 个生成设置子项（含封面/扉页/目录/封底）
+    for (const focus of [
+      'general',
+      'style',
+      'cover',
+      'cover_inside',
+      'title_page',
+      'copyright',
+      'toc',
+      'index',
+      'lineage_tree',
+      'lineage_table',
+      'back_cover_inside',
+      'back_cover',
+    ]) {
+      await expect(
+        page.getByTestId(`family-nav-focus-${focus}`),
+      ).toBeVisible({ timeout: 15_000 });
+    }
+
+    // 样式页恢复默认谱书信息与版式体例完整控件
+    await expect(
+      page.getByTestId('family-generation-section-general'),
+    ).toBeVisible();
+    await expect(page.getByTestId('inline-preset-group-binding')).toBeVisible();
+
+    // 切换至「封面-封一」可渲染装帧设置表单
+    await page.getByTestId('family-nav-focus-cover').click();
+    await expect(
+      page.getByTestId('family-settings-section-cover'),
+    ).toBeVisible({ timeout: 15_000 });
+
+    // 切换至「目录」可渲染与谱书一致的目录设置
+    await page.getByTestId('family-nav-focus-toc').click();
+    await expect(page.getByTestId('inline-toc-group-visibility')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 切换至「世系图」验证丢失的每页世数/图谱样式已恢复，并能切换保存
+    await page.getByTestId('family-nav-focus-lineage_tree').click();
+    await expect(
+      page.getByTestId('inline-preset-group-generations'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByTestId('inline-preset-group-tree-variant'),
+    ).toBeVisible();
+
+    // 切换至「世系表」验证行传样式/世数边框/显示照片已恢复，且点击下钻采用谱书同款面板内下钻视图
+    await page.getByTestId('family-nav-focus-lineage_table').click();
+    await expect(
+      page.getByTestId('inline-preset-group-register-style'),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('inline-preset-group-photo')).toBeVisible();
+
+    const standaloneBtn = page.getByTestId('inline-preset-photo-standalone');
+    const isStandaloneChecked =
+      (await standaloneBtn.getAttribute('aria-checked')) === 'true';
+    const targetPhotoTestId = isStandaloneChecked
+      ? 'inline-preset-photo-none'
+      : 'inline-preset-photo-standalone';
+
+    const saveRes = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'PUT' &&
+        /\/api\/v1\/projects\/[^/]+\/layout-config$/.test(res.url()),
+      { timeout: 20_000 },
+    );
+    await page.getByTestId(targetPhotoTestId).click();
+    expect((await saveRes).status()).toBe(200);
+
+    // 刷新页面验证持久化生效
+    await page.reload();
+    await expect(page.getByTestId(targetPhotoTestId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+      { timeout: 15_000 },
+    );
+  });
 });

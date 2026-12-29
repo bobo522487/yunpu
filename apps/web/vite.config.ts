@@ -99,11 +99,8 @@ export default defineConfig(({ mode }) => {
     test: {
       silent: 'passed-only',
       unstubEnvs: true,
-      include: [
-        'src/components/**/*.test.{ts,tsx}',
-        'src/context/**/*.test.{ts,tsx}',
-        'src/features/**/*.test.tsx',
-      ],
+      fileParallelism: false,
+      include: ['src/**/*.test.tsx'],
       browser: {
         enabled: true,
         provider: playwright(

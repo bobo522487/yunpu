@@ -105,13 +105,19 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Cache Playwright Chromium
+        id: pw-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-1.59.1
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter @yunpu/web exec playwright install chromium
+      - name: Extract Playwright Chromium from official MCR image
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.cache/ms-playwright"
+          docker create --name pw-browsers mcr.microsoft.com/playwright:v1.59.1-noble
+          docker cp pw-browsers:/ms-playwright/. "$HOME/.cache/ms-playwright/"
+          docker rm pw-browsers
 
       - name: Start test environment (Postgres + Storage + API)
         run: scripts/env.sh up test

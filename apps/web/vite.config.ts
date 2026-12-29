@@ -54,6 +54,45 @@ function resolveChromiumExecutable() {
   return existsSync(executable) ? executable : undefined
 }
 
+const BROWSER_TEST_PREBUNDLE_DEPS = [
+  'react',
+  'react-dom',
+  'react-dom/client',
+  'react/jsx-runtime',
+  'react/jsx-dev-runtime',
+  'react-top-loading-bar',
+  'lucide-react',
+  'sonner',
+  'cmdk',
+  'zustand',
+  '@tanstack/react-query',
+  '@tanstack/react-router',
+  '@dnd-kit/core',
+  '@dnd-kit/sortable',
+  '@dnd-kit/utilities',
+  '@tiptap/react',
+  '@tiptap/starter-kit',
+  'tiptap-image-plus',
+  'tiptap-pagination-plus',
+  'tiptap-table-plus',
+  '@radix-ui/react-alert-dialog',
+  '@radix-ui/react-avatar',
+  '@radix-ui/react-checkbox',
+  '@radix-ui/react-collapsible',
+  '@radix-ui/react-dialog',
+  '@radix-ui/react-dropdown-menu',
+  '@radix-ui/react-label',
+  '@radix-ui/react-popover',
+  '@radix-ui/react-radio-group',
+  '@radix-ui/react-scroll-area',
+  '@radix-ui/react-select',
+  '@radix-ui/react-separator',
+  '@radix-ui/react-slot',
+  '@radix-ui/react-switch',
+  '@radix-ui/react-tabs',
+  '@radix-ui/react-tooltip',
+]
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const fileEnv = loadEnv(mode, process.cwd(), '')
@@ -68,12 +107,23 @@ export default defineConfig(({ mode }) => {
     : undefined
 
   return {
+    optimizeDeps: {
+      include:
+        mode === 'test'
+          ? [...BROWSER_TEST_PREBUNDLE_DEPS, 'vitest-browser-react']
+          : BROWSER_TEST_PREBUNDLE_DEPS,
+    },
     server: {
       port: 3000,
       host: '0.0.0.0',
       allowedHosts: true,
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      ...(proxy ? { proxy } : {}),
+    },
+    preview: {
+      port: 3000,
+      host: '0.0.0.0',
       ...(proxy ? { proxy } : {}),
     },
     plugins: [
@@ -94,11 +144,8 @@ export default defineConfig(({ mode }) => {
     test: {
       silent: 'passed-only',
       unstubEnvs: true,
-      include: [
-        'src/components/**/*.test.{ts,tsx}',
-        'src/context/**/*.test.{ts,tsx}',
-        'src/features/**/*.test.tsx',
-      ],
+      fileParallelism: false,
+      include: ['src/**/*.test.tsx'],
       browser: {
         enabled: true,
         provider: playwright(

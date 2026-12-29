@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   section: undefined as string | undefined,
-  myRole: 'owner' as 'owner' | 'editor' | 'viewer',
+  myRole: 'owner' as 'owner' | 'admin' | 'editor' | 'viewer',
   projectQuery: {} as {
     data?: Record<string, unknown>;
     isPending: boolean;
@@ -24,8 +24,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const { createElement } = await import('react');
   return {
     ...actual,
+    Link: ({
+      to,
+      children,
+      className,
+    }: {
+      to?: string;
+      children?: React.ReactNode;
+      className?: string;
+    }) => createElement('a', { href: typeof to === 'string' ? to : '#', className }, children),
     useNavigate: () => mocks.navigate,
     useLocation: ({
       select,
@@ -158,37 +168,38 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
     );
   });
 
-  it('默认展示「家族信息」分区，editor 可编辑保存但不能进入删除分区', async () => {
-    mocks.myRole = 'editor';
-    mocks.projectQuery.data = { ...baseProject, myRole: 'editor' };
+  it('默认展示「家族信息」分区，admin 可编辑保存但不能进入删除分区', async () => {
+    mocks.myRole = 'admin';
+    mocks.projectQuery.data = { ...baseProject, myRole: 'admin' };
     mocks.updateProject.mockResolvedValueOnce({
       ...baseProject,
       name: '清河张氏新版',
       version: 4,
-      myRole: 'editor',
+      myRole: 'admin',
     });
     await renderPage();
 
     await expect
       .element(page.getByRole('heading', { name: '家族信息' }))
       .toBeInTheDocument();
-    await expect.element(page.getByPlaceholder('如：清河张氏')).toBeEnabled();
-    const save = page.getByRole('button', { name: '保存更改' });
-    await expect.element(save).toBeDisabled();
+    await expect.element(page.getByLabelText(/家族名称/)).toBeEnabled();
     await expect
       .element(page.getByRole('button', { name: '删除家族' }))
       .not.toBeInTheDocument();
 
-    await userEvent.fill(page.getByPlaceholder('如：清河张氏'), '清河张氏新版');
-    await expect.element(save).toBeEnabled();
-    await userEvent.click(save);
-    await vi.waitFor(() => {
-      expect(mocks.updateProject).toHaveBeenCalledWith(
-        'p1',
-        expect.objectContaining({ name: '清河张氏新版' }),
-      );
-    });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存更改');
+    await userEvent.fill(page.getByLabelText(/家族名称/), '清河张氏新版');
+    await vi.waitFor(
+      () => {
+        expect(mocks.updateProject).toHaveBeenCalledWith(
+          'p1',
+          expect.objectContaining({ name: '清河张氏新版' }),
+        );
+      },
+      { timeout: 4000 },
+    );
+    await expect
+      .element(page.getByTestId('unified-autosave-status'))
+      .toHaveTextContent('已保存');
   });
 
   it('editor 直接访问 section=danger 时自动回落到家族信息', async () => {
@@ -205,26 +216,17 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
       .not.toBeInTheDocument();
   });
 
-  it('支持切换至协作管理与族人管理分区', async () => {
-    mocks.section = 'collaborators';
+  it('支持切换至家族成员与申请管理分区', async () => {
+    mocks.section = 'members';
     await renderPage();
     await expect
-      .element(page.getByRole('heading', { name: '协作管理' }))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByRole('button', { name: '邀请成员' }))
+      .element(page.getByRole('heading', { name: '家族成员', level: 1 }))
       .toBeInTheDocument();
 
-    mocks.section = 'clan-requests';
+    mocks.section = 'requests';
     await renderPage();
     await expect
-      .element(page.getByRole('heading', { name: '族人申请' }))
-      .toBeInTheDocument();
-
-    mocks.section = 'clan-bindings';
-    await renderPage();
-    await expect
-      .element(page.getByRole('heading', { name: '族人绑定' }))
+      .element(page.getByRole('heading', { name: '申请管理', level: 1 }))
       .toBeInTheDocument();
   });
 
@@ -239,7 +241,7 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
 
     await expect.element(page.getByLabelText('加载中')).toBeInTheDocument();
     await expect
-      .element(page.getByPlaceholder('如：清河张氏'))
+      .element(page.getByLabelText(/家族名称/))
       .not.toBeInTheDocument();
   });
 
@@ -265,18 +267,17 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
     );
     await renderPage();
 
-    await userEvent.fill(page.getByPlaceholder('如：清河张氏'), '清河张氏新版');
-    await userEvent.click(page.getByRole('button', { name: '保存更改' }));
+    await userEvent.fill(page.getByLabelText(/家族名称/), '清河张氏新版');
 
     await expect
-      .element(page.getByText('项目已被他人修改，请刷新后重试'))
+      .element(page.getByText('家族信息已被他人修改，请刷新后重试'))
       .toBeInTheDocument();
     const refresh = page.getByRole('button', { name: '刷新最新数据' });
     await expect.element(refresh).toBeInTheDocument();
     await userEvent.click(refresh);
     expect(mocks.refetch).toHaveBeenCalledOnce();
     await expect
-      .element(page.getByPlaceholder('如：清河张氏'))
+      .element(page.getByLabelText(/家族名称/))
       .toHaveValue('清河张氏');
   });
 

@@ -1,0 +1,68 @@
+name: 探索性 QA / E2E 缺陷报告
+description: 提交由浏览器巡检（人工或 AI Agent）发现的界面、交互或端到端缺陷
+title: "[QA] "
+labels: ["bug", "qa-exploratory"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        依据 **ADR-0213 缺陷毕业规则**：修复本类 Issue 的 PR 必须附带至少一条运行时确定性回归测试（Vitest Browser 组件测试或 Playwright E2E），禁止仅以源码字符串匹配替代行为测试。
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 所属模块
+      options:
+        - 谱书（books）
+        - 谱文（articles）
+        - 世系（lineage）
+        - 家族首页与设置（console / settings）
+        - 登录与权限（auth）
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: page_url
+    attributes:
+      label: 触发页面 URL / 路由
+      placeholder: 例如：/projects/<id>/books?book=<bookId>&target=global
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro_steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 观察到 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: 期望行为 vs 实际表现
+      placeholder: |
+        - **期望**：...
+        - **实际**：...
+    validations:
+      required: true
+
+  - type: textarea
+    id: console_network
+    attributes:
+      label: 控制台 / 网络报错摘要（如有）
+      placeholder: 粘贴关键 console error、失败请求状态码或响应体片段
+    validations:
+      required: false
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图 / Trace / 录屏
+      placeholder: 粘贴截图或附件链接
+    validations:
+      required: false

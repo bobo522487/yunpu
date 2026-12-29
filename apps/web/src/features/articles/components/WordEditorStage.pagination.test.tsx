@@ -525,10 +525,10 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
               attrs: { level: 1, textAlign: 'center', lineHeight: 2 },
               content: [{ type: 'text', text: '凡例' }],
             },
-            ...Array.from({ length: 6 }, (_, i) => ({
+            ...Array.from({ length: 12 }, (_, i) => ({
               type: 'paragraph',
               attrs: { lineHeight: 2 },
-              content: [{ type: 'text', text: `第${i + 1}条：${filler.repeat(3)}` }],
+              content: [{ type: 'text', text: `第${i + 1}条：${filler.repeat(4)}` }],
             })),
           ],
         }}

@@ -60,13 +60,13 @@ describe('LoginPage 登录后跳转', () => {
     mocks.search = {}
   })
 
-  it('无显式 redirect 且非新用户时默认跳转到家族列表 /projects', async () => {
+  it('无显式 redirect 且非新用户时默认跳转到根路由 /', async () => {
     mocks.authState.status = 'authenticated'
 
     await render(<LoginPage />)
 
     await vi.waitFor(() =>
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/projects', replace: true })
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/', replace: true })
     )
   })
 
@@ -79,7 +79,6 @@ describe('LoginPage 登录后跳转', () => {
     await vi.waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith({ href: '/members', replace: true })
     )
-    expect(mocks.navigate).not.toHaveBeenCalledWith({ to: '/projects', replace: true })
+    expect(mocks.navigate).not.toHaveBeenCalledWith({ to: '/', replace: true })
   })
-
 })

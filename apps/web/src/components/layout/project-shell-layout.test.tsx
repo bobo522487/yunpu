@@ -193,50 +193,48 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     })
   })
 
-  it('页头只保留搜索、主题切换与用户菜单，不再挂载外观抽屉', async () => {
+  it('侧栏顶栏保留家族切换器、命令面板与收起按钮，不再挂载旧顶部面包屑栏', async () => {
     const screen = await renderProjectShell({
       pathname: '/projects/p1/settings',
     })
-    const header = document.querySelector('[data-slot="main-content-header"]')
-    expect(header).not.toBeNull()
-
-    await expect.element(screen.getByTestId('mock-search')).toBeInTheDocument()
-    await expect
-      .element(screen.getByTestId('mock-theme-switch'))
-      .toBeInTheDocument()
-    await expect
-      .element(screen.getByTestId('mock-profile-dropdown'))
-      .toBeInTheDocument()
+    expect(document.querySelector('[data-slot="main-content-header"]')).toBeNull()
     expect(
-      header!.querySelectorAll(
-        '[data-testid="mock-search"], [data-testid="mock-theme-switch"], [data-testid="mock-profile-dropdown"]'
+      document.querySelector('[data-testid="nc-project-topbar-breadcrumb"]')
+    ).toBeNull()
+
+    const sidebarHeader = screen.getByTestId('nc-sidebar-header')
+    await expect.element(sidebarHeader).toBeVisible()
+    await expect.element(sidebarHeader.getByText('陈氏宗谱')).toBeVisible()
+    await expect
+      .element(
+        sidebarHeader.getByRole('button', { name: '命令面板' })
       )
-    ).toHaveLength(3)
+      .toBeVisible()
+    await expect.element(screen.getByTestId('nc-sidebar-toggle-btn')).toBeVisible()
   })
 
   it.each([
-    { path: '/projects/p1/lineage', title: '世系导航' },
-    { path: '/projects/p1/articles', title: '谱文目录' },
-    { path: '/projects/p1/books', title: '谱书目录' },
-    { path: '/projects/p1/settings', title: '家族设置' },
-    { path: '/account/profile', title: '个人设置' },
+    { path: '/projects/p1/lineage', headerText: '陈氏宗谱' },
+    { path: '/projects/p1/articles', headerText: '陈氏宗谱' },
+    { path: '/projects/p1/books', headerText: '陈氏宗谱' },
+    { path: '/projects/p1/settings', headerText: '陈氏宗谱' },
+    { path: '/account/profile', headerText: '个人设置' },
   ])(
-    'renders paired toggle to the left of Breadcrumb and toggles sidebar on $path',
-    async ({ path, title }) => {
+    'renders sidebar header and toggles sidebar on $path',
+    async ({ path, headerText }) => {
       const screen = await renderProjectShell({ pathname: path })
 
       const toggleBtn = screen.getByTestId('nc-sidebar-toggle-btn')
-      const breadcrumb = screen.getByTestId('nc-project-topbar-breadcrumb')
       const sidebar = screen.getByTestId('nc-sidebar')
+      const sidebarHeader = screen.getByTestId('nc-sidebar-header')
 
       await expect.element(toggleBtn).toBeVisible()
       await expect
         .element(toggleBtn)
         .toHaveAttribute('aria-label', '收起业务侧栏')
-      await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'true')
-      await expect.element(breadcrumb.getByText('陈氏宗谱')).toBeVisible()
+      expect(document.querySelector('[data-testid="nc-sidebar-toggle-btn"]')?.getAttribute('aria-expanded')).toBe('true')
+      await expect.element(sidebarHeader.getByText(headerText)).toBeVisible()
       await expect.element(sidebar).toBeVisible()
-      await expect.element(screen.getByText(title)).toBeVisible()
       expect(
         document.querySelector('[data-testid="nc-sidebar-collapse-btn"]')
       ).toBeNull()
@@ -245,16 +243,6 @@ describe('ProjectShellLayout business sidebar toggle', () => {
           '[data-testid="nc-sidebar-toggle-btn"] svg.lucide-panel-left-close'
         )
       ).not.toBeNull()
-
-      const expandedToggleRect = getRequiredRect(
-        '[data-testid="nc-sidebar-toggle-btn"]'
-      )
-      const expandedBreadcrumbRect = getRequiredRect(
-        '[data-testid="nc-project-topbar-breadcrumb"]'
-      )
-      expect(expandedToggleRect.right).toBeLessThanOrEqual(
-        expandedBreadcrumbRect.left
-      )
 
       await userEvent.click(toggleBtn)
 
@@ -269,16 +257,6 @@ describe('ProjectShellLayout business sidebar toggle', () => {
         )
       ).not.toBeNull()
 
-      const collapsedToggleRect = getRequiredRect(
-        '[data-testid="nc-sidebar-toggle-btn"]'
-      )
-      const collapsedBreadcrumbRect = getRequiredRect(
-        '[data-testid="nc-project-topbar-breadcrumb"]'
-      )
-      expect(collapsedToggleRect.right).toBeLessThanOrEqual(
-        collapsedBreadcrumbRect.left
-      )
-
       await userEvent.click(toggleBtn)
 
       await expect.element(screen.getByTestId('nc-sidebar')).toBeVisible()
@@ -288,7 +266,6 @@ describe('ProjectShellLayout business sidebar toggle', () => {
           '[data-testid="nc-sidebar-toggle-btn"] svg.lucide-panel-left-close'
         )
       ).not.toBeNull()
-      await expect.element(breadcrumb).toBeVisible()
     }
   )
 
@@ -357,20 +334,9 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     ).not.toBeNull()
     expect(document.querySelector('[data-testid="nc-sidebar"]')).toBeNull()
 
-    const initialToggleRect = getRequiredRect(
-      '[data-testid="nc-sidebar-toggle-btn"]'
-    )
-    const initialBreadcrumbRect = getRequiredRect(
-      '[data-testid="nc-project-topbar-breadcrumb"]'
-    )
-    expect(initialToggleRect.right).toBeLessThanOrEqual(
-      initialBreadcrumbRect.left
-    )
-
     await userEvent.click(toggleBtn)
 
     await expect.element(screen.getByTestId('nc-sidebar')).toBeVisible()
-    await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'true')
     expect(usePreferencesStore.getState().isProjectSidebarCollapsed).toBe(false)
 
     const searchRect = getRequiredRect(
@@ -378,7 +344,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     )
     const closeBtn = Array.from(
       document.querySelectorAll('[data-slot="sheet-content"] button')
-    ).find((btn) => btn.textContent?.includes('Close'))
+    ).find((btn) => btn.textContent?.includes('关闭') || btn.textContent?.includes('Close'))
     expect(closeBtn).toBeDefined()
     const closeRect = closeBtn!.getBoundingClientRect()
     expect(searchRect.right).toBeLessThanOrEqual(closeRect.left)

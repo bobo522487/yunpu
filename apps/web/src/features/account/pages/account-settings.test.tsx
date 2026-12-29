@@ -204,7 +204,7 @@ describe('个人设置 /account/*', () => {
       expect(router.state.location.pathname).toBe('/account/preferences')
     })
     await expect
-      .element(screen.getByRole('heading', { name: '外观与偏好' }))
+      .element(screen.getByRole('heading', { name: '外观与偏好', level: 1 }))
       .toBeInTheDocument()
     await expect
       .element(screen.getByRole('radiogroup', { name: '主题模式' }))
@@ -243,7 +243,7 @@ describe('个人设置 /account/*', () => {
         })
       )
       expect(mocks.setUserName).toHaveBeenCalledWith('李四')
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存资料')
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存个人资料')
       expect(client.getQueryData(['account'])).toEqual(updatedAccount)
     })
     expect(mocks.currentOrgId).not.toHaveBeenCalled()
@@ -272,9 +272,9 @@ describe('个人设置 /account/*', () => {
   it('新密码不足 8 位时紧贴输入框报错且不提交', async () => {
     const { screen } = await renderSettings('/account/security')
 
-    await userEvent.type(screen.getByPlaceholder('当前密码'), 'oldpass')
+    await userEvent.type(screen.getByLabelText('当前密码'), 'oldpass')
     await userEvent.type(
-      screen.getByPlaceholder('新密码（至少 8 个字符）'),
+      screen.getByLabelText('新密码'),
       'short'
     )
 
@@ -291,9 +291,9 @@ describe('个人设置 /account/*', () => {
     mocks.changePassword.mockResolvedValue({ changed: true })
     const { screen } = await renderSettings('/account/security')
 
-    await userEvent.type(screen.getByPlaceholder('当前密码'), 'oldpass')
+    await userEvent.type(screen.getByLabelText('当前密码'), 'oldpass')
     await userEvent.type(
-      screen.getByPlaceholder('新密码（至少 8 个字符）'),
+      screen.getByLabelText('新密码'),
       'newpass123'
     )
     await userEvent.click(screen.getByRole('button', { name: '修改密码' }))
@@ -303,10 +303,10 @@ describe('个人设置 /account/*', () => {
       expect(mocks.toastSuccess).toHaveBeenCalledWith('密码已修改')
     })
     await expect
-      .element(screen.getByPlaceholder('当前密码'))
+      .element(screen.getByLabelText('当前密码'))
       .toHaveValue('')
     await expect
-      .element(screen.getByPlaceholder('新密码（至少 8 个字符）'))
+      .element(screen.getByLabelText('新密码'))
       .toHaveValue('')
   })
 })

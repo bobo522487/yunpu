@@ -401,3 +401,84 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
     expect(html).not.toContain('overflow-y-auto');
   });
 });
+
+describe('TOC format settings parity (ADR-0216: showPageNumbers, leaderStyle, 3-level indent)', () => {
+  it('hides page numbers and skips leader lines in both Web DOM and PDF when tocShowPageNumbers is false or leaderStyle is none', () => {
+    const pxPerMm = 4;
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      tocStyle: 'horizontal',
+      tocShowPageNumbers: false,
+      tocLeaderStyle: 'none',
+    };
+    const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
+    const box = computePageContentBox(
+      Math.round(widthMm * pxPerMm),
+      Math.round(heightMm * pxPerMm),
+      layout,
+      pxPerMm,
+      'left',
+    );
+    const entries = [
+      {
+        key: 'l1',
+        title: '卷一',
+        sectionLabel: '正文',
+        level: 1,
+        indentMm: 0,
+        pageNo: 1,
+        pageNumberLabel: '1',
+        verticalPageLabel: '1',
+        showSectionPrefix: false,
+      },
+      {
+        key: 'l3',
+        title: '迁徙考',
+        sectionLabel: '正文',
+        level: 3,
+        indentMm: 12.7,
+        pageNo: 8,
+        pageNumberLabel: '8',
+        verticalPageLabel: '8',
+        showSectionPrefix: false,
+      },
+    ];
+    const format = {
+      showPageNumbers: false,
+      leaderStyle: 'none' as const,
+      levels: {
+        1: { visible: true, indentMm: 0 },
+        2: { visible: true, indentMm: 6.3 },
+        3: { visible: true, indentMm: 12.7 },
+      },
+    };
+    const body = {
+      kind: 'toc' as const,
+      heading: '目录',
+      isModernStyle: true,
+      direction: 'horizontal' as const,
+      entries,
+      format,
+    };
+
+    const { ctx, texts, lines } = createRecordingTocCtx();
+    drawTocPage(ctx, box, body, layout, pxPerMm);
+    expect(texts.some((t) => t.text === '8')).toBe(false);
+    expect(lines).toHaveLength(0);
+    const l1Text = texts.find((t) => t.text.includes('卷一'));
+    const l3Text = texts.find((t) => t.text.includes('迁徙考'));
+    expect(l1Text).toBeDefined();
+    expect(l3Text).toBeDefined();
+    expect(l3Text!.x).toBeGreaterThan(l1Text!.x + 30);
+
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body,
+        pageNumberStyle: 'arabic',
+        densityClass: '',
+      }),
+    );
+    expect(html).toContain('padding-left:12.7mm');
+    expect(html).not.toContain('border-bottom');
+  });
+});

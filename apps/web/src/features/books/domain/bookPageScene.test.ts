@@ -684,3 +684,45 @@ describe('ADR-0196 TOC settings (tocPageNumberStyle & tocTypography)', () => {
     }
   });
 });
+
+describe('bookPageScene: TOC format & 3-level hierarchy (ADR-0216)', () => {
+  it('filters hidden heading levels and resolves per-level indentMm & format flags', () => {
+    const tocPage: CompiledPage = {
+      pageNo: 1,
+      type: 'toc',
+      sectionCode: 'toc',
+      headerTitle: '清河张氏',
+      eyebrowTitle: '目录',
+      hallName: '百忍堂',
+      tocEntries: [
+        { title: '第一卷', sectionLabel: '正文', level: 1, pageNo: 1 },
+        { title: '姓氏源流', sectionLabel: '正文', level: 2, pageNo: 2 },
+        { title: '迁徙考略', sectionLabel: '正文', level: 3, pageNo: 5 },
+      ],
+    };
+
+    const book = makeBook({
+      tocShowPageNumbers: false,
+      tocLeaderStyle: 'dashed',
+      tocLevels: {
+        level1: { visible: true, indentMm: 0 },
+        level2: { visible: false, indentMm: 6.3 },
+        level3: { visible: true, indentMm: 16 },
+      },
+    });
+
+    const scene = buildPageRenderScene({
+      page: tocPage,
+      book,
+      layout: book.layoutConfig,
+    });
+
+    expect(scene.body.kind).toBe('toc');
+    if (scene.body.kind === 'toc') {
+      expect(scene.body.format?.showPageNumbers).toBe(false);
+      expect(scene.body.format?.leaderStyle).toBe('dashed');
+      expect(scene.body.entries.map((e) => e.title)).toEqual(['第一卷', '迁徙考略']);
+      expect(scene.body.entries.map((e) => e.indentMm)).toEqual([0, 16]);
+    }
+  });
+});

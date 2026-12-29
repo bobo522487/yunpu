@@ -253,7 +253,7 @@ export function appendHtmlDocumentPages(params: {
         title: displayTitle,
         sectionLabel: chapterTitle || volumeTitle,
         pageNo,
-        level: 2 as const,
+        level: (chapterTitle ? 3 : 2) as 1 | 2 | 3,
       };
       if (sectionCode === 'preface') {
         prefaceTocEntries.push(entry);

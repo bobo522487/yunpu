@@ -6,7 +6,6 @@ import {
   extractFamilyLayoutConfig,
   type BookBorderStyle,
   type BookEulerChartMode,
-  type BookFontFamily,
   type BookGenerationTitleBorderStyle,
   type BookLineageTreeVariant,
   type BookPaperSize,
@@ -14,12 +13,14 @@ import {
   type BookPresetProfileInput,
   type BookRegisterStyle,
   type BookStylePresetId,
+  type BookTocLeaderStyle,
+  type BookTocLevelsConfig,
   type BookTocPageNumberStyle,
-  type BookTocTypography,
   type BookWritingDirection,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FormSelect } from '@/components/ui/form-select';
 import {
   InspectorDrillButton,
@@ -40,7 +41,6 @@ import { useAutoSaveQueue } from '../../project/hooks/useAutoSaveQueue';
 import {
   BOOK_STYLE_PRESETS,
   EULER_CHART_MODE_OPTIONS,
-  FONT_OPTIONS,
   GENERATION_TITLE_BORDER_STYLE_OPTIONS,
   getLineageTreeVariantSpec,
   HEADER_STYLE_OPTIONS,
@@ -62,8 +62,9 @@ import {
   resolveBindingChangePatch,
 } from '../workbench/bookStyleWorkbenchModel';
 import {
+  resolveTocFormat,
   resolveTocPageNumberStyle,
-  resolveTocTypography,
+  TOC_INDENT_OPTIONS_MM,
 } from '../domain/bookTypesettingSpec';
 import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
@@ -142,18 +143,93 @@ const TOC_PAGE_NUMBER_STYLE_PILLS: ReadonlyArray<{
   { value: 'chinese_zero', label: '中文数字（一零六）' },
 ];
 
-const TOC_TYPOGRAPHY_SLOTS: ReadonlyArray<{
-  key: keyof BookTocTypography;
+const TOC_LEADER_STYLE_OPTIONS: ReadonlyArray<{
+  value: Exclude<BookTocLeaderStyle, 'none'>;
   label: string;
 }> = [
-  { key: 'title', label: '标题' },
-  { key: 'chapter', label: '章节' },
-  { key: 'entry', label: '条目' },
+  { value: 'dotted', label: '...........' },
+  { value: 'dashed', label: '---------' },
+  { value: 'solid', label: '_________' },
 ];
 
-const TOC_FONT_SIZE_OPTIONS = [
-  10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32,
-] as const;
+const TOC_HEADING_LEVELS: ReadonlyArray<{
+  level: 1 | 2 | 3;
+  key: keyof BookTocLevelsConfig;
+  label: string;
+}> = [
+  { level: 1, key: 'level1', label: '1级标题' },
+  { level: 2, key: 'level2', label: '2级标题' },
+  { level: 3, key: 'level3', label: '3级标题' },
+];
+
+function TocFormatPresetThumbnail({ variant }: { variant: 'plain' | 'dotted' }) {
+  const showDots = variant === 'dotted';
+  return (
+    <svg
+      viewBox="0 0 84 64"
+      className="h-[52px] w-[68px]"
+      aria-hidden="true"
+      fill="none"
+    >
+      {/* 1级标题 */}
+      <rect x="12" y="10" width="22" height="3" rx="1.5" fill="currentColor" opacity="0.88" />
+      {showDots && (
+        <line
+          x1="37"
+          y1="11.5"
+          x2="60"
+          y2="11.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeDasharray="1.5 2.5"
+          opacity="0.55"
+        />
+      )}
+      <text x="66" y="13.5" fontSize="6" fontWeight="600" fill="currentColor" opacity="0.85">
+        1
+      </text>
+      {/* 2级标题 */}
+      <rect x="18" y="18" width="20" height="3" rx="1.5" fill="currentColor" opacity="0.72" />
+      {showDots && (
+        <line
+          x1="41"
+          y1="19.5"
+          x2="60"
+          y2="19.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeDasharray="1.5 2.5"
+          opacity="0.55"
+        />
+      )}
+      <text x="66" y="21.5" fontSize="6" fontWeight="600" fill="currentColor" opacity="0.85">
+        2
+      </text>
+      {/* 3级标题 */}
+      <rect x="24" y="26" width="18" height="3" rx="1.5" fill="currentColor" opacity="0.58" />
+      {showDots && (
+        <line
+          x1="45"
+          y1="27.5"
+          x2="60"
+          y2="27.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeDasharray="1.5 2.5"
+          opacity="0.55"
+        />
+      )}
+      <text x="66" y="29.5" fontSize="6" fontWeight="600" fill="currentColor" opacity="0.85">
+        3
+      </text>
+      {/* 正文装饰线 */}
+      <rect x="12" y="38" width="60" height="2.5" rx="1.25" fill="currentColor" opacity="0.16" />
+      <rect x="12" y="44" width="60" height="2.5" rx="1.25" fill="currentColor" opacity="0.16" />
+      <rect x="12" y="50" width="54" height="2.5" rx="1.25" fill="currentColor" opacity="0.16" />
+      <rect x="12" y="56" width="42" height="2.5" rx="1.25" fill="currentColor" opacity="0.16" />
+    </svg>
+  );
+}
 
 /**
  * 谱书编辑器右栏按节点上下文切片的「家族体例 / 生成设置」直接编辑器（ADR-0196 v4）：
@@ -407,30 +483,67 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     composedLayout.tocStyle ?? 'horizontal';
   const currentTocPageNumStyle: BookTocPageNumberStyle =
     resolveTocPageNumberStyle(composedLayout);
-  const resolvedTocTypo = useMemo(
-    () => resolveTocTypography(composedLayout),
+  const resolvedTocFormat = useMemo(
+    () => resolveTocFormat(composedLayout),
     [composedLayout],
   );
+  const [lastActiveTocLeader, setLastActiveTocLeader] =
+    useState<Exclude<BookTocLeaderStyle, 'none'>>('dotted');
+  const activeTocLeaderStyle: Exclude<BookTocLeaderStyle, 'none'> =
+    resolvedTocFormat.leaderStyle !== 'none'
+      ? resolvedTocFormat.leaderStyle
+      : lastActiveTocLeader;
+  const isTocLeaderEnabled =
+    resolvedTocFormat.showPageNumbers && resolvedTocFormat.leaderStyle !== 'none';
   const currentIndexTableStyle: BookWritingDirection =
     composedLayout.indexTableStyle ?? 'horizontal';
 
-  const handlePatchTocTypography = useCallback(
-    (
-      slot: keyof BookTocTypography,
-      patch: Partial<{ fontFamily: BookFontFamily; fontSizePt: number }>,
-    ) => {
-      const currentSlot = resolvedTocTypo[slot];
-      const nextTocTypo: BookTocTypography = {
-        ...currentLayout.tocTypography,
-        [slot]: {
-          fontFamily: patch.fontFamily ?? currentSlot.fontFamily,
-          fontSizePt: patch.fontSizePt ?? currentSlot.fontSizePt,
-        },
-      };
-      handleSharedLayoutPatch({ tocTypography: nextTocTypo }, 0);
-    },
-    [currentLayout.tocTypography, handleSharedLayoutPatch, resolvedTocTypo],
-  );
+  const handleSelectTocPreset = (preset: 'plain' | 'dotted') => {
+    if (preset === 'plain') {
+      if (resolvedTocFormat.leaderStyle !== 'none') {
+        setLastActiveTocLeader(resolvedTocFormat.leaderStyle);
+      }
+      handleSharedLayoutPatch({ tocLeaderStyle: 'none' }, 0);
+      return;
+    }
+    handleSharedLayoutPatch(
+      {
+        tocShowPageNumbers: true,
+        tocLeaderStyle: activeTocLeaderStyle,
+      },
+      0,
+    );
+  };
+
+  const handleToggleTocLeader = (enabled: boolean) => {
+    if (!enabled && resolvedTocFormat.leaderStyle !== 'none') {
+      setLastActiveTocLeader(resolvedTocFormat.leaderStyle);
+    }
+    handleSharedLayoutPatch(
+      {
+        tocLeaderStyle: enabled ? activeTocLeaderStyle : 'none',
+      },
+      0,
+    );
+  };
+
+  const handlePatchTocLevel = (
+    level: 1 | 2 | 3,
+    key: keyof BookTocLevelsConfig,
+    patch: Partial<{ visible: boolean; indentMm: number }>,
+  ) => {
+    const currentLevel = resolvedTocFormat.levels[level];
+    const nextLevels: BookTocLevelsConfig = {
+      level1: { ...resolvedTocFormat.levels[1] },
+      level2: { ...resolvedTocFormat.levels[2] },
+      level3: { ...resolvedTocFormat.levels[3] },
+      [key]: {
+        visible: patch.visible ?? currentLevel.visible,
+        indentMm: patch.indentMm ?? currentLevel.indentMm,
+      },
+    };
+    handleSharedLayoutPatch({ tocLevels: nextLevels }, 0);
+  };
 
   const isDisabled = !canEdit || (!isExternallyControlled && !layoutRecord);
 
@@ -806,7 +919,111 @@ export const BookInlineFamilyLayoutInspector: React.FC<
               !currentShowToc && 'opacity-55',
             )}
           >
-            <InspectorSection title="目录样式">
+            <InspectorSection
+              title="格式设置"
+              testId="inline-toc-group-format"
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    { key: 'plain', label: '纯文本', active: !isTocLeaderEnabled },
+                    { key: 'dotted', label: '点线', active: isTocLeaderEnabled },
+                  ] as const
+                ).map((card) => (
+                  <button
+                    key={card.key}
+                    type="button"
+                    data-testid={`inline-toc-preset-${card.key}`}
+                    aria-pressed={card.active}
+                    disabled={isDisabled || !currentShowToc}
+                    onClick={() => handleSelectTocPreset(card.key)}
+                    className={cn(
+                      'flex flex-col items-center gap-1.5 rounded-[10px] border px-2 py-2.5 text-[12px] font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50',
+                      card.active
+                        ? 'border-primary bg-primary/[0.04] text-primary ring-1 ring-primary/20'
+                        : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:border-primary/40',
+                    )}
+                  >
+                    <TocFormatPresetThumbnail variant={card.key} />
+                    <span>{card.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2.5 min-h-[32px]">
+                <Checkbox
+                  id="inline-toc-show-page-numbers"
+                  data-testid="inline-toc-show-page-numbers"
+                  checked={resolvedTocFormat.showPageNumbers}
+                  disabled={isDisabled || !currentShowToc}
+                  onCheckedChange={(checked) =>
+                    handleSharedLayoutPatch(
+                      { tocShowPageNumbers: checked === true },
+                      0,
+                    )
+                  }
+                />
+                <label
+                  htmlFor="inline-toc-show-page-numbers"
+                  className="text-[13px] font-medium text-[#1F293A] dark:text-foreground select-none cursor-pointer"
+                >
+                  显示页码
+                </label>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 min-h-[32px]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Checkbox
+                    id="inline-toc-show-leader"
+                    data-testid="inline-toc-show-leader"
+                    checked={isTocLeaderEnabled}
+                    disabled={
+                      isDisabled ||
+                      !currentShowToc ||
+                      !resolvedTocFormat.showPageNumbers
+                    }
+                    onCheckedChange={(checked) =>
+                      handleToggleTocLeader(checked === true)
+                    }
+                  />
+                  <label
+                    htmlFor="inline-toc-show-leader"
+                    className={cn(
+                      'text-[13px] font-medium text-[#1F293A] dark:text-foreground select-none cursor-pointer truncate',
+                      !resolvedTocFormat.showPageNumbers && 'opacity-50',
+                    )}
+                  >
+                    显示制表符前导符
+                  </label>
+                </div>
+                <select
+                  aria-label="制表符前导符样式"
+                  data-testid="inline-toc-leader-style"
+                  disabled={
+                    isDisabled ||
+                    !currentShowToc ||
+                    !resolvedTocFormat.showPageNumbers ||
+                    !isTocLeaderEnabled
+                  }
+                  value={activeTocLeaderStyle}
+                  onChange={(e) => {
+                    const nextStyle = e.target.value as Exclude<
+                      BookTocLeaderStyle,
+                      'none'
+                    >;
+                    setLastActiveTocLeader(nextStyle);
+                    handleSharedLayoutPatch({ tocLeaderStyle: nextStyle }, 0);
+                  }}
+                  className="h-8 w-[108px] shrink-0 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2 font-mono text-[12px] tracking-wider text-[#1F293A] dark:text-foreground focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 disabled:opacity-50"
+                >
+                  {TOC_LEADER_STYLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <InspectorPropertyRow label="目录排向">
                 <InspectorSegmentedControl
                   testId="inline-toc-group-direction"
@@ -830,7 +1047,11 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                     testId="inline-toc-group-page-num"
                     ariaLabel="页码样式"
                     value={currentTocPageNumLabel}
-                    disabled={isDisabled || !currentShowToc}
+                    disabled={
+                      isDisabled ||
+                      !currentShowToc ||
+                      !resolvedTocFormat.showPageNumbers
+                    }
                     onClick={() =>
                       openChoiceDrill(
                         'inline-toc-page-num',
@@ -855,7 +1076,11 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                   <FormSelect
                     size="sm"
                     aria-label="页码样式"
-                    disabled={isDisabled || !currentShowToc}
+                    disabled={
+                      isDisabled ||
+                      !currentShowToc ||
+                      !resolvedTocFormat.showPageNumbers
+                    }
                     value={currentTocPageNumStyle}
                     onValueChange={(val) =>
                       handleSharedLayoutPatch(
@@ -874,60 +1099,64 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </InspectorSection>
 
             <InspectorSection
-              title="字体字号设置"
-              testId="inline-toc-group-typography"
+              title="标题级别"
+              testId="inline-toc-group-levels"
             >
-              {TOC_TYPOGRAPHY_SLOTS.map((slot) => {
-                const slotVal = resolvedTocTypo[slot.key];
-                const sizeOptions = TOC_FONT_SIZE_OPTIONS.includes(
-                  slotVal.fontSizePt as (typeof TOC_FONT_SIZE_OPTIONS)[number],
+              <div className="flex items-center justify-between text-[12px] font-medium text-muted-foreground pb-0.5">
+                <span>文档标题</span>
+                <span>缩进</span>
+              </div>
+              {TOC_HEADING_LEVELS.map((item) => {
+                const levelSpec = resolvedTocFormat.levels[item.level];
+                const indentOptions = TOC_INDENT_OPTIONS_MM.includes(
+                  levelSpec.indentMm as (typeof TOC_INDENT_OPTIONS_MM)[number],
                 )
-                  ? [...TOC_FONT_SIZE_OPTIONS]
-                  : [...TOC_FONT_SIZE_OPTIONS, slotVal.fontSizePt].sort(
+                  ? [...TOC_INDENT_OPTIONS_MM]
+                  : [...TOC_INDENT_OPTIONS_MM, levelSpec.indentMm].sort(
                       (a, b) => a - b,
                     );
                 return (
                   <div
-                    key={slot.key}
-                    data-testid={`inline-toc-typo-${slot.key}`}
-                    className="flex items-center gap-2 min-h-[32px]"
+                    key={item.key}
+                    data-testid={`inline-toc-level-${item.level}`}
+                    className="flex items-center justify-between gap-2 min-h-[34px]"
                   >
-                    <span className="w-10 shrink-0 text-[13px] font-medium text-[#374151] dark:text-muted-foreground">
-                      {slot.label}
-                    </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Checkbox
+                        id={`inline-toc-level-${item.level}-visible`}
+                        data-testid={`inline-toc-level-${item.level}-visible`}
+                        checked={levelSpec.visible}
+                        disabled={isDisabled || !currentShowToc}
+                        onCheckedChange={(checked) =>
+                          handlePatchTocLevel(item.level, item.key, {
+                            visible: checked === true,
+                          })
+                        }
+                      />
+                      <label
+                        htmlFor={`inline-toc-level-${item.level}-visible`}
+                        className="text-[13px] font-medium text-[#1F293A] dark:text-foreground select-none cursor-pointer"
+                      >
+                        {item.label}
+                      </label>
+                    </div>
                     <select
-                      aria-label={`目录${slot.label}字体`}
-                      data-testid={`inline-toc-typo-${slot.key}-font`}
-                      disabled={isDisabled || !currentShowToc}
-                      value={slotVal.fontFamily}
+                      aria-label={`${item.label}缩进`}
+                      data-testid={`inline-toc-level-${item.level}-indent`}
+                      disabled={
+                        isDisabled || !currentShowToc || !levelSpec.visible
+                      }
+                      value={String(levelSpec.indentMm)}
                       onChange={(e) =>
-                        handlePatchTocTypography(slot.key, {
-                          fontFamily: e.target.value as BookFontFamily,
+                        handlePatchTocLevel(item.level, item.key, {
+                          indentMm: Number(e.target.value),
                         })
                       }
-                      className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2 text-[12.5px] font-medium text-[#1F293A] dark:text-foreground focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 disabled:opacity-50"
+                      className="h-8 w-[92px] shrink-0 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2 text-[12.5px] font-medium text-[#1F293A] dark:text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 disabled:opacity-50"
                     >
-                      {FONT_OPTIONS.map((f) => (
-                        <option key={f.value} value={f.value}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label={`目录${slot.label}字号`}
-                      data-testid={`inline-toc-typo-${slot.key}-size`}
-                      disabled={isDisabled || !currentShowToc}
-                      value={slotVal.fontSizePt}
-                      onChange={(e) =>
-                        handlePatchTocTypography(slot.key, {
-                          fontSizePt: Number(e.target.value),
-                        })
-                      }
-                      className="h-8 w-[70px] shrink-0 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-1.5 text-[12.5px] font-medium text-[#1F293A] dark:text-foreground tabular-nums focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 disabled:opacity-50"
-                    >
-                      {sizeOptions.map((pt) => (
-                        <option key={pt} value={pt}>
-                          {pt}pt
+                      {indentOptions.map((mm) => (
+                        <option key={mm} value={String(mm)}>
+                          {mm}mm
                         </option>
                       ))}
                     </select>

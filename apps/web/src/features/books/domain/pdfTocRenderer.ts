@@ -6,6 +6,7 @@ import {
   getBookFontStack as getCanvasFontFamily,
   mapVerticalPunctuation,
   ptToPx,
+  resolveTocFormat,
   resolveTocTypography,
   tokenizeVerticalRegisterText,
   type ContentBox,
@@ -31,6 +32,18 @@ export function drawTocPage(
   const secondary = '#332e2a';
   const muted = '#5c544d';
   const tocTypo = scene.typography ?? resolveTocTypography(layout);
+  const tocFormat = scene.format ?? resolveTocFormat(layout);
+  const showPageNumbers = tocFormat.showPageNumbers;
+  const leaderStyle = showPageNumbers ? tocFormat.leaderStyle : 'none';
+  const applyLeaderDash = (isVert: boolean) => {
+    if (leaderStyle === 'solid') {
+      ctx.setLineDash([]);
+    } else if (leaderStyle === 'dashed') {
+      ctx.setLineDash(isVert ? [4, 3] : [6, 4]);
+    } else {
+      ctx.setLineDash(isVert ? [1.5, 2.5] : [2, 4]);
+    }
+  };
   const titleFontStack = layout.tocTypography?.title?.fontFamily
     ? getCanvasFontFamily(tocTypo.title.fontFamily)
     : direction === 'vertical'
@@ -89,21 +102,24 @@ export function drawTocPage(
           ? volFont
           : itemFont;
 
+      const entryTopY = titleTopY + Math.round((entry.indentMm ?? 0) * pxPerMm);
       // 底部页码底端对齐（中文个位齐底；阿拉伯数字按 GB/T 15835 §13 顺时针转 90°）
       const pageText = mapVerticalPunctuation(
         entry.verticalPageLabel ??
           formatVerticalTocPageNo(entry.pageNo, layout.pageNumberStyle),
       );
       const pageTokens = tokenizeVerticalRegisterText(pageText);
-      const pageTotalH = measureVerticalTokensHeight(pageTokens, pageStep);
+      const pageTotalH = showPageNumbers
+        ? measureVerticalTokensHeight(pageTokens, pageStep)
+        : 0;
       const pageTopEdgeY = bottomEdgeY - pageTotalH;
 
-      // 全部条目顶部齐平，自适应步距并在超长时用「︙」截断
+      // 按层级缩进顶部定位，自适应步距并在超长时用「︙」截断
       const rawTitleTokens = tokenizeVerticalRegisterText(
         mapVerticalPunctuation(entry.title),
       );
-      const maxTitleEndY = pageTopEdgeY - 12;
-      const availTitleH = Math.max(curFont, maxTitleEndY - titleTopY);
+      const maxTitleEndY = showPageNumbers ? pageTopEdgeY - 12 : bottomEdgeY;
+      const availTitleH = Math.max(curFont, maxTitleEndY - entryTopY);
       const defaultStep = curFont * 1.22;
       const minStep = curFont * 1.02;
       const rawWeight = measureVerticalTokensHeight(rawTitleTokens, 1);
@@ -138,38 +154,40 @@ export function drawTocPage(
         ctx,
         titleTokens,
         colX,
-        titleTopY,
+        entryTopY,
         maxTitleEndY + 2,
         curFont,
         titleStep,
       );
 
-      // 中段细密竖向点线导引
-      const leaderStartY = titleBottomEdgeY + 4;
-      const leaderEndY = pageTopEdgeY - 4;
-      if (leaderEndY > leaderStartY + 10) {
-        ctx.save();
-        ctx.strokeStyle = '#5c544d';
-        ctx.lineWidth = 0.9;
-        ctx.setLineDash([1.5, 2.5]);
-        ctx.beginPath();
-        ctx.moveTo(colX, leaderStartY);
-        ctx.lineTo(colX, leaderEndY);
-        ctx.stroke();
-        ctx.restore();
-      }
+      if (showPageNumbers) {
+        // 中段竖向前导符（点线/虚线/实线；纯文本模式不绘制）
+        const leaderStartY = titleBottomEdgeY + 4;
+        const leaderEndY = pageTopEdgeY - 4;
+        if (leaderStyle !== 'none' && leaderEndY > leaderStartY + 10) {
+          ctx.save();
+          ctx.strokeStyle = '#5c544d';
+          ctx.lineWidth = 0.9;
+          applyLeaderDash(true);
+          ctx.beginPath();
+          ctx.moveTo(colX, leaderStartY);
+          ctx.lineTo(colX, leaderEndY);
+          ctx.stroke();
+          ctx.restore();
+        }
 
-      ctx.fillStyle = '#2c2724';
-      ctx.font = `400 ${itemFont}px ${entryFontStack}`;
-      drawVerticalTokensColumn(
-        ctx,
-        pageTokens,
-        colX,
-        pageTopEdgeY,
-        bottomEdgeY + 2,
-        itemFont,
-        pageStep,
-      );
+        ctx.fillStyle = '#2c2724';
+        ctx.font = `400 ${itemFont}px ${entryFontStack}`;
+        drawVerticalTokensColumn(
+          ctx,
+          pageTokens,
+          colX,
+          pageTopEdgeY,
+          bottomEdgeY + 2,
+          itemFont,
+          pageStep,
+        );
+      }
       colX -= colStep;
     }
     return;
@@ -193,40 +211,43 @@ export function drawTocPage(
   }
 
   const rowStep = Math.round(volFont * 1.9);
-  const indentPx = Math.round(itemFont * 1.6);
   for (const entry of entries) {
     if (y > box.y + box.h - 12) break;
     const isVol = entry.level === 1;
     const curFont = isVol ? volFont : itemFont;
-    const indent = isVol ? 0 : indentPx;
+    const indent = Math.round((entry.indentMm ?? 0) * pxPerMm);
     const rowFontStack = isVol ? chapterFontStack : entryFontStack;
     ctx.fillStyle = isVol ? ink : secondary;
     ctx.font = `${isVol ? 700 : 400} ${curFont}px ${rowFontStack}`;
     ctx.textAlign = 'left';
     ctx.fillText(entry.title, box.x + indent, y);
 
-    const pageStr = entry.pageNumberLabel;
-    ctx.fillStyle = muted;
-    ctx.font = `400 ${itemFont}px ${entryFontStack}`;
-    ctx.textAlign = 'right';
-    ctx.fillText(pageStr, box.x + box.w, y);
+    if (showPageNumbers) {
+      const pageStr = entry.pageNumberLabel;
+      ctx.fillStyle = muted;
+      ctx.font = `400 ${itemFont}px ${entryFontStack}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(pageStr, box.x + box.w, y);
 
-    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${rowFontStack}`;
-    const titleW = ctx.measureText(entry.title).width;
-    ctx.font = `400 ${itemFont}px ${entryFontStack}`;
-    const pageW = ctx.measureText(pageStr).width;
-    const lineStart = box.x + indent + titleW + 12;
-    const lineEnd = box.x + box.w - pageW - 12;
-    if (lineEnd > lineStart + 10) {
-      ctx.save();
-      ctx.strokeStyle = '#c8bfb5';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 5]);
-      ctx.beginPath();
-      ctx.moveTo(lineStart, y - curFont * 0.3);
-      ctx.lineTo(lineEnd, y - curFont * 0.3);
-      ctx.stroke();
-      ctx.restore();
+      if (leaderStyle !== 'none') {
+        ctx.font = `${isVol ? 700 : 400} ${curFont}px ${rowFontStack}`;
+        const titleW = ctx.measureText(entry.title).width;
+        ctx.font = `400 ${itemFont}px ${entryFontStack}`;
+        const pageW = ctx.measureText(pageStr).width;
+        const lineStart = box.x + indent + titleW + 12;
+        const lineEnd = box.x + box.w - pageW - 12;
+        if (lineEnd > lineStart + 10) {
+          ctx.save();
+          ctx.strokeStyle = '#c8bfb5';
+          ctx.lineWidth = 1;
+          applyLeaderDash(false);
+          ctx.beginPath();
+          ctx.moveTo(lineStart, y - curFont * 0.3);
+          ctx.lineTo(lineEnd, y - curFont * 0.3);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
     y += rowStep;
   }

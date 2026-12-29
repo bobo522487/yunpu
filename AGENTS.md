@@ -33,3 +33,8 @@ Single-context 布局：统一术语表位于仓库根目录 `GLOSSARY.md`，架
 - **色彩单一真相源**：四套令牌（「青灰[默认] / 暖宣」×「浅色[默认] / 深色」）均由 `packages/design-tokens/tokens.json` 生成，深色卡片靠明度阶梯与 `1rpx` 内分割线区分，禁止手写硬编码色值或叠加厚重外框/阴影。
 - **置外分组与双模板列表行**：分组标题置卡片外部上方（无装饰图标），列表行严格收口为「一级入口行（左图标 + 单行标题 + 可选摘要/角标）」与「二级键值/单选行（左标签 + 右值/勾选）」，最小行高 `104rpx`，统一配置 `hover-class="list-row-hover"`。
 - **微信原生栏位**：保持原生导航栏与原生 TabBar，由 `lib/theme.js` 同步色彩。
+
+### Fast PR & Auto-Merge workflow（极速提交流程，见 ADR-0215）
+
+- **本地仅做增量预检**：提交前只跑改动域的快速校验（如改动前端跑 `pnpm --filter @yunpu/web typecheck` + 受影响的单测文件；改动后端跑 `pnpm run lint:api` + 受影响的测试文件），不再在每次提交前本地阻塞等待全量 `test:unit`，全量回归交由并行 CI（`ci-gate`）兜底。
+- **PR 挂 Auto-Merge 即脱手**：推送分支并创建 PR 后立即执行 `gh pr merge <num> --auto --squash --delete-branch`，由 GitHub 在 `ci-gate` 通过后自动合入 `main` 并清理远端分支；默认不再阻塞轮询等待 CI，仅在用户要求盯 CI 或 CI 失败时介入修复。

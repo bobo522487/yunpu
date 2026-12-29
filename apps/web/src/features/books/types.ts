@@ -118,7 +118,7 @@ export interface CompiledTocEntry {
   title: string;
   sectionLabel: string;
   pageNo: number;
-  level: 1 | 2;
+  level: 1 | 2 | 3;
 }
 
 export interface EulerGridColumnSpan {

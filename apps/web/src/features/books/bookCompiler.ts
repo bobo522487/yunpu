@@ -171,7 +171,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         title: leaf.displayTitle,
         sectionLabel: volumeTitle,
         pageNo,
-        level: (chapterTitle ? 2 : 1) as 1 | 2,
+        level: (chapterTitle ? 3 : 2) as 1 | 2 | 3,
       };
       if (sectionCode === 'preface') {
         prefaceTocEntries.push(entry);

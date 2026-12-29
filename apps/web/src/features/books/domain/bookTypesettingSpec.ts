@@ -13,7 +13,11 @@ import {
   type PageMarginsMm,
 } from '@yunpu/book-engine';
 import { toChineseNumeral } from '@yunpu/genealogy-core';
-import type { BookTocPageNumberStyle } from '@yunpu/shared';
+import type {
+  BookTocLeaderStyle,
+  BookTocLevelsConfig,
+  BookTocPageNumberStyle,
+} from '@yunpu/shared';
 import type { BookLayoutConfig, BookPaperSize } from '../types';
 import type { BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
@@ -133,6 +137,78 @@ export interface ResolvedTocTypography {
   title: ResolvedTocTextStyle;
   chapter: ResolvedTocTextStyle;
   entry: ResolvedTocTextStyle;
+}
+
+export const TOC_INDENT_OPTIONS_MM = [0, 6.3, 12.7, 16, 20] as const;
+
+export interface ResolvedTocLevelSpec {
+  visible: boolean;
+  indentMm: number;
+}
+
+export interface ResolvedTocFormat {
+  showPageNumbers: boolean;
+  leaderStyle: BookTocLeaderStyle;
+  levels: {
+    1: ResolvedTocLevelSpec;
+    2: ResolvedTocLevelSpec;
+    3: ResolvedTocLevelSpec;
+  };
+}
+
+export const DEFAULT_TOC_LEVEL_SPECS: Readonly<ResolvedTocFormat['levels']> = {
+  1: { visible: true, indentMm: 0 },
+  2: { visible: true, indentMm: 6.3 },
+  3: { visible: true, indentMm: 12.7 },
+};
+
+/** 解析目录格式设置（显隐页码、前导符线型、1/2/3 级标题显隐与缩进，ADR-0216）。 */
+export function resolveTocFormat(
+  layout: Pick<
+    BookLayoutConfig,
+    'tocShowPageNumbers' | 'tocLeaderStyle' | 'tocLevels'
+  >,
+): ResolvedTocFormat {
+  const showPageNumbers = layout.tocShowPageNumbers !== false;
+  const rawLeader = layout.tocLeaderStyle;
+  const leaderStyle: BookTocLeaderStyle =
+    rawLeader === 'none' ||
+    rawLeader === 'dotted' ||
+    rawLeader === 'dashed' ||
+    rawLeader === 'solid'
+      ? rawLeader
+      : 'dotted';
+
+  const rawLevels: BookTocLevelsConfig | undefined = layout.tocLevels;
+  const clampIndent = (val: number | undefined, fallback: number): number =>
+    typeof val === 'number' && Number.isFinite(val)
+      ? Math.max(0, Math.min(40, val))
+      : fallback;
+
+  return {
+    showPageNumbers,
+    leaderStyle,
+    levels: {
+      1: {
+        visible: rawLevels?.level1?.visible !== false,
+        indentMm: clampIndent(rawLevels?.level1?.indentMm, DEFAULT_TOC_LEVEL_SPECS[1].indentMm),
+      },
+      2: {
+        visible: rawLevels?.level2?.visible !== false,
+        indentMm: clampIndent(rawLevels?.level2?.indentMm, DEFAULT_TOC_LEVEL_SPECS[2].indentMm),
+      },
+      3: {
+        visible: rawLevels?.level3?.visible !== false,
+        indentMm: clampIndent(rawLevels?.level3?.indentMm, DEFAULT_TOC_LEVEL_SPECS[3].indentMm),
+      },
+    },
+  };
+}
+
+export function clampTocLevel(level: number | undefined): 1 | 2 | 3 {
+  if (level === 1) return 1;
+  if (level === 3) return 3;
+  return 2;
 }
 
 export function resolveTocTypography(

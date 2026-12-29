@@ -584,6 +584,30 @@ export const BookTocTypographySchema = z.object({
 });
 export type BookTocTypography = z.infer<typeof BookTocTypographySchema>;
 
+/** 目录制表符前导符样式（ADR-0216）：none=纯文本无前导符，dotted=点线，dashed=虚线，solid=实线 */
+export const BOOK_TOC_LEADER_STYLES = [
+  "none",
+  "dotted",
+  "dashed",
+  "solid",
+] as const;
+export type BookTocLeaderStyle = (typeof BOOK_TOC_LEADER_STYLES)[number];
+
+/** 目录单级标题配置（显隐开关 + 缩进毫米数，ADR-0216） */
+export const BookTocLevelConfigSchema = z.object({
+  visible: z.boolean().optional(),
+  indentMm: z.coerce.number().min(0).max(40).optional(),
+});
+export type BookTocLevelConfig = z.infer<typeof BookTocLevelConfigSchema>;
+
+/** 目录 1/2/3 级标题配置（ADR-0216） */
+export const BookTocLevelsConfigSchema = z.object({
+  level1: BookTocLevelConfigSchema.optional(),
+  level2: BookTocLevelConfigSchema.optional(),
+  level3: BookTocLevelConfigSchema.optional(),
+});
+export type BookTocLevelsConfig = z.infer<typeof BookTocLevelsConfigSchema>;
+
 /** 单册谱书可选体例/版式覆写（ADR-0171）：新建选不同谱例或单册微调时存入 publishingMeta，缺省继承家族默认母版。 */
 export const BookLayoutOverrideSchema = z.object({
   bindingStyle: z.enum(BOOK_BINDING_STYLES).optional(),
@@ -600,6 +624,9 @@ export const BookLayoutOverrideSchema = z.object({
   showToc: z.boolean().optional(),
   tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   tocPageNumberStyle: z.enum(BOOK_TOC_PAGE_NUMBER_STYLES).optional(),
+  tocShowPageNumbers: z.boolean().optional(),
+  tocLeaderStyle: z.enum(BOOK_TOC_LEADER_STYLES).optional(),
+  tocLevels: BookTocLevelsConfigSchema.optional(),
   tocTypography: BookTocTypographySchema.optional(),
   articleDirection: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
@@ -730,6 +757,9 @@ export const BookLayoutConfigSchema = z.object({
   showToc: z.boolean().optional(),
   tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   tocPageNumberStyle: z.enum(BOOK_TOC_PAGE_NUMBER_STYLES).optional(),
+  tocShowPageNumbers: z.boolean().optional(),
+  tocLeaderStyle: z.enum(BOOK_TOC_LEADER_STYLES).optional(),
+  tocLevels: BookTocLevelsConfigSchema.optional(),
   tocTypography: BookTocTypographySchema.optional(),
   /** 谱文默认排向（ADR-0185）：与装订方式解耦；缺省按欧/苏竖排、现代/精装横排回退 */
   articleDirection: z.enum(BOOK_WRITING_DIRECTIONS).optional(),

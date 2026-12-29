@@ -60,6 +60,16 @@ export const CompiledPageBody: React.FC<{
     const entries = body.entries;
     const isVertical = body.direction === 'vertical';
     const tocTypo = body.typography;
+    const showPageNumbers = body.format?.showPageNumbers !== false;
+    const leaderStyle = showPageNumbers
+      ? (body.format?.leaderStyle ?? 'dotted')
+      : 'none';
+    const leaderBorderStyle =
+      leaderStyle === 'dashed'
+        ? 'border-dashed'
+        : leaderStyle === 'solid'
+          ? 'border-solid'
+          : 'border-dotted';
     const titleStyle: React.CSSProperties = tocTypo
       ? {
           fontFamily: tocTypo.title.fontStack,
@@ -84,6 +94,7 @@ export const CompiledPageBody: React.FC<{
         <div
           className="h-full px-2 py-2.5 flex flex-row-reverse items-stretch overflow-hidden"
           data-toc-direction="vertical"
+          data-toc-leader={leaderStyle}
         >
           {body.heading ? (
             <div className="w-[42px] shrink-0 ml-2.5 flex flex-col items-center pt-[18%]">
@@ -109,6 +120,7 @@ export const CompiledPageBody: React.FC<{
             <div className="flex-1 min-w-0 h-full flex flex-row-reverse items-stretch gap-x-1.5 overflow-hidden">
               {entries.map((entry) => {
                 const isVolume = entry.level === 1;
+                const indentMm = entry.indentMm ?? 0;
                 const vPageLabel =
                   entry.verticalPageLabel ??
                   formatVerticalTocPageNo(entry.pageNo, pageNumberStyle);
@@ -123,25 +135,34 @@ export const CompiledPageBody: React.FC<{
                       style={{
                         writingMode: 'vertical-rl',
                         textOrientation: 'mixed',
+                        paddingTop: indentMm > 0 ? `${indentMm}mm` : undefined,
                         ...(isVolume ? chapterStyle : entryStyle),
                       }}
                     >
                       {mapVerticalPunctuation(entry.title)}
                     </span>
-                    <span
-                      className="flex-1 min-h-[10px] my-2 border-l border-dotted border-[#6b635b]/80"
-                      aria-hidden="true"
-                    />
-                    <span
-                      className="shrink-0 text-[11.5px] text-[#3a332d] leading-[1.18] tracking-[0.08em] tabular-nums"
-                      style={{
-                        writingMode: 'vertical-rl',
-                        textOrientation: 'mixed',
-                        ...entryStyle,
-                      }}
-                    >
-                      {mapVerticalPunctuation(vPageLabel)}
-                    </span>
+                    {showPageNumbers ? (
+                      <>
+                        {leaderStyle !== 'none' ? (
+                          <span
+                            className={`flex-1 min-h-[10px] my-2 border-l ${leaderBorderStyle} border-[#6b635b]/80`}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <span className="flex-1 min-h-[10px]" aria-hidden="true" />
+                        )}
+                        <span
+                          className="shrink-0 text-[11.5px] text-[#3a332d] leading-[1.18] tracking-[0.08em] tabular-nums"
+                          style={{
+                            writingMode: 'vertical-rl',
+                            textOrientation: 'mixed',
+                            ...entryStyle,
+                          }}
+                        >
+                          {mapVerticalPunctuation(vPageLabel)}
+                        </span>
+                      </>
+                    ) : null}
                   </>
                 );
 
@@ -174,7 +195,7 @@ export const CompiledPageBody: React.FC<{
     }
 
     return (
-      <div className="h-full flex flex-col">
+      <div className="h-full flex flex-col" data-toc-leader={leaderStyle}>
         {body.heading ? (
           <h2
             style={titleStyle}
@@ -193,6 +214,7 @@ export const CompiledPageBody: React.FC<{
           <div className="space-y-1.5 text-[13px]">
             {entries.map((entry) => {
               const isVolume = entry.level === 1;
+              const indentMm = entry.indentMm ?? 0;
               const rowContent = (
                 <>
                   <span
@@ -201,12 +223,24 @@ export const CompiledPageBody: React.FC<{
                   >
                     {entry.title}
                   </span>
-                  <span
-                    className="tabular-nums shrink-0 ml-3"
-                    style={entryStyle}
-                  >
-                    {entry.pageNumberLabel}
-                  </span>
+                  {showPageNumbers ? (
+                    <>
+                      {leaderStyle !== 'none' ? (
+                        <span
+                          className={`flex-1 mx-2 border-b ${leaderBorderStyle} border-current/30 translate-y-[-2px]`}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="flex-1" aria-hidden="true" />
+                      )}
+                      <span
+                        className="tabular-nums shrink-0"
+                        style={entryStyle}
+                      >
+                        {entry.pageNumberLabel}
+                      </span>
+                    </>
+                  ) : null}
                 </>
               );
 
@@ -216,8 +250,10 @@ export const CompiledPageBody: React.FC<{
                     key={entry.key}
                     type="button"
                     onClick={() => onJumpToPage(entry.pageNo)}
-                    style={{ paddingLeft: entry.level === 2 ? '18px' : '0' }}
-                    className="w-full flex items-center justify-between py-1 border-b border-dotted border-current/25 hover:text-primary transition-colors text-left cursor-pointer"
+                    style={{
+                      paddingLeft: indentMm > 0 ? `${indentMm}mm` : '0',
+                    }}
+                    className="w-full flex items-center py-1 hover:text-primary transition-colors text-left cursor-pointer"
                   >
                     {rowContent}
                   </button>
@@ -227,8 +263,10 @@ export const CompiledPageBody: React.FC<{
               return (
                 <div
                   key={entry.key}
-                  style={{ paddingLeft: entry.level === 2 ? '18px' : '0' }}
-                  className="flex items-center justify-between py-1 border-b border-dotted border-current/25"
+                  style={{
+                    paddingLeft: indentMm > 0 ? `${indentMm}mm` : '0',
+                  }}
+                  className="flex items-center py-1"
                 >
                   {rowContent}
                 </div>

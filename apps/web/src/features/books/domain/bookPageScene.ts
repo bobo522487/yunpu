@@ -62,7 +62,10 @@ import {
   EDITOR_CSS_PX_PER_MM,
   formatCompactPageNo,
   formatTocPageNumber,
+  clampTocLevel,
+  resolveTocFormat,
   resolveTocTypography,
+  type ResolvedTocFormat,
   type ResolvedTocTypography,
   normalizeBookArticleHtml,
   resolveArticleMetrics,
@@ -115,6 +118,7 @@ export interface TocSceneEntry {
   pageNumberLabel: string;
   verticalPageLabel?: string;
   showSectionPrefix: boolean;
+  indentMm?: number;
 }
 
 export interface TocPageScene {
@@ -123,6 +127,7 @@ export interface TocPageScene {
   isModernStyle: boolean;
   direction: 'vertical' | 'horizontal';
   typography?: ResolvedTocTypography;
+  format?: ResolvedTocFormat;
   entries: TocSceneEntry[];
 }
 
@@ -465,23 +470,30 @@ export function buildPageRenderScene(options: {
         ? rawExplicit
         : '目录';
     const tocTypography = resolveTocTypography(layout);
+    const tocFormat = resolveTocFormat(layout);
     body = {
       kind: 'toc',
       heading,
       isModernStyle: isModernMode,
       direction: resolved.tocStyle,
       typography: tocTypography,
-      entries: rawEntries.map((entry) => {
-        const pageLabel = layout.tocPageNumberStyle
-          ? formatTocPageNumber(entry.pageNo, layout.tocPageNumberStyle)
-          : formatPageNumberLabel(entry.pageNo, pageNumberStyle);
-        return {
-          ...entry,
-          pageNumberLabel: pageLabel,
-          verticalPageLabel: pageLabel,
-          showSectionPrefix: false,
-        };
-      }),
+      format: tocFormat,
+      entries: rawEntries
+        .filter((entry) => tocFormat.levels[clampTocLevel(entry.level)].visible)
+        .map((entry) => {
+          const clampedLevel = clampTocLevel(entry.level);
+          const pageLabel = layout.tocPageNumberStyle
+            ? formatTocPageNumber(entry.pageNo, layout.tocPageNumberStyle)
+            : formatPageNumberLabel(entry.pageNo, pageNumberStyle);
+          return {
+            ...entry,
+            level: clampedLevel,
+            pageNumberLabel: pageLabel,
+            verticalPageLabel: pageLabel,
+            showSectionPrefix: false,
+            indentMm: tocFormat.levels[clampedLevel].indentMm,
+          };
+        }),
     };
   } else if (vm.type === 'canvas_page') {
     body = {

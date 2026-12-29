@@ -380,13 +380,16 @@ export function buildLiveLayoutPreviewPages(
     banxinTitle: '',
     title: '目录',
     tocEntries: [
-      { title: '凡例与修谱纪要', sectionLabel: '卷首', level: 1, pageNo: 1 },
-      { title: '族丁笔画检索表', sectionLabel: '世系', level: 1, pageNo: 2 },
-      { title: '世系吊线图（一至六世）', sectionLabel: '世系', level: 1, pageNo: 3 },
-      { title: '世系吊线图（续页）', sectionLabel: '世系', level: 2, pageNo: 4 },
-      { title: '世系行传（十八世）', sectionLabel: '世系', level: 1, pageNo: 5 },
-      { title: '世系行传（十九世）', sectionLabel: '世系', level: 2, pageNo: 6 },
-      { title: '家训族规与字辈派语', sectionLabel: '附录', level: 1, pageNo: 12 },
+      { title: '卷首', sectionLabel: '卷首', level: 1, pageNo: 1 },
+      { title: '凡例与修谱纪要', sectionLabel: '卷首', level: 2, pageNo: 1 },
+      { title: '世系', sectionLabel: '世系', level: 1, pageNo: 2 },
+      { title: '族丁笔画检索表', sectionLabel: '世系', level: 2, pageNo: 2 },
+      { title: '世系吊线图（一至六世）', sectionLabel: '世系', level: 2, pageNo: 3 },
+      { title: '世系吊线图（续页）', sectionLabel: '世系', level: 3, pageNo: 4 },
+      { title: '世系行传（十八世）', sectionLabel: '世系', level: 2, pageNo: 5 },
+      { title: '世系行传（十九世）', sectionLabel: '世系', level: 3, pageNo: 6 },
+      { title: '附录', sectionLabel: '附录', level: 1, pageNo: 12 },
+      { title: '家训族规与字辈派语', sectionLabel: '附录', level: 2, pageNo: 12 },
     ],
   };
 

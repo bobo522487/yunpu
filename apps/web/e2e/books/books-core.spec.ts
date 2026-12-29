@@ -53,6 +53,14 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
     await page.reload();
     await expect(pagesTree).toBeVisible({ timeout: 15_000 });
 
+    const newBookRow = page
+      .locator('[role="treeitem"]', { hasText: newBookName })
+      .first()
+      .locator('[data-slot="tree-row"]')
+      .first();
+    await expect(newBookRow).toBeVisible({ timeout: 15_000 });
+    await newBookRow.hover();
+
     const addContentBtn = page.getByRole('button', {
       name: `向「${newBookName}」添加内容`,
     });

@@ -232,10 +232,9 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
       `/projects/${demoProjectId}/settings?section=settings&focus=general`,
     );
 
-    // 侧边栏应完整展示 12 个生成设置子项（含封面/扉页/目录/封底）
+    // 侧边栏应完整展示 11 个生成设置子项（全局已合并字体，含封面/扉页/目录/封底）
     for (const focus of [
       'general',
-      'style',
       'cover',
       'cover_inside',
       'title_page',
@@ -252,7 +251,7 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
       ).toBeVisible({ timeout: 15_000 });
     }
 
-    // 样式页恢复默认谱书信息与版式体例完整控件
+    // 全局页展示谱书信息、全书体例与字体设置完整控件
     await expect(
       page.getByTestId('family-generation-section-general'),
     ).toBeVisible();

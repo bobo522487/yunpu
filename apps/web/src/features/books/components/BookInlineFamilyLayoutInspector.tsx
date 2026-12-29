@@ -27,6 +27,7 @@ import {
   InspectorPropertyRow,
   InspectorSection,
   InspectorSegmentedControl,
+  InspectorSwitchRow,
 } from '@/components/ui/inspector-primitives';
 import { cn } from '@/lib/utils';
 import { ApiError, errorMessage } from '../../../lib/api';
@@ -824,6 +825,17 @@ export const BookInlineFamilyLayoutInspector: React.FC<
               )}
             </InspectorPropertyRow>
 
+            <InspectorSwitchRow
+              id="inline-header-show-hall"
+              label="显示堂号"
+              testId="header-show-hall-switch"
+              disabled={isDisabled}
+              checked={Boolean(composedLayout.showHallName)}
+              onCheckedChange={(checked) =>
+                handleSharedLayoutPatch({ showHallName: checked }, 0)
+              }
+            />
+
             <InspectorPropertyRow label="页码样式">
               {drill ? (
                 <InspectorDrillButton
@@ -873,7 +885,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
           <BookLayoutSettingsPanel
             embedded
             sharedOnly
-            visibleSections={mode === 'general' ? ['general'] : ['general', 'style']}
+            visibleSections={['style']}
             book={panelBook}
             onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
             disabled={isDisabled}

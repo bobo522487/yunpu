@@ -75,7 +75,7 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
       }),
     );
     expect(globalHtml).toContain('data-testid="family-settings-section-global"');
-    expect(globalHtml).toContain('默认谱书信息');
+    expect(globalHtml).toContain('谱书信息');
     expect(globalHtml).toContain('现代横排');
     expect(globalHtml).toContain('欧式竖排');
     expect(globalHtml).toContain('欧式横排');
@@ -168,4 +168,36 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
     expect(resolvePreviewPageForContextSection(samplePages, 'back_cover')).toBe(10);
   });
 
+});
+
+describe('BookStyleWorkbench (ADR-0217: 3-pane book-editor layout, 全局 consolidation & cover switches)', () => {
+  it('places preview stage before right inspector pane and renders cover visibility switches instead of duplicate inputs', () => {
+    const source: FamilyWorkbenchSource = {
+      scope: 'family',
+      entityKey: 'p-adr0217',
+      projectId: 'p-adr0217',
+      familyName: '清河张氏',
+      hallName: '百忍堂',
+      junwang: '清河郡',
+      initialLayout: { ...DEFAULT_FAMILY_LAYOUT },
+      persist: vi.fn().mockResolvedValue(true),
+    };
+    const coverHtml = renderToStaticMarkup(
+      React.createElement(BookStyleWorkbench, {
+        source,
+        canEdit: true,
+        controlledFamilyFocus: 'cover',
+        uploadAsset: noopUpload,
+      }),
+    );
+    expect(coverHtml.indexOf('data-testid="unified-preview-stage"')).toBeLessThan(
+      coverHtml.indexOf('data-testid="family-settings-contextual-edit-pane"'),
+    );
+    expect(coverHtml).toContain('family-fm-showCoverBookName');
+    expect(coverHtml).toContain('family-fm-showCoverVolumeNo');
+    expect(coverHtml).toContain('family-fm-showCoverVolumeTitle');
+    expect(coverHtml).toContain('family-fm-showCoverCompilationDate');
+    expect(coverHtml).toContain('family-fm-showCoverEditionRound');
+    expect(coverHtml).not.toContain('family-fm-book-name');
+  });
 });

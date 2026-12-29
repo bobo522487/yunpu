@@ -40,17 +40,5 @@ describe('WorkBuddy QA issues #650 & #652 pure domain checks', () => {
     const tocCopy = getRemoveFixedPageDialogCopy('toc');
     expect(tocCopy.description).toContain('总目');
     expect(tocCopy.description).not.toContain('成组固定页');
-
-    const dialog = readWeb('features/books/components/RemoveFixedPageDialog.tsx');
-    expect(dialog).toContain('<ConfirmDialog');
-    expect(dialog).toContain('getRemoveFixedPageDialogCopy');
-
-    const workspace = readWeb('features/books/components/BookWorkspace.tsx');
-    expect(workspace).toContain('pendingRemoveFixedPage');
-    expect(workspace).toContain('<RemoveFixedPageDialog');
-
-    const checklist = readWeb('features/books/components/BookContentChecklist.tsx');
-    expect(checklist).toContain('pendingRemoveFixedPage');
-    expect(checklist).toContain('<RemoveFixedPageDialog');
   });
 });

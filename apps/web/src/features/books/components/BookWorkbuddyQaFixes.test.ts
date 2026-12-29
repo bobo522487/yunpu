@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { listCanvasComponentSpecs } from '../domain/bookCanvasComponentRegistry';
 import { extractFlipReaderToc } from '../domain/bookFlipReaderModel';
+import { getRemoveFixedPageDialogCopy } from '../domain/bookCatalog';
 
 describe('WorkBuddy QA issues #650 & #652 pure domain checks', () => {
   it('#650 enforces ADR-0105 copy restraint in canvas component registry placeholders', () => {
@@ -20,5 +21,24 @@ describe('WorkBuddy QA issues #650 & #652 pure domain checks', () => {
     );
     expect(toc.some((item) => item.label === '牌记')).toBe(false);
     expect(toc.some((item) => item.label === '扉页（反面）')).toBe(true);
+  });
+
+  it('#656 gates remove_fixed_page behind ConfirmDialog and explicitly names grouped cover pages', () => {
+    const coverCopy = getRemoveFixedPageDialogCopy('cover');
+    expect(coverCopy.title).toContain('封面');
+    expect(coverCopy.description).toContain('封面（封一）');
+    expect(coverCopy.description).toContain('内页（封二）');
+
+    const titleCopy = getRemoveFixedPageDialogCopy('title_page');
+    expect(titleCopy.description).toContain('扉页（正面）');
+    expect(titleCopy.description).toContain('版权牌记（反面）');
+
+    const backCopy = getRemoveFixedPageDialogCopy('back_cover');
+    expect(backCopy.description).toContain('内页（封三）');
+    expect(backCopy.description).toContain('封底（封四）');
+
+    const tocCopy = getRemoveFixedPageDialogCopy('toc');
+    expect(tocCopy.description).toContain('总目');
+    expect(tocCopy.description).not.toContain('成组固定页');
   });
 });

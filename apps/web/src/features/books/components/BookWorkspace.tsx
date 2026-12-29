@@ -58,6 +58,7 @@ import { BookSidebarComponentTree } from './BookSidebarComponentTree';
 import { type BookUnifiedReaderStageHandle } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
 import { BookWidgetPaletteModal } from './BookWidgetPaletteModal';
+import { RemoveFixedPageDialog } from './RemoveFixedPageDialog';
 import {
   BookWorkspaceMobileBar,
   BookWorkspaceTopBar,
@@ -115,6 +116,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     useFamilyLayoutConfigQuery(activeProjectId);
 
   const [activePreviewPages, setActivePreviewPages] = useState<number[]>([1]);
+  const [pendingRemoveFixedPage, setPendingRemoveFixedPage] = useState<FixedBookPageKey | null>(null);
   const stageHandleRef = useRef<BookUnifiedReaderStageHandle | null>(null);
   const lastRestoredNodeKeyRef = useRef<string>('');
 
@@ -454,10 +456,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     setFocusedSubIndex(pageKey === 'back_cover' ? 1 : 0);
     handleSelectTarget(resolveTargetForFixedPage(pageKey));
   };
-  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => {
-    dispatchCatalogCommand(activeBook.id, { type: 'remove_fixed_page', pageKey });
-    setSelectedTarget({ kind: 'global' });
-  };
+  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => setPendingRemoveFixedPage(pageKey);
 
   const renderChecklist = (variant: 'standalone' | 'sidebar-tree') => (
     <BookContentChecklist
@@ -870,6 +869,15 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onSearchChange({ book: activeBook.id }, { replace: true });
           }
         }}
+      />
+
+      <RemoveFixedPageDialog
+        pageKey={pendingRemoveFixedPage}
+        onConfirm={(pageKey) => {
+          dispatchCatalogCommand(activeBook.id, { type: 'remove_fixed_page', pageKey });
+          setSelectedTarget({ kind: 'global' });
+        }}
+        onCancel={() => setPendingRemoveFixedPage(null)}
       />
     </div>
   );

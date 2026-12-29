@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/button';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import type { ArticleDocument } from '../../articles/types';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
+import { RemoveFixedPageDialog } from './RemoveFixedPageDialog';
 import type { PersonDto } from '../../lineage/api';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import {
@@ -235,6 +236,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     useState<ArticleModalTarget | null>(null);
   const [lineageModalTarget, setLineageModalTarget] =
     useState<CatalogVolume | null>(null);
+  const [pendingRemoveFixedPage, setPendingRemoveFixedPage] = useState<FixedBookPageKey | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
     title: string;
@@ -505,9 +507,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     onSelectTarget?.(resolveTargetForFixedPage(pageKey));
   };
 
-  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => {
-    runCommand({ type: 'remove_fixed_page', pageKey });
-  };
+  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => setPendingRemoveFixedPage(pageKey);
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -1464,6 +1464,13 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           setPendingDelete(null);
         }}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      {/* 移出固定页确认弹窗 */}
+      <RemoveFixedPageDialog
+        pageKey={pendingRemoveFixedPage}
+        onConfirm={(pageKey) => runCommand({ type: 'remove_fixed_page', pageKey })}
+        onCancel={() => setPendingRemoveFixedPage(null)}
       />
     </aside>
   );

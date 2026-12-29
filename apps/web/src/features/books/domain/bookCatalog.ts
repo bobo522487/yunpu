@@ -8,6 +8,7 @@ export {
   ALL_FIXED_BOOK_PAGE_KEYS,
   CANONICAL_BOOK_SECTIONS,
   FIXED_BOOK_PAGE_META,
+  getRemoveFixedPageDialogCopy,
   hasEnabledFixedPage,
   isBookContainerEmpty,
   resolveEnabledFixedPages,

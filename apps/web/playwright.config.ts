@@ -59,7 +59,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm run dev',
+    command:
+      process.env.E2E_WEB_SERVER_COMMAND ||
+      (process.env.CI
+        ? 'pnpm run preview -- --port 3000 --host 127.0.0.1'
+        : 'pnpm run dev'),
     url: `${baseURL}/login`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,

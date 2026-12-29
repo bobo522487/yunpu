@@ -76,6 +76,11 @@ export default defineConfig(({ mode }) => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
       ...(proxy ? { proxy } : {}),
     },
+    preview: {
+      port: 3000,
+      host: '0.0.0.0',
+      ...(proxy ? { proxy } : {}),
+    },
     plugins: [
       httpsOnlyPlugin(),
       tanstackRouter({

@@ -1,6 +1,6 @@
 name: verify
 
-# 真实的构建/测试门禁：lint、全量 Vitest（Node 26 LTS）。
+# 真实的构建/测试门禁：lint、全量 Vitest（Node 26 LTS）、真实 Chromium 组件测试与核心 Playwright E2E（ADR-0213）。
 on:
   push:
     branches: [main]
@@ -47,6 +47,8 @@ jobs:
 
   verify-web:
     runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.59.1-noble
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -84,14 +86,57 @@ jobs:
       - name: Web unit tests
         run: pnpm run test:web
 
-      # GitHub-hosted runners here cannot install/playwright chromium reliably
-      # (apt hang / browser protocol mismatch). Browser tests are run locally
-      # via `pnpm test:web:browser`; keep this step informational.
-      - name: Web browser tests
-        continue-on-error: true
+      - name: Web browser component tests (blocking)
         run: pnpm run test:web:browser
+
+  e2e-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.59.1
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @yunpu/web exec playwright install chromium
+
+      - name: Start test environment (Postgres + Storage + API)
+        run: scripts/env.sh up test
+
+      - name: Run test DB migrations
+        run: node --import ./scripts/ts-ext-register.mjs packages/db/src/migrate.ts --env test
+
+      - name: Build web for preview E2E
+        run: pnpm run build:web
+
+      - name: Run Playwright E2E suite
         env:
-          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
+          CI: "true"
+          VITE_API_PROXY_TARGET: http://127.0.0.1:3010
+        run: pnpm --filter @yunpu/web exec playwright test e2e/smoke/fixture-health.spec.ts
+
+      - name: Upload Playwright report & traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 7
 
   verify-prod-scripts:
     runs-on: ubuntu-24.04

@@ -6031,6 +6031,9 @@
           "showToc": {"type":"boolean"},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
           "tocPageNumberStyle": {"type":"string","enum":["arabic","chinese_circle","chinese_zero"]},
+          "tocShowPageNumbers": {"type":"boolean"},
+          "tocLeaderStyle": {"type":"string","enum":["none","dotted","dashed","solid"]},
+          "tocLevels": {"$ref":"#/components/schemas/BookTocLevelsConfigSchema"},
           "tocTypography": {"$ref":"#/components/schemas/BookTocTypographySchema"},
           "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
@@ -6092,6 +6095,9 @@
           "showToc": {"type":"boolean"},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
           "tocPageNumberStyle": {"type":"string","enum":["arabic","chinese_circle","chinese_zero"]},
+          "tocShowPageNumbers": {"type":"boolean"},
+          "tocLeaderStyle": {"type":"string","enum":["none","dotted","dashed","solid"]},
+          "tocLevels": {"$ref":"#/components/schemas/BookTocLevelsConfigSchema"},
           "tocTypography": {"$ref":"#/components/schemas/BookTocTypographySchema"},
           "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
@@ -6354,6 +6360,18 @@
         "required": ["preface","body","lineage","appendix"]
       },
       "BookTextAlignSchema": {"type":"string","enum":["left","center","right"]},
+      "BookTocLevelConfigSchema": {
+        "type": "object",
+        "properties": {"visible":{"type":"boolean"},"indentMm":{"type":"number","minimum":0,"maximum":40}}
+      },
+      "BookTocLevelsConfigSchema": {
+        "type": "object",
+        "properties": {
+          "level1": {"$ref":"#/components/schemas/BookTocLevelConfigSchema"},
+          "level2": {"$ref":"#/components/schemas/BookTocLevelConfigSchema"},
+          "level3": {"$ref":"#/components/schemas/BookTocLevelConfigSchema"}
+        }
+      },
       "BookTocTypographySchema": {
         "type": "object",
         "properties": {
@@ -7441,6 +7459,9 @@
           "showToc": {"type":"boolean"},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
           "tocPageNumberStyle": {"type":"string","enum":["arabic","chinese_circle","chinese_zero"]},
+          "tocShowPageNumbers": {"type":"boolean"},
+          "tocLeaderStyle": {"type":"string","enum":["none","dotted","dashed","solid"]},
+          "tocLevels": {"$ref":"#/components/schemas/BookTocLevelsConfigSchema"},
           "tocTypography": {"$ref":"#/components/schemas/BookTocTypographySchema"},
           "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
@@ -8445,6 +8466,9 @@
           "showToc": {"type":"boolean"},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
           "tocPageNumberStyle": {"type":"string","enum":["arabic","chinese_circle","chinese_zero"]},
+          "tocShowPageNumbers": {"type":"boolean"},
+          "tocLeaderStyle": {"type":"string","enum":["none","dotted","dashed","solid"]},
+          "tocLevels": {"$ref":"#/components/schemas/BookTocLevelsConfigSchema"},
           "tocTypography": {"$ref":"#/components/schemas/BookTocTypographySchema"},
           "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},

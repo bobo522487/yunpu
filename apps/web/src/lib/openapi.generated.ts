@@ -279,6 +279,9 @@ export interface OpenApiComponents {
     showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
     tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocShowPageNumbers?: boolean;
+    tocLeaderStyle?: "none" | "dotted" | "dashed" | "solid";
+    tocLevels?: OpenApiComponents["BookTocLevelsConfigSchema"];
     tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -326,6 +329,9 @@ export interface OpenApiComponents {
     showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
     tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocShowPageNumbers?: boolean;
+    tocLeaderStyle?: "none" | "dotted" | "dashed" | "solid";
+    tocLevels?: OpenApiComponents["BookTocLevelsConfigSchema"];
     tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -522,6 +528,15 @@ export interface OpenApiComponents {
     enabledFixedPages?: Array<OpenApiComponents["FixedBookPageKeySchema"]>;
   };
   BookTextAlignSchema: "left" | "center" | "right";
+  BookTocLevelConfigSchema: {
+    visible?: boolean;
+    indentMm?: number;
+  };
+  BookTocLevelsConfigSchema: {
+    level1?: OpenApiComponents["BookTocLevelConfigSchema"];
+    level2?: OpenApiComponents["BookTocLevelConfigSchema"];
+    level3?: OpenApiComponents["BookTocLevelConfigSchema"];
+  };
   BookTocTypographySchema: {
     title?: OpenApiComponents["BookProseTextStyleSchema"];
     chapter?: OpenApiComponents["BookProseTextStyleSchema"];
@@ -1270,6 +1285,9 @@ export interface OpenApiComponents {
     showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
     tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocShowPageNumbers?: boolean;
+    tocLeaderStyle?: "none" | "dotted" | "dashed" | "solid";
+    tocLevels?: OpenApiComponents["BookTocLevelsConfigSchema"];
     tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -1969,6 +1987,9 @@ export interface OpenApiComponents {
     showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
     tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocShowPageNumbers?: boolean;
+    tocLeaderStyle?: "none" | "dotted" | "dashed" | "solid";
+    tocLevels?: OpenApiComponents["BookTocLevelsConfigSchema"];
     tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";

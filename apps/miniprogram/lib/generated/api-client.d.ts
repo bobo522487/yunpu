@@ -187,6 +187,9 @@ export interface ApiComponents {
     showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
     tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocShowPageNumbers?: boolean;
+    tocLeaderStyle?: "none" | "dotted" | "dashed" | "solid";
+    tocLevels?: ApiComponents["BookTocLevelsConfigSchema"];
     tocTypography?: ApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -234,6 +237,9 @@ export interface ApiComponents {
     showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
     tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocShowPageNumbers?: boolean;
+    tocLeaderStyle?: "none" | "dotted" | "dashed" | "solid";
+    tocLevels?: ApiComponents["BookTocLevelsConfigSchema"];
     tocTypography?: ApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -387,6 +393,15 @@ export interface ApiComponents {
     enabledFixedPages?: Array<ApiComponents["FixedBookPageKeySchema"]>;
   };
   BookTextAlignSchema: "left" | "center" | "right";
+  BookTocLevelConfigSchema: {
+    visible?: boolean;
+    indentMm?: number;
+  };
+  BookTocLevelsConfigSchema: {
+    level1?: ApiComponents["BookTocLevelConfigSchema"];
+    level2?: ApiComponents["BookTocLevelConfigSchema"];
+    level3?: ApiComponents["BookTocLevelConfigSchema"];
+  };
   BookTocTypographySchema: {
     title?: ApiComponents["BookProseTextStyleSchema"];
     chapter?: ApiComponents["BookProseTextStyleSchema"];
@@ -826,6 +841,9 @@ export interface ApiComponents {
     showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
     tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocShowPageNumbers?: boolean;
+    tocLeaderStyle?: "none" | "dotted" | "dashed" | "solid";
+    tocLevels?: ApiComponents["BookTocLevelsConfigSchema"];
     tocTypography?: ApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";

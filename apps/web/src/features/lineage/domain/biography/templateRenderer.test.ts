@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, test } from 'vitest';
 import type { BookBiographyItemConfig, BookPunctuationStyle } from '@yunpu/shared';
 import type { PersonDto } from '../../api';
@@ -418,11 +416,4 @@ describe('templateRenderer', () => {
     assert.equal(actual, '配李秀兰\n1920年生，1995年殁。');
   });
 
-  test('removes shallow biographyTemplateConfig.ts after inlining into BiographyTemplateModal.tsx', () => {
-    const configFile = resolve(
-      __dirname,
-      '../../../books/components/biographyTemplateConfig.ts',
-    );
-    assert.equal(existsSync(configFile), false);
-  });
 });

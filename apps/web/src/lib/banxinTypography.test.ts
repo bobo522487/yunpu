@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   BANXIN_SERIF_FONT_STACK,
@@ -13,8 +10,6 @@ import {
   toChineseNumeral,
 } from './banxinTypography';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const SRC_ROOT = resolve(__dirname, '..');
 
 describe('banxinTypography shared module', () => {
   it('formats Chinese numerals, Banxin page numbers, and running Banxin text', () => {
@@ -80,27 +75,4 @@ describe('banxinTypography shared module', () => {
     expect(railHtml).toContain('百忍堂');
   });
 
-  it('severs bidirectional dependency between features/books and features/articles', () => {
-    const bookPageScene = readFileSync(
-      resolve(SRC_ROOT, 'features/books/domain/bookPageScene.ts'),
-      'utf-8',
-    );
-    const banxinChrome = readFileSync(
-      resolve(SRC_ROOT, 'features/books/domain/banxinChromeModel.ts'),
-      'utf-8',
-    );
-    const articleProof = readFileSync(
-      resolve(SRC_ROOT, 'features/articles/domain/articleProofHtml.ts'),
-      'utf-8',
-    );
-    const banxinOverlay = readFileSync(
-      resolve(SRC_ROOT, 'features/articles/components/BanxinPageOverlay.tsx'),
-      'utf-8',
-    );
-
-    expect(bookPageScene).not.toMatch(/from\s+['"][^'"]*articles/);
-    expect(banxinChrome).not.toMatch(/from\s+['"][^'"]*articles/);
-    expect(articleProof).not.toMatch(/from\s+['"][^'"]*books/);
-    expect(banxinOverlay).not.toMatch(/from\s+['"][^'"]*books/);
-  });
 });

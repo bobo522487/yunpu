@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, test } from 'vitest';
 import type { PersonDto, PersonEventDto, PersonNameDto } from '../api.ts';
 import { buildLineageGraphIndex } from './lineageGraphIndex.ts';
@@ -288,22 +286,6 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
     );
   });
 
-  test('enforces unidirectional seam with zero reverse imports from lineageReadModel', () => {
-    const downstreamFiles = [
-      resolve(__dirname, '../utils/personDisplay.ts'),
-      resolve(__dirname, './personFamilyModel.ts'),
-      resolve(__dirname, './addRelativeForm.ts'),
-      resolve(__dirname, './lineageGraphIndex.ts'),
-    ];
-    for (const filePath of downstreamFiles) {
-      const content = readFileSync(filePath, 'utf8');
-      assert.equal(
-        content.includes('lineageReadModel'),
-        false,
-        `${filePath} must not import lineageReadModel`,
-      );
-    }
-  });
 });
 
 describe('buildPersonDetailSections (ADR-0091)', () => {

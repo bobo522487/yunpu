@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
+import themeCss from '@/styles/theme.css?raw';
 import { describe, expect, it } from 'vitest';
 
 interface OklchColor {
@@ -110,9 +109,7 @@ function expectCoolSlateHueRange(
 }
 
 describe('青灰（default）主题令牌与对比度契约（ADR-0023 / ADR-0151）', () => {
-  const themeCssPath = path.resolve(import.meta.dirname, '../../styles/theme.css');
-  const themeCss = readFileSync(themeCssPath, 'utf8');
-  const defaultLight = extractCssBlock(
+    const defaultLight = extractCssBlock(
     themeCss,
     /:root,\s*\[data-preset='default'\]\s*\{/
   );

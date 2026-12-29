@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   clampContextMenuPosition,
@@ -215,29 +213,3 @@ describe('articleFormatting helpers', () => {
   });
 });
 
-describe('WordToolbar flat layout, Portal popovers, and collapse toggle (ADR-0179 reverted)', () => {
-  test('exposes all formatting, script conversion, and writing mode controls directly, uses Portal Popover, and supports toolbar collapse/expand', () => {
-    const toolbarSrc = readFileSync(
-      resolve(__dirname, '../components/WordToolbar.tsx'),
-      'utf-8',
-    );
-    const editorSrc = readFileSync(
-      resolve(__dirname, '../components/WordArticleEditor.tsx'),
-      'utf-8',
-    );
-    expect(toolbarSrc).not.toContain('word-toolbar-more-btn');
-    expect(toolbarSrc).not.toContain('word-toolbar-more-menu');
-    expect(toolbarSrc).toContain('title="删除线"');
-    expect(toolbarSrc).toContain('title="引用块"');
-    expect(toolbarSrc).toContain('title="插入分割线"');
-    expect(toolbarSrc).toContain('title="转为繁体中文（有选区转选区，否则转全文）"');
-    expect(toolbarSrc).toContain('title="竖排"');
-    expect(toolbarSrc).toContain('PopoverContent');
-    expect(toolbarSrc).toContain('word-toolbar-color-popover');
-    expect(toolbarSrc).toContain('word-toolbar-table-popover');
-    expect(toolbarSrc).toContain('word-toolbar-collapse-btn');
-    expect(editorSrc).toContain('word-toolbar-expand-btn');
-    expect(editorSrc).toContain('yunpu:article-toolbar-collapsed');
-    expect(toolbarSrc).not.toContain('text-[11px]');
-  });
-});

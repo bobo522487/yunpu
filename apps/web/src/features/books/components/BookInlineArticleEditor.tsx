@@ -182,7 +182,10 @@ export const BookInlineArticleEditor: React.FC<
     graphIndexByChart,
   );
 
-  const sheetSpec = useMemo(() => resolveArticleSheetSpec(layout), [layout]);
+  const sheetSpec = useMemo(
+    () => resolveArticleSheetSpec(layout, initialBanxinSide),
+    [layout, initialBanxinSide],
+  );
   const sheetSpecKey = useMemo(
     () => getArticleSheetSpecKey(sheetSpec),
     [sheetSpec],
@@ -200,13 +203,13 @@ export const BookInlineArticleEditor: React.FC<
 
   const injectedHeaderRef = useRef({
     title: article.title || '未命名谱文',
-    author: article.author || '',
+    author: '',
     writingMode: effectiveWritingMode,
     isModernCenter: layout.bindingStyle === 'hardcover' && layoutOpts.headerStyle === 'style_1',
   });
   injectedHeaderRef.current = {
     title: article.title || '未命名谱文',
-    author: article.author || '',
+    author: '',
     writingMode: effectiveWritingMode,
     isModernCenter: layout.bindingStyle === 'hardcover' && layoutOpts.headerStyle === 'style_1',
   };

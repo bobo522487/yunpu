@@ -6,6 +6,7 @@ import '@/styles/index.css';
 import '../../articles/styles/puwen-prose.css';
 import { FlowArticleStage } from '../../articles/components/FlowArticleStage';
 import { createArticleExtensions } from '../../articles/extensions/createArticleExtensions';
+import { resolveArticleSheetSpec } from '../../articles/domain/articleBookLayout';
 import type {
   PagelessBackgroundId,
   PagelessWidthId,
@@ -103,6 +104,7 @@ function FlowStageHarness({
       <FlowArticleStage
         editor={editor}
         title="重修族谱序"
+        updatedByName="家族编委会"
         readOnly={false}
         isPreview={false}
         fullWidth={pagelessWidth === 'full'}
@@ -148,6 +150,8 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     expect(prose!.classList.contains('article-word-prose')).toBe(true);
     expect(prose!.classList.contains('rm-with-pagination')).toBe(true);
     expect(getComputedStyle(prose!).backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(container.querySelector('.puwen-injected-header-author')).toBeNull();
+    expect(prose!.textContent).not.toContain('编委会');
 
     const paperRect = paper!.getBoundingClientRect();
     const paragraphs = Array.from(prose!.querySelectorAll('p')) as HTMLElement[];
@@ -259,6 +263,54 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
 
     await unmount();
   });
+
+  it('aligns horizontal paginated prose 1:1 with flipped initialBanxinSide on even-start pages', async () => {
+    const horizontalLayout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      articleDirection: 'horizontal',
+      headerStyle: 'style_2',
+    };
+    const expectedSpec = resolveArticleSheetSpec(horizontalLayout, 'right');
+
+    const { container, unmount } = await render(
+      <div style={{ width: 1120, height: 900, display: 'flex', flexDirection: 'column' }}>
+        <BookInlineArticleEditor
+          projectId="proj-browser-test"
+          article={BASE_ARTICLE}
+          book={BASE_BOOK}
+          layout={horizontalLayout}
+          resolvedHall="颍川堂"
+          startPageNo={4}
+          initialBanxinSide="right"
+          onOpenLaunchPreview={() => {}}
+        />
+      </div>,
+    );
+    await waitForLayout();
+
+    const paper = container.querySelector('[data-article-paper="true"]') as HTMLElement;
+    const prose = container.querySelector('.ProseMirror') as HTMLElement;
+    const firstBreak = prose.querySelector('.rm-page-break') as HTMLElement;
+    expect(firstBreak).not.toBeNull();
+    expect(firstBreak.dataset.gutterLeft).toBe(String(expectedSpec.oddExtraMarginLeft));
+    expect(firstBreak.dataset.gutterRight).toBe(String(expectedSpec.oddExtraMarginRight));
+
+    const paperRect = paper.getBoundingClientRect();
+    const scale = paperRect.width / expectedSpec.pageWidth;
+    const box = expectedSpec.chromeGeometryBySide.right.contentBox;
+    const firstP = prose.querySelector('p') as HTMLElement;
+    const range = document.createRange();
+    range.selectNodeContents(firstP);
+    const textRect = range.getBoundingClientRect();
+
+    expect(Math.abs(textRect.left - (paperRect.left + box.x * scale))).toBeLessThanOrEqual(3);
+    expect(textRect.right).toBeLessThanOrEqual(
+      paperRect.left + (box.x + box.w) * scale + 3,
+    );
+
+    await unmount();
+  });
 });
 
 describe('FlowArticleStage real-browser pageless background & width presets (ADR-0219)', () => {
@@ -286,6 +338,8 @@ describe('FlowArticleStage real-browser pageless background & width presets (ADR
 
       expect(expectedBg).toContain(getComputedStyle(stage).backgroundColor);
       expect(getComputedStyle(flowContainer).maxWidth).toBe(expectedMaxWidth);
+      expect(stage.textContent).not.toContain('更新者');
+      expect(stage.textContent).not.toContain('家族编委会');
 
       await unmount();
     },

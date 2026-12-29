@@ -63,6 +63,7 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
 
     const addContentBtn = page.getByRole('button', {
       name: `向「${newBookName}」添加内容`,
+      exact: true,
     });
     await expect(addContentBtn).toBeVisible({ timeout: 15_000 });
     await addContentBtn.click();

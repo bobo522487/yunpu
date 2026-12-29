@@ -136,7 +136,7 @@ jobs:
           pnpm --filter @yunpu/genealogy-core typecheck
           pnpm --filter @yunpu/book-engine test
           pnpm --filter @yunpu/book-engine typecheck
-          pnpm exec vitest run --config vitest.config.ts tests/book tests/miniprogram apps/api/src
+          pnpm exec vitest run --config vitest.config.ts tests/book tests/miniprogram
 
   verify-env:
     needs: [changes]
@@ -193,7 +193,7 @@ jobs:
         run: >-
           pnpm exec vitest run --config vitest.config.ts --fileParallelism=false
           --shard=${{ matrix.shard }}/3
-          tests/auth tests/api tests/console tests/genealogy tests/security tests/runtime apps/api/test
+          tests/auth tests/api tests/console tests/genealogy tests/security tests/runtime apps/api/test apps/api/src
 
   web-check:
     needs: [changes]

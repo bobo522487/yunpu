@@ -59,13 +59,15 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
       .locator('[data-slot="tree-row"]')
       .first();
     await expect(newBookRow).toBeVisible({ timeout: 15_000 });
-    await newBookRow.hover();
-
     const addContentBtn = page.getByRole('button', {
       name: `向「${newBookName}」添加内容`,
       exact: true,
     });
-    await expect(addContentBtn).toBeVisible({ timeout: 15_000 });
+    await expect(async () => {
+      await newBookRow.scrollIntoViewIfNeeded();
+      await newBookRow.hover();
+      await expect(addContentBtn).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await addContentBtn.click();
     await page.getByRole('menuitem', { name: '添加谱文页面' }).click();
 
@@ -191,11 +193,11 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
       `Right inspector horizontal overflow detected: ${JSON.stringify(overflowCheck)}`,
     ).toBe(true);
 
-    // 6. 回归 #648 & #647：全屏预览缩略图真实高度渲染，退出预览清空 mode=preview 且刷新不反弹
+    // 6. 回归 #648 & #647：全屏预览缩略图真实高度渲染，退出预览清空 mode=launch 且刷新不反弹
     await page.getByTestId('book-launch-preview-btn').click();
     const previewOverlay = page.getByTestId('book-launch-preview-overlay');
     await expect(previewOverlay).toBeVisible({ timeout: 15_000 });
-    await expect(page).toHaveURL(/mode=preview/);
+    await expect(page).toHaveURL(/mode=launch/);
 
     // 切换缩略图标签并验证封面缩略图真实高度未塌陷（#648）
     await page.getByTestId('unified-reader-tab-thumbnails').click();
@@ -207,10 +209,10 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
     const thumbBox = await coverThumb.boundingBox();
     expect(thumbBox?.height ?? 0).toBeGreaterThan(40);
 
-    // 退出全屏预览并验证 URL 清除 mode=preview（#647）
+    // 退出全屏预览并验证 URL 清除 mode=launch（#647）
     await page.getByTestId('book-launch-exit-btn').click();
     await expect(previewOverlay).toHaveCount(0, { timeout: 15_000 });
-    await expect(page).not.toHaveURL(/mode=preview/);
+    await expect(page).not.toHaveURL(/mode=launch/);
 
     await page.reload();
     await expect(page.getByTestId('book-workbench-unified')).toBeVisible({

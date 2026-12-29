@@ -172,6 +172,8 @@ export const BookInlineArticleEditor: React.FC<
   noteArticleEditRef.current = noteArticleEdit;
   const flushArticleEditRef = useRef(flushArticleEdit);
   flushArticleEditRef.current = flushArticleEdit;
+  const hasPendingArticleEditRef = useRef(hasPendingArticleEdit);
+  hasPendingArticleEditRef.current = hasPendingArticleEdit;
 
   const mentionPeopleRef = useRef<MentionCandidate[]>([]);
   mentionPeopleRef.current = flattenMentionCandidates(
@@ -225,7 +227,7 @@ export const BookInlineArticleEditor: React.FC<
   const extensions = useMemo(() => {
     return createArticleExtensions({
       withFigureView: true,
-      withPagination: true,
+      withPagination: viewMode === 'paginated',
       sheetSpec,
       getProjectId: () => activeProjectIdRef.current,
       getPeople: () => mentionPeopleRef.current,
@@ -238,9 +240,9 @@ export const BookInlineArticleEditor: React.FC<
         })),
       ),
     });
-    // Rebuild PaginationPlus only when physical sheet geometry changes
+    // Rebuild extensions cleanly when physical sheet geometry or paginated/pageless mode changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetSpecKey]);
+  }, [sheetSpecKey, viewMode]);
 
   const initialEditorContent =
     editorInstanceRef.current &&
@@ -259,7 +261,10 @@ export const BookInlineArticleEditor: React.FC<
       editable: true,
       editorProps: {
         attributes: {
-          class: 'min-h-[52vh] outline-none',
+          class:
+            viewMode === 'paginated'
+              ? 'article-word-prose min-h-[820px]'
+              : 'min-h-[52vh] outline-none',
         },
         transformPastedHTML: (html) => stripInlineTypographyStyles(html),
         handleDOMEvents: {
@@ -348,7 +353,8 @@ export const BookInlineArticleEditor: React.FC<
     if (
       !shouldSyncExternalArticleContent({
         hasPendingEdit:
-          hasPendingSaveRef.current || hasPendingArticleEdit(article.id),
+          hasPendingSaveRef.current ||
+          hasPendingArticleEditRef.current(article.id),
         isComposing: isEditorComposing(editor, isEditorComposingRef.current),
         editorJson: persistableContentJson(currentJson),
         externalJson: persistableContentJson(nextContent),
@@ -360,26 +366,18 @@ export const BookInlineArticleEditor: React.FC<
     isSyncingContentRef.current = true;
     editor.commands.setContent(nextContent, false);
     isSyncingContentRef.current = false;
-  }, [article.id, article.contentJson, activeScopeKey, editor, hasPendingArticleEdit]);
+  }, [article.id, article.contentJson, activeScopeKey, editor]);
 
-  // Toggle pagination plugin cleanly between paginated and pageless modes
+  // Ensure .article-word-prose class tracks paginated vs pageless mode cleanly
+  // (PaginationPlus enable/disable & .is-vertical are owned by useWordPaginationSync in paginated mode)
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    const cmds = editor.commands as unknown as {
-      enablePagination?: () => boolean;
-      disablePagination?: () => boolean;
-    };
     if (viewMode === 'pageless') {
-      editor.view.dom.classList.remove('is-vertical');
-      cmds.disablePagination?.();
-    } else if (effectiveWritingMode === 'vertical') {
-      editor.view.dom.classList.add('is-vertical');
-      cmds.disablePagination?.();
+      editor.view.dom.classList.remove('article-word-prose', 'is-vertical');
     } else {
-      editor.view.dom.classList.remove('is-vertical');
-      cmds.enablePagination?.();
+      editor.view.dom.classList.add('article-word-prose');
     }
-  }, [editor, viewMode, effectiveWritingMode]);
+  }, [editor, viewMode]);
 
   useWordPaginationSync({
     editor: viewMode === 'paginated' ? editor : null,

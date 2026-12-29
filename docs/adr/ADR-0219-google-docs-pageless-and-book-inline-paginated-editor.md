@@ -29,3 +29,11 @@
 ## 权衡与边界
 
 - 采用「左侧切篇 + 中央单篇分页实时编辑 + 整书页码与版心透传」，而非把整部异构谱书（封面/目录/世系图/行传/几十篇谱文）塞进单一巨型富文本编辑器，避免百页级 DOM 卡顿、中文输入法掉帧以及跨模块撤销栈冲突。
+
+## 修订与验证护栏（2026-12-29）
+
+`v1.4.1` 首次上线后发现两处真实浏览器排版缺陷并立即修复：
+
+1. **分页模式 `.ProseMirror` 必须挂 `article-word-prose` 类名并按模式重建扩展**：`BookInlineArticleEditor` 在 `paginated` 模式下必须给 `editorProps.attributes.class` 传入 `article-word-prose min-h-[820px]`，并在 `viewMode` 切换时以 `withPagination: viewMode === 'paginated'` 干净重建扩展（保留当前文档 JSON），否则横排失去白底/排版样式、竖排失去 `.article-word-prose.is-vertical` 多栏几何导致文字溢出纸张框外。
+2. **不分页画布背景色不得被 `bg-card` 层叠覆盖**：`FlowArticleStage` 必须按 `pagelessBackground` 显式切换背景类名（纯白 / 暖宣 / 护眼灰），避免无条件 `bg-card` 压过 `data-pageless-bg`。
+3. **真浏览器组件测试强制门禁**：凡涉及编辑器分页、排版或 CSS 样式改动，提交 PR 前必须执行并通过 `pnpm --filter @yunpu/web run test:browser`（headless Chromium + `vitest-browser-react`），验证横排/竖排正文几何边界落在 `[data-article-paper="true"]` 内，以及不分页背景色与三档内容宽度在计算样式中真实生效。

@@ -37,3 +37,5 @@
 1. **分页模式 `.ProseMirror` 必须挂 `article-word-prose` 类名并按模式重建扩展**：`BookInlineArticleEditor` 在 `paginated` 模式下必须给 `editorProps.attributes.class` 传入 `article-word-prose min-h-[820px]`，并在 `viewMode` 切换时以 `withPagination: viewMode === 'paginated'` 干净重建扩展（保留当前文档 JSON），否则横排失去白底/排版样式、竖排失去 `.article-word-prose.is-vertical` 多栏几何导致文字溢出纸张框外。
 2. **不分页画布背景色不得被 `bg-card` 层叠覆盖**：`FlowArticleStage` 必须按 `pagelessBackground` 显式切换背景类名（纯白 / 暖宣 / 护眼灰），避免无条件 `bg-card` 压过 `data-pageless-bg`。
 3. **真浏览器组件测试强制门禁**：凡涉及编辑器分页、排版或 CSS 样式改动，提交 PR 前必须执行并通过 `pnpm --filter @yunpu/web run test:browser`（headless Chromium + `vitest-browser-react`），验证横排/竖排正文几何边界落在 `[data-article-paper="true"]` 内，以及不分页背景色与三档内容宽度在计算样式中真实生效。
+
+4. **纯白纸所见即所得（去掉编辑器画布顶部的标题、作者与日期）**：谱文标题在新建谱文时已落库并在左侧目录树、面包屑及「编辑属性」中管理，最后更新时间位于右上角「⋮ 更多菜单」底部。不分页画布（`FlowArticleStage`）与谱书内实时编辑器（`BookInlineArticleEditor`）均不渲染额外的大标题输入框、自动注入标题头（`ArticleInjectedHeader`）、作者行或日期行——一张白纸，用户输入什么就呈现什么；`isSaving` 保存中状态轻量化置于顶部控制栏按需展示。

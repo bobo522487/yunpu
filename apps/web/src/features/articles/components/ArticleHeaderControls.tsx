@@ -86,6 +86,7 @@ export interface ArticleHeaderControlsProps {
   articleId: string;
   wordCount: number;
   updatedAt?: string;
+  isSaving?: boolean;
   readOnly: boolean;
   defaultLineHeight?: number | string;
   writingModeOverride: ArticleWritingModeOverride;
@@ -126,6 +127,7 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
   articleId,
   wordCount,
   updatedAt,
+  isSaving = false,
   readOnly,
   defaultLineHeight,
   writingModeOverride,
@@ -233,6 +235,16 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
       className="flex shrink-0 items-center gap-1 select-none"
     >
       {trailingSlot}
+
+      {isSaving && (
+        <span
+          data-testid="article-header-saving-status"
+          className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-muted-foreground"
+        >
+          <Loader2 size={12} className="animate-spin text-primary" />
+          <span className="hidden sm:inline">保存中…</span>
+        </span>
+      )}
 
       {/* Google Docs 风格「页面设置」（谱文编辑器固定不分页模式，ADR-0219） */}
       <Popover>

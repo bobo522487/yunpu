@@ -62,7 +62,6 @@ import { useArticleActions } from '../../articles/queries';
 import { articleAssetUrl } from '../../articles/api';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { resolveBookHeaderMeta } from '../domain/bookResolution';
-import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord } from '../types';
 
 export type BookArticleViewMode = 'paginated' | 'pageless';
@@ -190,7 +189,6 @@ export const BookInlineArticleEditor: React.FC<
     () => getArticleSheetSpecKey(sheetSpec),
     [sheetSpec],
   );
-  const layoutOpts = useMemo(() => resolveBookLayoutOptions(layout), [layout]);
   const headerMeta = useMemo(
     () =>
       resolveBookHeaderMeta({
@@ -200,19 +198,6 @@ export const BookInlineArticleEditor: React.FC<
       }),
     [book.bookName, book.volumeNo, resolvedHall],
   );
-
-  const injectedHeaderRef = useRef({
-    title: article.title || '未命名谱文',
-    author: '',
-    writingMode: effectiveWritingMode,
-    isModernCenter: layout.bindingStyle === 'hardcover' && layoutOpts.headerStyle === 'style_1',
-  });
-  injectedHeaderRef.current = {
-    title: article.title || '未命名谱文',
-    author: '',
-    writingMode: effectiveWritingMode,
-    isModernCenter: layout.bindingStyle === 'hardcover' && layoutOpts.headerStyle === 'style_1',
-  };
 
   // Reset to default paginated mode whenever user switches to another article
   useEffect(() => {
@@ -234,7 +219,6 @@ export const BookInlineArticleEditor: React.FC<
       sheetSpec,
       getProjectId: () => activeProjectIdRef.current,
       getPeople: () => mentionPeopleRef.current,
-      getInjectedHeader: () => injectedHeaderRef.current,
       onOpenImageLibrary: () => setImageLibraryOpen(true),
       mentionView: createPersonMentionView(() =>
         mentionPeopleRef.current.map((p) => ({

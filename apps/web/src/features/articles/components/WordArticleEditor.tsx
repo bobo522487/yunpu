@@ -753,6 +753,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       onEditMeta={onEditMeta}
       onDuplicate={onDuplicateArticle}
       onDelete={onDeleteArticle}
+      isSaving={isSaving}
       trailingSlot={toolbarTrailingSlot}
     />
   );

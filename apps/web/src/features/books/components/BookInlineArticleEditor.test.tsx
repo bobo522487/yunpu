@@ -105,6 +105,7 @@ function FlowStageHarness({
         editor={editor}
         title="重修族谱序"
         updatedByName="家族编委会"
+        updatedAt="2026-12-29 10:00"
         readOnly={false}
         isPreview={false}
         fullWidth={pagelessWidth === 'full'}
@@ -150,7 +151,9 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     expect(prose!.classList.contains('article-word-prose')).toBe(true);
     expect(prose!.classList.contains('rm-with-pagination')).toBe(true);
     expect(getComputedStyle(prose!).backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(container.querySelector('[data-puwen-injected-header="true"]')).toBeNull();
     expect(container.querySelector('.puwen-injected-header-author')).toBeNull();
+    expect(prose!.textContent).not.toContain('重修族谱序');
     expect(prose!.textContent).not.toContain('编委会');
 
     const paperRect = paper!.getBoundingClientRect();
@@ -304,10 +307,12 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     range.selectNodeContents(firstP);
     const textRect = range.getBoundingClientRect();
 
+    expect(container.querySelector('[data-puwen-injected-header="true"]')).toBeNull();
     expect(Math.abs(textRect.left - (paperRect.left + box.x * scale))).toBeLessThanOrEqual(3);
     expect(textRect.right).toBeLessThanOrEqual(
       paperRect.left + (box.x + box.w) * scale + 3,
     );
+    expect(Math.abs(firstP.getBoundingClientRect().top - (paperRect.top + box.y * scale))).toBeLessThanOrEqual(4);
 
     await unmount();
   });
@@ -338,6 +343,10 @@ describe('FlowArticleStage real-browser pageless background & width presets (ADR
 
       expect(expectedBg).toContain(getComputedStyle(stage).backgroundColor);
       expect(getComputedStyle(flowContainer).maxWidth).toBe(expectedMaxWidth);
+      expect(container.querySelector('[data-testid="article-inline-title-input"]')).toBeNull();
+      expect(container.querySelector('[data-testid="article-updater-meta"]')).toBeNull();
+      expect(stage.textContent).not.toContain('重修族谱序');
+      expect(stage.textContent).not.toContain('2026-12-29');
       expect(stage.textContent).not.toContain('更新者');
       expect(stage.textContent).not.toContain('家族编委会');
 

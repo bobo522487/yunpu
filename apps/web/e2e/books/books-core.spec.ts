@@ -133,8 +133,8 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
 
     const drillSaveRes = page.waitForResponse(
       (res) =>
-        res.request().method() === 'PATCH' &&
-        /\/api\/v1\/projects\/[^/]+\/books\/[^/]+$/.test(res.url()),
+        res.request().method() === 'PUT' &&
+        /\/api\/v1\/projects\/[^/]+\/layout-config$/.test(res.url()),
       { timeout: 20_000 },
     );
     await choiceSubView.getByRole('radio', { name: /全部繁体/ }).click();

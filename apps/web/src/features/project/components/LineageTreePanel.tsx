@@ -433,6 +433,18 @@ export const LineageTreePanel: React.FC = () => {
   const handleRemoveNode = (id: string) => {
     if (!activeProjectId) return;
     if (folderById.has(id)) {
+      const folder = folderById.get(id)!;
+      const childLineageCount = (directoryQuery.data?.lineages ?? []).filter(
+        (item) => item.folderId === id,
+      ).length;
+      if (childLineageCount > 0) {
+        setPendingDelete({
+          id,
+          title: folder.name || '该文件夹',
+          description: `文件夹内包含 ${childLineageCount} 条世系，删除后这些世系将移至根目录，不会删除其族人数据。`,
+        });
+        return;
+      }
       void executeRemoveNode(id);
       return;
     }

@@ -60,15 +60,7 @@ export const PersonBasicInfoSection: React.FC<PersonBasicInfoSectionProps> = ({
       action={addAction}
     >
       {totalCount === 0 ? (
-        <button
-          type="button"
-          data-testid="basic-info-empty-add"
-          onClick={onCreateBasicInfo}
-          className="h-8 w-full rounded-[8px] border border-dashed border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 flex items-center justify-center gap-1 text-[12px] font-medium text-[#6A7184] hover:border-primary/60 hover:text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Plus size={12} aria-hidden="true" />
-          <span>新增详细资料</span>
-        </button>
+        <p className="text-[12px] text-muted-foreground">暂无详细资料</p>
       ) : (
         <div data-testid="basic-info-list" className="flex flex-col gap-2">
           {aliases.map((item) => (

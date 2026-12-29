@@ -114,7 +114,7 @@ export const ChildrenRankForm: React.FC<ChildrenRankFormProps> = ({
     >
       <ModalBody className="space-y-3">
         <p className="text-[12.5px] text-muted-foreground leading-relaxed">
-          拖拽条目或点击上下按钮调整长幼次序。已记录出生年份的成员须保持早生在前；保存后将同步更新儿女与兄妹排行、共同父母名下顺序及世系树排布。
+          拖拽或点击箭头调整顺序。
         </p>
 
         {birthConflict && (
@@ -271,7 +271,7 @@ export const ChildrenRankForm: React.FC<ChildrenRankFormProps> = ({
           disabled={saving || orderedRows.length < 2 || Boolean(birthConflict)}
           data-testid="children-rank-save-btn"
         >
-          {saving ? '保存中…' : '保存排行'}
+          {saving ? '保存中…' : '保存'}
         </Button>
       </ModalFooter>
     </form>

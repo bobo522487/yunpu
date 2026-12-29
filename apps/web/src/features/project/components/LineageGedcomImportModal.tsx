@@ -488,7 +488,7 @@ export const LineageGedcomImportModal: React.FC<
         <DialogHeader>
           <DialogTitle>导入 GEDCOM 世系工作台</DialogTitle>
           <DialogDescription className="sr-only">
-            GEDCOM 预检与导入工作台
+            GEDCOM 导入
           </DialogDescription>
         </DialogHeader>
 
@@ -1024,8 +1024,7 @@ export const LineageGedcomImportModal: React.FC<
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <h4 className="text-[12px] font-medium text-foreground">
-                      人物抽样预览（前 {preview.samplePersons.length}{' '}
-                      位，如人名乱码请切换上方「编码」）
+                      人物预览（前 {preview.samplePersons.length} 位）
                     </h4>
                   </div>
                   <div className="overflow-x-auto rounded-lg border border-border">
@@ -1336,7 +1335,7 @@ export const LineageGedcomImportModal: React.FC<
                   type="button"
                   onClick={() => onFinishAndView(importResult)}
                 >
-                  完成并查看世系
+                  查看世系
                 </Button>
               ) : (
                 <Button

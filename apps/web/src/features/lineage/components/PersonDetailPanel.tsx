@@ -669,7 +669,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     data-testid="biography-inline-textarea"
                     rows={4}
                     value={biography.draft}
-                    placeholder="填写人物传记，失焦自动保存…"
                     disabled={biography.saving}
                     onChange={(e) => biography.setDraft(e.target.value)}
                     onBlur={() => void biography.commit()}

@@ -342,7 +342,7 @@ export function buildAddRelativeSubmitPayload(params: {
   const cleanSurname = params.surname.trim();
   const cleanGiven = params.givenName.trim();
   if (!cleanSurname && !cleanGiven) {
-    return { ok: false, error: '请填写姓氏或名字' };
+    return { ok: false, error: '请填写谱名' };
   }
 
   const normalizedGiven =

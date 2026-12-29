@@ -378,7 +378,7 @@ const LineagePage: React.FC = () => {
         : '主世系';
     const defaultProgenitor =
       activeProject?.ancestor?.trim() ||
-      (projectSurname ? `${projectSurname}始祖` : '始祖');
+      (projectSurname ? `${projectSurname}一世` : '一世祖');
     void handleCreateLineageSubmit(
       {
         name: defaultName,
@@ -449,12 +449,10 @@ const LineagePage: React.FC = () => {
             <GitFork size={22} />
           </div>
           <div className="space-y-2">
-            <h2 className="text-lg font-bold text-foreground">
-              {canWrite ? '一键开启家族世系' : '暂无世系图'}
-            </h2>
+            <h2 className="text-lg font-bold text-foreground">暂无世系图</h2>
             <p className="text-[13px] text-muted-foreground leading-relaxed">
               {canWrite
-                ? '不用填复杂参数：点一下自动建好主世系并落好第一位始祖，进入画布就能接着添配偶与子女；也可以直接发微信采丁码让族人自己填。'
+                ? '新建主世系开始录入族人。'
                 : '当前家族尚未创建世系图。'}
             </p>
           </div>
@@ -471,11 +469,7 @@ const LineagePage: React.FC = () => {
                 className="gap-1.5 font-semibold"
               >
                 <Sparkles size={15} />
-                <span>
-                  {createSaving
-                    ? '正在创建主世系…'
-                    : '一键创建主世系并录入始祖'}
-                </span>
+                <span>{createSaving ? '创建中…' : '新建主世系'}</span>
               </Button>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
@@ -492,7 +486,7 @@ const LineagePage: React.FC = () => {
                   className="gap-1.5"
                 >
                   <QrCode size={14} />
-                  <span>发微信采丁码让族人自己填</span>
+                  <span>发采丁码</span>
                 </Button>
                 <Button
                   type="button"
@@ -504,7 +498,7 @@ const LineagePage: React.FC = () => {
                     setIsCreateLineageOpen(true);
                   }}
                 >
-                  自定义世系图参数
+                  自定义参数
                 </Button>
               </div>
             </div>
@@ -547,7 +541,11 @@ const LineagePage: React.FC = () => {
       ]}
       footerLeading={
         <>
-          <span className="tabular-nums">共 {chartPersons.length} 位族人</span>
+          <span className="tabular-nums">
+            {session.isPending && !session.graphData
+              ? '加载中…'
+              : `共 ${chartPersons.length} 位族人`}
+          </span>
           {effectiveSurname && (
             <>
               <span aria-hidden="true">·</span>
@@ -566,7 +564,11 @@ const LineagePage: React.FC = () => {
       }
       footerTrailing={
         <span className="hidden sm:inline">
-          点击族人卡片查看详情 · ⌘\ 切换侧栏
+          {typeof navigator !== 'undefined' &&
+          /Mac|iPhone|iPad|iPod/i.test(navigator.platform)
+            ? '⌘'
+            : 'Ctrl'}
+          \ 切换侧栏
         </span>
       }
     >
@@ -616,7 +618,7 @@ const LineagePage: React.FC = () => {
                     aria-hidden="true"
                   />
                   <span className="text-foreground/90 leading-snug">
-                    点击画布上任意族人卡片，即可改名字或添加配偶、子女与父母；想省事也可以发微信采丁码让族人自助填。
+                    点击族人卡片编辑或添加亲属。
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -648,7 +650,7 @@ const LineagePage: React.FC = () => {
                     className="h-7 px-2.5 gap-1 bg-background text-xs"
                   >
                     <LibraryBig size={12} />
-                    <span>去生成谱书</span>
+                    <span>制作谱书</span>
                   </Button>
                   <Button
                     type="button"

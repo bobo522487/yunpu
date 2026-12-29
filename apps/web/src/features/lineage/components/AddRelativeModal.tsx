@@ -605,10 +605,10 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
               data-testid="add-relative-save-and-continue"
               onClick={() => submitWithOptions(true)}
             >
-              保存并继续添加
+              继续添加
             </Button>
           )}
-          <Button type="submit">保存并加入</Button>
+          <Button type="submit">保存</Button>
         </ModalFooter>
       </form>
     </ModalShell>

@@ -47,15 +47,7 @@ export const PersonEventsSection: React.FC<PersonEventsSectionProps> = ({
   return (
     <InspectorSection testId="section-events" title="事件" action={addAction}>
       {events.length === 0 ? (
-        <button
-          type="button"
-          data-testid="events-empty-add"
-          onClick={onCreateEvent}
-          className="h-8 w-full rounded-[8px] border border-dashed border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 flex items-center justify-center gap-1 text-[12px] font-medium text-[#6A7184] hover:border-primary/60 hover:text-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Plus size={12} aria-hidden="true" />
-          <span>添加事件</span>
-        </button>
+        <p className="text-[12px] text-muted-foreground">暂无事件</p>
       ) : (
         <div data-testid="events-list" className="flex flex-col gap-1.5">
           {events.map((ev) => {

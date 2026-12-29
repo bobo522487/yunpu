@@ -198,7 +198,10 @@ export const DateInput: React.FC<DateInputProps> = ({
     };
   }, [showDropdown, updateDropdownPosition, suggestions.length]);
 
-  const selectSuggestion = (item: DateSuggestionItem) => {
+  const selectSuggestion = (
+    item: DateSuggestionItem,
+    options?: { openPopover?: boolean },
+  ) => {
     setParseError(null);
     setIsDirty(false);
     setForceOpenMenu(false);
@@ -206,13 +209,14 @@ export const DateInput: React.FC<DateInputProps> = ({
     setDraftText(item.primaryLabel);
     onChange(item.value);
 
+    const shouldOpenPopover = options?.openPopover ?? true;
     const v = item.value;
     const isNonLeafDate =
       v.kind === 'date' &&
       (v.precision === 'year' ||
         v.precision === 'month' ||
         (v.precision === 'day' && !v.time));
-    if (isNonLeafDate) {
+    if (shouldOpenPopover && isNonLeafDate) {
       setIsEditing(false);
       setOpen(true);
     } else {
@@ -240,14 +244,14 @@ export const DateInput: React.FC<DateInputProps> = ({
 
     const activeItem = suggestions[activeIndex];
     if (activeItem && activeItem.kind === 'structured') {
-      selectSuggestion(activeItem);
+      selectSuggestion(activeItem, { openPopover: false });
       setIsEditing(false);
       return true;
     }
 
     const firstStructured = suggestions.find((s) => s.kind === 'structured');
     if (firstStructured) {
-      selectSuggestion(firstStructured);
+      selectSuggestion(firstStructured, { openPopover: false });
       setIsEditing(false);
       return true;
     }

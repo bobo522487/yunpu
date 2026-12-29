@@ -202,6 +202,7 @@ export async function createRelativeMutation(
   }
 
   const createdRelations: RelationView[] = [];
+  const childIdsGainingParent = new Set<string>();
   for (const rel of input.relations) {
     const otherPersonId = rel.otherPersonId ?? input.anchorPersonId;
     const fromPersonId =
@@ -219,6 +220,26 @@ export async function createRelativeMutation(
         note: rel.note,
       }),
     );
+    if (
+      rel.direction === "new_to_other" &&
+      (ALL_PARENT_CHILD_RELATION_KINDS as readonly string[]).includes(rel.kind)
+    ) {
+      childIdsGainingParent.add(otherPersonId);
+    }
+  }
+
+  // Adding a parent above a former root demotes that root; clear legacy "始祖" title so only the new root wears it (#665).
+  for (const childId of childIdsGainingParent) {
+    await tx.db
+      .update(person)
+      .set({ relationTitle: null, updatedAt: sql`clock_timestamp()` })
+      .where(
+        and(
+          eq(person.projectId, tx.projectId),
+          eq(person.id, childId),
+          eq(person.relationTitle, "始祖"),
+        ),
+      );
   }
 
   let companionPerson: PersonView | null = null;

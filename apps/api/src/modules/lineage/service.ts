@@ -63,7 +63,7 @@ export async function createLineageInTx(
         surname: input.surname,
         sex: "male",
         isLiving: false,
-        relationTitle: "始祖",
+        relationTitle: null,
       },
     );
   }

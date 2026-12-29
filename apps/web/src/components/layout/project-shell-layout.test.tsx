@@ -337,7 +337,11 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     await userEvent.click(toggleBtn)
 
     await expect.element(screen.getByTestId('nc-sidebar')).toBeVisible()
-    await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      document
+        .querySelector('[data-testid="nc-sidebar-toggle-btn"]')
+        ?.getAttribute('aria-expanded')
+    ).toBe('true')
     expect(usePreferencesStore.getState().isProjectSidebarCollapsed).toBe(false)
 
     const searchRect = getRequiredRect(

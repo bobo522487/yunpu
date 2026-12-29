@@ -135,7 +135,7 @@ describe('BookListPanel sortable tree', () => {
     await renderWithClient(client, <BookListPanel />);
 
     expect(cardIds()).toEqual(['b1', 'b2', 'b3']);
-    await userEvent.click(page.getByRole('button', { name: '乙谱 · 卷2' }));
+    await userEvent.click(page.getByTestId('book-card-b2'));
     expect(mocks.selectBook).toHaveBeenCalledWith('p1', 'b2');
   });
 

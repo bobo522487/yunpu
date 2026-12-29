@@ -36,3 +36,7 @@ test-results/
 /apps/miniprogram/project.private.config.json
 # WorkBuddy project-local data (not source)
 /.workbuddy/
+# Graphify local knowledge graph output (ADR-0218: never commit to avoid PR conflicts)
+graphify-out/
+.graphify_labels.json
+.graphify_labels.json.sig

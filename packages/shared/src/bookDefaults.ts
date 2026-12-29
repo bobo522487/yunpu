@@ -372,16 +372,30 @@ export function extractFamilyLayoutConfig(
     ...rest,
     ...falseCoverFlags,
     ...((showCoverBookName ?? publishingMeta?.showCoverBookName) !== undefined
-      ? { showCoverBookName: showCoverBookName ?? publishingMeta?.showCoverBookName }
+      ? {
+          showCoverBookName:
+            showCoverBookName ?? publishingMeta?.showCoverBookName,
+        }
       : {}),
     ...((showCoverVolumeNo ?? publishingMeta?.showCoverVolumeNo) !== undefined
-      ? { showCoverVolumeNo: showCoverVolumeNo ?? publishingMeta?.showCoverVolumeNo }
+      ? {
+          showCoverVolumeNo:
+            showCoverVolumeNo ?? publishingMeta?.showCoverVolumeNo,
+        }
       : {}),
-    ...((showCoverVolumeTitle ?? publishingMeta?.showCoverVolumeTitle) !== undefined
-      ? { showCoverVolumeTitle: showCoverVolumeTitle ?? publishingMeta?.showCoverVolumeTitle }
+    ...((showCoverVolumeTitle ?? publishingMeta?.showCoverVolumeTitle) !==
+    undefined
+      ? {
+          showCoverVolumeTitle:
+            showCoverVolumeTitle ?? publishingMeta?.showCoverVolumeTitle,
+        }
       : {}),
-    ...((showCoverEditionRound ?? publishingMeta?.showCoverEditionRound) !== undefined
-      ? { showCoverEditionRound: showCoverEditionRound ?? publishingMeta?.showCoverEditionRound }
+    ...((showCoverEditionRound ?? publishingMeta?.showCoverEditionRound) !==
+    undefined
+      ? {
+          showCoverEditionRound:
+            showCoverEditionRound ?? publishingMeta?.showCoverEditionRound,
+        }
       : {}),
     ...explicitTitlePageFlags,
     ...(resolvedPageTemplates ? { pageTemplates: resolvedPageTemplates } : {}),

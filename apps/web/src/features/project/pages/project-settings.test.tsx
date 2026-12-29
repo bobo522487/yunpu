@@ -183,22 +183,23 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
       .element(page.getByRole('heading', { name: '家族信息' }))
       .toBeInTheDocument();
     await expect.element(page.getByLabelText(/家族名称/)).toBeEnabled();
-    const save = page.getByRole('button', { name: '保存更改' });
-    await expect.element(save).toBeDisabled();
     await expect
       .element(page.getByRole('button', { name: '删除家族' }))
       .not.toBeInTheDocument();
 
     await userEvent.fill(page.getByLabelText(/家族名称/), '清河张氏新版');
-    await expect.element(save).toBeEnabled();
-    await userEvent.click(save);
-    await vi.waitFor(() => {
-      expect(mocks.updateProject).toHaveBeenCalledWith(
-        'p1',
-        expect.objectContaining({ name: '清河张氏新版' }),
-      );
-    });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存更改');
+    await vi.waitFor(
+      () => {
+        expect(mocks.updateProject).toHaveBeenCalledWith(
+          'p1',
+          expect.objectContaining({ name: '清河张氏新版' }),
+        );
+      },
+      { timeout: 4000 },
+    );
+    await expect
+      .element(page.getByTestId('unified-autosave-status'))
+      .toHaveTextContent('已保存');
   });
 
   it('editor 直接访问 section=danger 时自动回落到家族信息', async () => {
@@ -267,7 +268,6 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
     await renderPage();
 
     await userEvent.fill(page.getByLabelText(/家族名称/), '清河张氏新版');
-    await userEvent.click(page.getByRole('button', { name: '保存更改' }));
 
     await expect
       .element(page.getByText('项目已被他人修改，请刷新后重试'))

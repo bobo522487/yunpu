@@ -32,6 +32,8 @@ export interface FolderMoreMenuContentProps {
   onCollapseAll: () => void;
   onRename: () => void;
   onDelete: () => void;
+  renameLabel?: string;
+  deleteLabel?: string;
 }
 
 /**
@@ -43,6 +45,8 @@ export const FolderMoreMenuContent: React.FC<FolderMoreMenuContentProps> = ({
   onCollapseAll,
   onRename,
   onDelete,
+  renameLabel = '重命名文件夹',
+  deleteLabel = '删除文件夹',
 }) => (
   <>
     <DropdownMenuItem
@@ -65,7 +69,7 @@ export const FolderMoreMenuContent: React.FC<FolderMoreMenuContentProps> = ({
       className="cursor-pointer gap-2 text-[13px]"
     >
       <Pencil size={14} className="opacity-80 text-muted-foreground" />
-      <span>重命名文件夹</span>
+      <span>{renameLabel}</span>
     </DropdownMenuItem>
     <DropdownMenuSeparator />
     <DropdownMenuItem
@@ -74,7 +78,7 @@ export const FolderMoreMenuContent: React.FC<FolderMoreMenuContentProps> = ({
       className="cursor-pointer gap-2 text-[13px]"
     >
       <Trash2 size={14} />
-      <span>删除文件夹</span>
+      <span>{deleteLabel}</span>
     </DropdownMenuItem>
   </>
 );

@@ -77,7 +77,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
         data-front-matter-type="cover"
         data-front-matter-style={coverStyle}
         data-spine-side={spineSide}
-        className="relative flex-1 overflow-hidden select-none"
+        className="relative h-full w-full flex-1 overflow-hidden select-none"
         data-cover-pattern={coverPattern}
         style={{
           backgroundColor: palette.clothBg,
@@ -273,7 +273,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
       data-front-matter-style={isNonePreset ? 'none' : 'modern'}
       data-cover-color={coverStyle}
       data-cover-pattern={isNonePreset ? 'none' : coverPattern}
-      className="relative flex flex-1 flex-col overflow-hidden p-9"
+      className="relative flex h-full w-full flex-1 flex-col overflow-hidden p-9"
       style={{
         backgroundColor: effectiveBgColor,
         backgroundImage: isNonePreset || customBgUrl ? undefined : patternUrl,
@@ -401,7 +401,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
         data-front-matter-style={coverStyle}
         data-cover-pattern={coverPattern}
         data-spine-side={spineSide}
-        className="relative flex-1 overflow-hidden select-none"
+        className="relative h-full w-full flex-1 overflow-hidden select-none"
         style={{
           backgroundColor: palette.clothBg,
           backgroundImage: customBackBgUrl
@@ -491,7 +491,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
       data-front-matter-style="modern"
       data-cover-color={coverStyle}
       data-cover-pattern={coverPattern}
-      className="relative flex flex-1 flex-col overflow-hidden p-9"
+      className="relative flex h-full w-full flex-1 flex-col overflow-hidden p-9"
       style={{
         backgroundColor: palette.clothBg,
         backgroundImage: customBackBgUrl ? undefined : patternUrl,

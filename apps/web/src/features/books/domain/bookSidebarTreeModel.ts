@@ -299,7 +299,7 @@ export function buildBookSidebarTreeItems(
       id: 'binding:index',
       type: 'page',
       data: {
-        name: '名录索引',
+        name: '检索表',
         kind: 'fixed_page',
         fixedPageKey: 'index',
         physicalPage: fixedParts.indexInfo?.startPhysicalPage,

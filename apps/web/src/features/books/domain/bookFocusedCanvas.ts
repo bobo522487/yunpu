@@ -155,7 +155,7 @@ export function resolveFocusedCanvasPages(
       label: '总目',
       emptyHint:
         picked.pages.length === 0
-          ? '加入谱文或世系后，总目会自动汇总全部目录项。'
+          ? '暂无目录项'
           : undefined,
     };
   }

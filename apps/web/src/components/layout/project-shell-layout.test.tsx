@@ -374,7 +374,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     expect(usePreferencesStore.getState().isProjectSidebarCollapsed).toBe(false)
 
     const searchRect = getRequiredRect(
-      '[data-testid="nc-sidebar-header"] button[aria-label="快速搜索"]'
+      '[data-testid="nc-sidebar-header"] button[aria-label="命令面板"]'
     )
     const closeBtn = Array.from(
       document.querySelectorAll('[data-slot="sheet-content"] button')

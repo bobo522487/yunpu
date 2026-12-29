@@ -200,8 +200,8 @@ export const BookArticlePickerTab: React.FC<BookArticlePickerTabProps> = ({
             type="text"
             value={articleKeyword}
             onChange={(e) => onArticleKeywordChange(e.target.value)}
-            placeholder="搜索谱文或文件夹"
-            aria-label="搜索谱文或文件夹"
+            placeholder="搜索谱文"
+            aria-label="搜索谱文"
             className="yp-touch-target w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
           />
           {articleKeyword && (

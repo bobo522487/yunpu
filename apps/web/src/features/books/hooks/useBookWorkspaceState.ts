@@ -205,6 +205,7 @@ export function useBookWorkspaceState({
       onSearchChange(
         {
           book: activeBook.id,
+          mode: 'edit',
           target: serializeWorkspaceTargetParam(selectedTarget),
           node: serializeWorkspaceNodeParam(selectedTarget),
         },

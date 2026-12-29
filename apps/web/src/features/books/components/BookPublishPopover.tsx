@@ -131,7 +131,7 @@ export const BookPublishPopover: React.FC<BookPublishPopoverProps> = ({
           <p className="text-[12px] text-muted-foreground tabular-nums">
             {publishedEdition
               ? `线上 ${publishedEdition.pageCount} 页 · ${publishedEdition.memberCount} 人 · ${publishedTimeLabel}`
-              : `当前实时编排 ${livePageCount} 页，发布后族人可在小程序中阅览`}
+              : `共 ${livePageCount} 页`}
           </p>
 
           {auditIssues.length > 0 && (
@@ -196,7 +196,7 @@ export const BookPublishPopover: React.FC<BookPublishPopoverProps> = ({
           >
             <span className="inline-flex items-center gap-1.5">
               <History size={13} aria-hidden="true" />
-              <span>历史版本与 PDF 导出</span>
+              <span>制作与导出</span>
             </span>
             <span className="tabular-nums text-muted-foreground">
               {editionsCount} / {MAX_EDITIONS_PER_BOOK}

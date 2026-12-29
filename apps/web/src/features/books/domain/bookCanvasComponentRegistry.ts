@@ -82,7 +82,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'book', key: 'bookName' },
     fieldStyleKey: 'cover.title',
-    placeholder: '请输入谱书名',
   },
   {
     id: 'cover.subtitle',
@@ -91,7 +90,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'coverSubtitle' },
     fieldStyleKey: 'cover.subtitle',
-    placeholder: '例如：丙午三修 · 箕公支系',
   },
   {
     id: 'cover.junwang',
@@ -101,7 +99,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'publishingMeta', key: 'junwang' },
     fieldStyleKey: 'cover.junwang',
     visibilityKey: 'showCoverJunwang',
-    placeholder: '例如：颍川郡',
   },
   {
     id: 'cover.hall',
@@ -111,7 +108,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'book', key: 'hallName' },
     fieldStyleKey: 'cover.hall',
     visibilityKey: 'showCoverHallName',
-    placeholder: '例如：聚兴堂',
   },
   {
     id: 'cover.eyebrow',
@@ -121,7 +117,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'book', key: 'hallName' },
     fieldStyleKey: 'cover.hall',
     visibilityKey: 'showCoverHallName',
-    placeholder: '例如：聚兴堂',
   },
   {
     id: 'cover.volume',
@@ -131,7 +126,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'book', key: 'volumeNo' },
     fieldStyleKey: 'cover.volume',
     visibilityKey: 'showCoverVolume',
-    placeholder: '例如：卷一',
   },
 
   // 扉页（Title Page）
@@ -143,7 +137,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'book', key: 'bookName' },
     fieldStyleKey: 'title.title',
     visibilityKey: 'showTitlePageBookName',
-    placeholder: '请输入谱书名',
   },
   {
     id: 'title.subtitle',
@@ -152,7 +145,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'coverSubtitle' },
     fieldStyleKey: 'title.subtitle',
-    placeholder: '例如：丙午三修',
   },
   {
     id: 'title.junwang',
@@ -162,7 +154,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'publishingMeta', key: 'junwang' },
     fieldStyleKey: 'title.junwang',
     visibilityKey: 'showTitlePageJunwang',
-    placeholder: '例如：颍川郡',
   },
   {
     id: 'title.hall',
@@ -172,7 +163,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'book', key: 'hallName' },
     fieldStyleKey: 'title.hall',
     visibilityKey: 'showTitlePageHallName',
-    placeholder: '例如：聚兴堂',
   },
   {
     id: 'title.volume',
@@ -182,7 +172,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     textBinding: { target: 'book', key: 'volumeNo' },
     fieldStyleKey: 'title.volume',
     visibilityKey: 'showTitlePageVolumeNo',
-    placeholder: '例如：卷一',
   },
   {
     id: 'title.compilationDate',
@@ -191,7 +180,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'book', key: 'compilationDate' },
     fieldStyleKey: 'title.compilationDate',
-    placeholder: '例如：2026年秋',
   },
   {
     id: 'title.archiveCode',
@@ -200,7 +188,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'archiveCode' },
     fieldStyleKey: 'title.archiveCode',
-    placeholder: '例如：YP-2026-001',
   },
 
   // 版权页（Copyright Page）
@@ -211,7 +198,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'book', key: 'bookName' },
     fieldStyleKey: 'title.title',
-    placeholder: '请输入谱书名',
   },
   {
     id: 'copyright.editor',
@@ -220,7 +206,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'book', key: 'editor' },
     hiddenFieldKey: 'copyright.editor',
-    placeholder: '例如：陈氏宗谱编纂委员会',
   },
   {
     id: 'copyright.responsibleEditor',
@@ -229,7 +214,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'responsibleEditor' },
     hiddenFieldKey: 'copyright.responsibleEditor',
-    placeholder: '请输入责任编辑',
   },
   {
     id: 'copyright.publisher',
@@ -238,7 +222,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'publisher' },
     hiddenFieldKey: 'copyright.publisher',
-    placeholder: '例如：宗亲理事会内部印制',
   },
   {
     id: 'copyright.compilationDate',
@@ -247,7 +230,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'book', key: 'compilationDate' },
     hiddenFieldKey: 'copyright.compilationDate',
-    placeholder: '例如：2026年10月',
   },
   {
     id: 'copyright.issueDate',
@@ -256,7 +238,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'issueDate' },
     hiddenFieldKey: 'copyright.issueDate',
-    placeholder: '例如：2026年冬月',
   },
   {
     id: 'copyright.bookFormat',
@@ -265,7 +246,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'bookFormat' },
     hiddenFieldKey: 'copyright.bookFormat',
-    placeholder: '例如：16开精装',
   },
   {
     id: 'copyright.printRun',
@@ -274,7 +254,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'printRun' },
     hiddenFieldKey: 'copyright.printRun',
-    placeholder: '例如：200册',
   },
   {
     id: 'copyright.archiveCode',
@@ -283,7 +262,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'publishingMeta', key: 'archiveCode' },
     hiddenFieldKey: 'copyright.archiveCode',
-    placeholder: '例如：YP-2026-001',
   },
   {
     id: 'copyright.qr',
@@ -303,7 +281,6 @@ const CANVAS_COMPONENT_SPECS: readonly CanvasComponentSpec[] = [
     category: 'front_matter_field',
     textBinding: { target: 'book', key: 'hallName' },
     visibilityKey: 'showBackCoverHallName',
-    placeholder: '例如：聚兴堂',
   },
   {
     id: 'back.seal',

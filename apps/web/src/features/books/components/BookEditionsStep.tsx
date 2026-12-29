@@ -583,9 +583,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           <p className="text-[13px] font-medium text-foreground">
             还没有谱书草稿
           </p>
-          <p className="text-[12px] text-muted-foreground">
-            点击上方「制作新草稿」即可固化当前版本，审校满意后再发布给族人
-          </p>
+
         </div>
       )}
 

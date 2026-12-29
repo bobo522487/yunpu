@@ -88,8 +88,8 @@ export function ProjectSidebar({
         <div className='flex shrink-0 items-center gap-0.5'>
           <button
             type='button'
-            title='快速搜索 (Ctrl K)'
-            aria-label='快速搜索'
+            title='命令面板 (Ctrl K)'
+            aria-label='命令面板'
             onClick={() => openSearch(true)}
             className='flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
           >

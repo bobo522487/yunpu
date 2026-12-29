@@ -161,6 +161,7 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
   const selectedList = Object.values(selectedMap);
 
   const toggleArticle = (art: SelectedBookArticle) => {
+    if (referencedIds.has(art.sourceArticleId)) return;
     setSelectedMap((prev) => {
       if (prev[art.sourceArticleId]) {
         const next = { ...prev };
@@ -172,12 +173,16 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
   };
 
   const toggleGroup = (group: ArticleGroup) => {
-    const allSelected = group.articles.every(
+    const selectable = group.articles.filter(
+      (a) => !referencedIds.has(a.sourceArticleId),
+    );
+    if (selectable.length === 0) return;
+    const allSelected = selectable.every(
       (a) => Boolean(selectedMap[a.sourceArticleId]),
     );
     setSelectedMap((prev) => {
       const next = { ...prev };
-      for (const a of group.articles) {
+      for (const a of selectable) {
         if (allSelected) {
           delete next[a.sourceArticleId];
         } else {
@@ -189,8 +194,11 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
   };
 
   const handleSubmit = () => {
-    if (selectedList.length === 0) return;
-    onConfirm(selectedList);
+    const nextSelected = selectedList.filter(
+      (a) => !referencedIds.has(a.sourceArticleId),
+    );
+    if (nextSelected.length === 0) return;
+    onConfirm(nextSelected);
     handleClose();
   };
 
@@ -218,8 +226,8 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
             type="text"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索谱文或文件夹"
-            aria-label="搜索谱文或文件夹"
+            placeholder="搜索谱文"
+            aria-label="搜索谱文"
             data-modal-autofocus="true"
             className="yp-touch-target h-9 pl-8 pr-8 text-[13px]"
           />
@@ -259,12 +267,16 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
           </div>
         ) : (
           filteredGroups.map((group) => {
-            const selectedCount = group.articles.filter(
+            const selectableArticles = group.articles.filter(
+              (a) => !referencedIds.has(a.sourceArticleId),
+            );
+            const selectedCount = selectableArticles.filter(
               (a) => Boolean(selectedMap[a.sourceArticleId]),
             ).length;
             const allSelected =
-              group.articles.length > 0 &&
-              selectedCount === group.articles.length;
+              selectableArticles.length > 0 &&
+              selectedCount === selectableArticles.length;
+            const groupDisabled = selectableArticles.length === 0;
 
             return (
               <div
@@ -272,12 +284,17 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
                 className="rounded-lg border border-border/80 bg-[var(--surface-subtle)]/50 overflow-hidden"
               >
                 <div className="px-3 py-2 bg-[var(--surface-subtle)] border-b border-border/60 flex items-center justify-between gap-2">
-                  <label className="inline-flex items-center gap-2 text-[13px] font-medium text-foreground cursor-pointer select-none min-w-0">
+                  <label
+                    className={`inline-flex items-center gap-2 text-[13px] font-medium text-foreground select-none min-w-0 ${
+                      groupDisabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                    }`}
+                  >
                     <input
                       type="checkbox"
                       checked={allSelected}
+                      disabled={groupDisabled}
                       onChange={() => toggleGroup(group)}
-                      className="h-4 w-4 accent-primary cursor-pointer shrink-0"
+                      className="h-4 w-4 accent-primary cursor-pointer disabled:cursor-not-allowed shrink-0"
                     />
                     <FolderOpen
                       size={14}
@@ -287,30 +304,34 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
                   </label>
                   <span className="text-[12px] text-muted-foreground tabular-nums shrink-0">
                     {selectedCount > 0
-                      ? `已选 ${selectedCount}/${group.articles.length}`
+                      ? `已选 ${selectedCount}/${selectableArticles.length}`
                       : `${group.articles.length} 篇`}
                   </span>
                 </div>
 
                 <div className="divide-y divide-border/50">
                   {group.articles.map((art) => {
-                    const checked = Boolean(selectedMap[art.sourceArticleId]);
                     const inBook = referencedIds.has(art.sourceArticleId);
+                    const checked = !inBook && Boolean(selectedMap[art.sourceArticleId]);
                     return (
                       <label
                         key={art.sourceArticleId}
-                        className={`flex items-center justify-between gap-2 px-3 py-2 text-[13px] cursor-pointer transition-colors ${
-                          checked
-                            ? 'bg-primary/[0.06] text-foreground'
-                            : 'hover:bg-[var(--surface-hover)]/60 text-foreground'
+                        aria-disabled={inBook || undefined}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 text-[13px] transition-colors ${
+                          inBook
+                            ? 'cursor-not-allowed opacity-60 text-muted-foreground'
+                            : checked
+                              ? 'cursor-pointer bg-primary/[0.06] text-foreground'
+                              : 'cursor-pointer hover:bg-[var(--surface-hover)]/60 text-foreground'
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <input
                             type="checkbox"
                             checked={checked}
+                            disabled={inBook}
                             onChange={() => toggleArticle(art)}
-                            className="h-4 w-4 accent-primary cursor-pointer shrink-0"
+                            className="h-4 w-4 accent-primary cursor-pointer disabled:cursor-not-allowed shrink-0"
                           />
                           <FileText
                             size={13}

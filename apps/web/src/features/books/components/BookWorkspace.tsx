@@ -299,6 +299,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     setActivePreviewPages(pages1Based);
   }, []);
 
+  const [lastCanvasTarget, setLastCanvasTarget] =
+    useState<BookWorkspaceTarget | null>(() =>
+      selectedTarget.kind === 'global' ? null : selectedTarget,
+    );
+
+  useEffect(() => {
+    if (selectedTarget.kind !== 'global') {
+      setLastCanvasTarget(selectedTarget);
+    }
+  }, [selectedTarget]);
+
   useEffect(() => {
     if (!activeBook || !search.node) return;
     const restoreKey = `${activeBook.id}:${search.node}`;
@@ -308,13 +319,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       lastRestoredNodeKeyRef.current = restoreKey;
       return;
     }
-    setSelectedTarget(resolved);
+    if (search.target === 'global') {
+      setLastCanvasTarget(resolved);
+    } else {
+      setSelectedTarget(resolved);
+    }
     const startPage = physicalPageRanges[search.node]?.start;
     if (typeof startPage === 'number' && startPage >= 1) {
       lastRestoredNodeKeyRef.current = restoreKey;
       jumpPreviewSilently(startPage);
     }
-  }, [activeBook, search.node, physicalPageRanges, jumpPreviewSilently, setSelectedTarget]);
+  }, [activeBook, search.node, search.target, physicalPageRanges, jumpPreviewSilently, setSelectedTarget]);
 
   const handleSelectTarget = (
     nextTarget: BookWorkspaceTarget,
@@ -429,7 +444,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const enabledFixedPages = resolveEnabledFixedPages(activeBook.sections);
   const familyAssetCounts = countFamilyBookableAssets({ articleTree, lineageTree });
-  const focusedSlice = resolveFocusedCanvasPages(liveEdition.pages ?? [], selectedTarget, activeBook);
+  const canvasTarget =
+    selectedTarget.kind === 'global' && lastCanvasTarget
+      ? lastCanvasTarget
+      : selectedTarget;
+  const focusedSlice = resolveFocusedCanvasPages(liveEdition.pages ?? [], canvasTarget, activeBook);
   const handleAddFixedPage = (pageKey: FixedBookPageKey) => {
     dispatchCatalogCommand(activeBook.id, { type: 'add_fixed_page', pageKey });
     setFocusedSubIndex(pageKey === 'back_cover' ? 1 : 0);

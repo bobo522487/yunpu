@@ -33,9 +33,16 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     expect(GENERATION_SETTINGS_FOCUS_LIST).toEqual([
       'general',
       'style',
+      'cover',
+      'cover_inside',
+      'title_page',
+      'copyright',
+      'toc',
       'index',
       'lineage_tree',
       'lineage_table',
+      'back_cover_inside',
+      'back_cover',
     ]);
     expect(parseFamilyManagementSearch({})).toEqual({});
     expect(parseFamilyManagementSearch({ section: 'info' })).toEqual({});
@@ -67,7 +74,19 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     });
     expect(parseFamilyManagementSearch({ section: 'front_matter' })).toEqual({
       section: 'settings',
-      focus: 'general',
+      focus: 'cover',
+    });
+    expect(
+      parseFamilyManagementSearch({ section: 'settings', focus: 'toc' }),
+    ).toEqual({
+      section: 'settings',
+      focus: 'toc',
+    });
+    expect(
+      parseFamilyManagementSearch({ section: 'settings', focus: 'back_cover' }),
+    ).toEqual({
+      section: 'settings',
+      focus: 'back_cover',
     });
     expect(parseFamilyManagementSearch({ section: 'layout' })).toEqual({
       section: 'style',

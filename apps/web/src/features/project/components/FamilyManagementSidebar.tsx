@@ -6,11 +6,14 @@ import {
   FileText,
   Inbox,
   KeyRound,
+  ListOrdered,
   Lock,
   Megaphone,
   Palette,
   QrCode,
+  Search,
   SlidersHorizontal,
+  TableProperties,
   Trash2,
   User,
   Users,
@@ -18,6 +21,7 @@ import {
 import { resolveProjectCapabilities } from '@yunpu/shared';
 import { cn } from '@/lib/utils';
 import { StaticTree } from '@/components/common/Tree/StaticTree';
+import { LineageTreeIcon } from '@/components/icons/lineage-tree-icon';
 import {
   NocoFolderIcon,
   NocoFolderOpenIcon,
@@ -345,6 +349,31 @@ export const FamilyManagementSidebar: React.FC<
     if (id === 'info') return <FileText size={15} className="shrink-0" />;
     if (id.startsWith('preset:')) {
       return <BookOpen size={15} className="shrink-0" />;
+    }
+    if (id.startsWith('focus:')) {
+      const focusKey = id.slice('focus:'.length);
+      if (
+        focusKey === 'cover' ||
+        focusKey === 'cover_inside' ||
+        focusKey === 'title_page' ||
+        focusKey === 'copyright' ||
+        focusKey === 'back_cover_inside' ||
+        focusKey === 'back_cover'
+      ) {
+        return <BookOpen size={15} className="shrink-0" />;
+      }
+      if (focusKey === 'toc') {
+        return <ListOrdered size={15} className="shrink-0" />;
+      }
+      if (focusKey === 'index') {
+        return <Search size={15} className="shrink-0" />;
+      }
+      if (focusKey === 'lineage_tree') {
+        return <LineageTreeIcon size={15} className="shrink-0" />;
+      }
+      if (focusKey === 'lineage_table') {
+        return <TableProperties size={15} className="shrink-0" />;
+      }
     }
     return <SlidersHorizontal size={15} className="shrink-0" />;
   };

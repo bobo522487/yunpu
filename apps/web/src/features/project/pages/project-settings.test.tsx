@@ -24,8 +24,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const { createElement } = await import('react');
   return {
     ...actual,
+    Link: ({
+      to,
+      children,
+      className,
+    }: {
+      to?: string;
+      children?: React.ReactNode;
+      className?: string;
+    }) => createElement('a', { href: typeof to === 'string' ? to : '#', className }, children),
     useNavigate: () => mocks.navigate,
     useLocation: ({
       select,

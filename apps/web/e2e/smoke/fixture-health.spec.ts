@@ -22,8 +22,8 @@ test.describe('E2E Infrastructure & Isolated Tenant Fixture Smoke', () => {
     await expect(page.getByRole('button', { name: '用户菜单' })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText('眉山苏氏族谱（范例）')).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(
+      page.getByTestId('nc-family-switcher-trigger'),
+    ).toContainText('眉山苏氏族谱（范例）', { timeout: 15_000 });
   });
 });

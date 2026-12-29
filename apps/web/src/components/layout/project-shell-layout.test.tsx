@@ -232,7 +232,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
       await expect
         .element(toggleBtn)
         .toHaveAttribute('aria-label', '收起业务侧栏')
-      await expect.element(toggleBtn).toHaveAttribute('aria-expanded', 'true')
+      expect(document.querySelector('[data-testid="nc-sidebar-toggle-btn"]')?.getAttribute('aria-expanded')).toBe('true')
       await expect.element(sidebarHeader.getByText(headerText)).toBeVisible()
       await expect.element(sidebar).toBeVisible()
       expect(

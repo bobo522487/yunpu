@@ -46,7 +46,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 })
 
 vi.mock('@/features/dashboard/queries', () => ({
-  useProjectQuery: () => ({ data: null }),
+  useProjectQuery: () => ({ data: { id: 'p1', myRole: 'owner' } }),
   useFamilyLayoutConfigQuery: () => ({ data: null }),
 }))
 

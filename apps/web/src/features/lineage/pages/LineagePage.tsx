@@ -545,42 +545,6 @@ const LineagePage: React.FC = () => {
         { label: '世系' },
         { label: activeChartLabel },
       ]}
-      headerActions={
-        activeProjectId ? (
-          <>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                void navigate({
-                  to: '/projects/$projectId/census',
-                  params: { projectId: activeProjectId },
-                })
-              }
-              className="h-8 gap-1.5 text-[12px]"
-            >
-              <QrCode size={13} />
-              <span>采丁码</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                void navigate({
-                  to: '/projects/$projectId/books',
-                  params: { projectId: activeProjectId },
-                })
-              }
-              className="h-8 gap-1.5 text-[12px]"
-            >
-              <LibraryBig size={13} />
-              <span>制作谱书</span>
-            </Button>
-          </>
-        ) : null
-      }
       footerLeading={
         <>
           <span className="tabular-nums">共 {chartPersons.length} 位族人</span>

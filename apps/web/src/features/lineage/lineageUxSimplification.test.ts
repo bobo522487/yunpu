@@ -48,4 +48,12 @@ describe('世系表入零门槛体验与个人详情菜单架构守护（ADR-017
     expect(src).toContain('person-drawer-add-parent-item');
     expect(src).toContain('DropdownMenuSeparator');
   });
+
+  it('LineagePage 谱系视图顶栏不注入「采丁码」与「制作谱书」跨模块快捷按钮（#655）', () => {
+    const src = readFileSync(
+      resolve(__dirname, './pages/LineagePage.tsx'),
+      'utf-8',
+    );
+    expect(src).not.toContain('headerActions=');
+  });
 });

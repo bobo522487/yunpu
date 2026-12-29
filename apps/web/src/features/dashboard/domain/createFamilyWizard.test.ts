@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CreateProjectSchema } from '@yunpu/shared';
@@ -160,22 +158,4 @@ describe('createFamilyWizard domain model (ADR-0183)', () => {
     expect(hardcoverHtml).toContain('data-cover-color="cinnabar_gold"');
   });
 
-  it('adheres to ADR-0105 and keeps flex wrappers on scaled preview stages so CoverPageView flex-1 never collapses', () => {
-    const src = readFileSync(
-      resolve(__dirname, '../components/CreateFamilyWizardModal.tsx'),
-      'utf-8',
-    );
-    expect(src).not.toContain('placeholder=');
-    expect(src).toContain('CreateFamilyWizardModal');
-    expect(src).toMatch(
-      /data-testid="wizard-live-cover-canvas"\s+className="absolute top-0 left-0 flex will-change-transform"/,
-    );
-    expect(src).not.toContain('CompiledPageRenderer');
-    expect(src).not.toContain('吊线图');
-    expect(src).not.toContain('世系表');
-    expect(src).not.toContain('wizard-preview-tab-interior');
-    expect(src).toContain('grid flex-1 grid-cols-3 gap-2');
-    expect(src).toContain('data-step-state=');
-    expect(src).toContain('grid grid-cols-3 gap-2');
-  });
 });

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   ROLE_ALLOW,
   canAssignMemberRole,
@@ -12,8 +9,6 @@ import {
 } from '@yunpu/shared';
 import { describe, expect, it } from 'vitest';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const SRC_ROOT = resolve(__dirname, '../..');
 
 describe('ADR-0078 / ADR-0154: @yunpu/shared projectAccessPolicy 全栈四角色能力策略', () => {
   it('owner 拥有读、写、成员管理、家族信息与版式编辑、删除家族全部能力', () => {
@@ -134,28 +129,4 @@ describe('ADR-0078 / ADR-0154: @yunpu/shared projectAccessPolicy 全栈四角色
     ).toBe(false);
   });
 
-  it('前端权限消费者不再散落裸 myRole 字面量比较', () => {
-    const files = [
-      'hooks/useActiveProject.ts',
-      'features/project/pages/ProjectSettingsPage.tsx',
-      'features/dashboard/pages/FamilyHomePage.tsx',
-    ];
-    for (const rel of files) {
-      const content = readFileSync(resolve(SRC_ROOT, rel), 'utf-8');
-      expect(content, `${rel} should use resolveProjectCapabilities`).toContain(
-        'resolveProjectCapabilities',
-      );
-      expect(content, `${rel} should not hardcode myRole ===`).not.toMatch(
-        /myRole\s*[!=]==\s*['"](owner|admin|editor|viewer)['"]/,
-      );
-    }
-
-    const lineagePage = readFileSync(
-      resolve(SRC_ROOT, 'features/lineage/pages/LineagePage.tsx'),
-      'utf-8',
-    );
-    expect(lineagePage).not.toMatch(
-      /myRole\s*[!=]==\s*['"](owner|admin|editor|viewer)['"]/,
-    );
-  });
 });

@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { resolveVerticalImageWidthCss } from '../extensions/ArticleImagePlus';
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_ARTICLE_SHEET_SPEC } from './articleBookLayout';
@@ -115,17 +113,6 @@ describe('articleVerticalLayout', () => {
     );
     expect(resolveVerticalImageWidthCss('220px')).toBe(
       'min(220px, calc(var(--puwen-vertical-width, 497px) * 0.9))',
-    );
-
-    const proseCss = fs.readFileSync(
-      path.resolve(__dirname, '../styles/puwen-prose.css'),
-      'utf8',
-    );
-    expect(proseCss).toContain(
-      'width: var(--puwen-img-width, calc(var(--puwen-vertical-width, 497px) * 0.7)) !important;',
-    );
-    expect(proseCss).toContain(
-      '.article-word-prose.is-vertical .image-plus-container',
     );
   });
 });

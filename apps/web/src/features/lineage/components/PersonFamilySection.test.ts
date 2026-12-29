@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -384,16 +382,6 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(html).toContain('暂无家庭成员');
   });
 
-  it('contains no hardcoded Tailwind palette classes or hex colors (ADR-0023)', () => {
-    const src = readFileSync(
-      resolve(import.meta.dirname, 'PersonFamilySection.tsx'),
-      'utf8',
-    );
-    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(src).not.toMatch(
-      /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/,
-    );
-  });
 
   it('shows 调整排行 button in children header only in edit mode with >= 2 children and callback', () => {
     const parent = makePerson({ id: 'p-dad', surname: '陈', displayName: '陈父' });

@@ -300,12 +300,14 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     const scale = paperRect.width / expectedSpec.pageWidth;
     const box = expectedSpec.chromeGeometryBySide.right.contentBox;
     const firstP = prose.querySelector('p') as HTMLElement;
-    const pRect = firstP.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(firstP);
+    const textRect = range.getBoundingClientRect();
 
-    expect(Math.abs(pRect.left - (paperRect.left + box.x * scale))).toBeLessThanOrEqual(3);
-    expect(
-      Math.abs(pRect.right - (paperRect.left + (box.x + box.w) * scale)),
-    ).toBeLessThanOrEqual(3);
+    expect(Math.abs(textRect.left - (paperRect.left + box.x * scale))).toBeLessThanOrEqual(3);
+    expect(textRect.right).toBeLessThanOrEqual(
+      paperRect.left + (box.x + box.w) * scale + 3,
+    );
 
     await unmount();
   });

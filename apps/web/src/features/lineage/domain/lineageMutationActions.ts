@@ -1,45 +1,45 @@
 import {
   buildCreateRelativeGraphCommand,
   buildParentEdgeDiff,
-} from '@yunpu/genealogy-core';
+} from '@yunpu/genealogy-core'
 import {
   LINEAGE_PARENT_RELATION_KINDS,
   type CreatePersonEventInput,
   type CreatePersonInput,
   type CreateRelativeInput,
   type UpdatePersonAggregateInput,
-} from '@yunpu/shared';
-import { ApiError, errorMessage } from '../../../lib/api';
-import type { PersonDto } from '../api';
-import { composeDisplayName } from '../utils/nameUtils';
+} from '@yunpu/shared'
+import { ApiError, errorMessage } from '../../../lib/api'
+import type { PersonDto } from '../api'
+import { composeDisplayName } from '../utils/nameUtils'
 import {
   nonEmptyOrUndefined,
   resolvePersonDisplayName,
-} from '../utils/personDisplay';
+} from '../utils/personDisplay'
 import type {
   AddRelativeContext,
   AddRelativeSubmitPayload,
-} from './addRelativeForm';
-import { mergePersonDetailIntoGraph } from './lineageDtoAdapters';
+} from './addRelativeForm'
+import { mergePersonDetailIntoGraph } from './lineageDtoAdapters'
 import {
   buildLineageGraphIndex,
   getChildren,
   getParents,
   getSpouses,
   resolveAttachedSpouseAnchorId,
-} from './lineageGraphIndex';
+} from './lineageGraphIndex'
 import {
   hasAggregateMutationContent,
   hasCollectionOps,
   syncFocusedDetailFromGraph,
   type LineageSessionHost,
   type PersonAggregateMutation,
-} from './lineageSessionTypes';
+} from './lineageSessionTypes'
 import {
   generatePersonBiography,
   isBiographyManuallyEdited,
   withBiographyManualFlag,
-} from './personBiographyGenerator';
+} from './personBiographyGenerator'
 
 /**
  * 世系人物写变更与自动传记级联编排器：
@@ -48,48 +48,53 @@ import {
  */
 export function createLineageMutationActions(host: LineageSessionHost) {
   function clearError(): void {
-    const snapshot = host.getSnapshot();
+    const snapshot = host.getSnapshot()
     if (
       !snapshot.mutationError &&
       !snapshot.isVersionConflict &&
       !snapshot.detailError
     ) {
-      return;
+      return
     }
     host.emit({
       ...snapshot,
       detailError: null,
       mutationError: null,
       isVersionConflict: false,
-    });
+    })
   }
 
   function recordError(
     err: unknown,
-    overrides?: Partial<Pick<ReturnType<typeof host.getSnapshot>, 'isPending'>>,
+    overrides?: Partial<Pick<ReturnType<typeof host.getSnapshot>, 'isPending'>>
   ): void {
-    const snapshot = host.getSnapshot();
+    const snapshot = host.getSnapshot()
     host.emit({
       ...snapshot,
       ...overrides,
       mutationError: errorMessage(err),
       isVersionConflict:
         err instanceof ApiError && err.code === 'VERSION_CONFLICT',
-    });
+    })
+  }
+
+  async function reloadGraphAfterMutation(): Promise<void> {
+    await host.onMutated?.()
+    await host.loadCanvas()
   }
 
   async function runMutation<T>(
     action: () => Promise<T>,
-    fallback: T,
+    fallback: T
   ): Promise<T> {
-    clearError();
+    clearError()
     try {
-      const result = await action();
-      await host.onMutated?.();
-      return result;
+      const result = await action()
+      await host.onMutated?.()
+      return result
     } catch (err) {
-      recordError(err);
-      return fallback;
+      recordError(err)
+      return fallback
     }
   }
 
@@ -98,24 +103,24 @@ export function createLineageMutationActions(host: LineageSessionHost) {
    * 若人物已人工编辑过 biography（或为存量非空 biography），则跳过不覆盖。
    */
   async function syncAutoBiographies(
-    personIds: readonly string[],
+    personIds: readonly string[]
   ): Promise<void> {
-    const uniqueIds = Array.from(new Set(personIds.filter(Boolean)));
-    const clanSurname = host.getClanSurname();
+    const uniqueIds = Array.from(new Set(personIds.filter(Boolean)))
+    const clanSurname = host.getClanSurname()
     for (const targetId of uniqueIds) {
-      const current = host.getSnapshot();
-      const graph = current.graph;
-      if (!graph) return;
-      const target = graph.persons.find((item) => item.id === targetId);
-      if (!target) continue;
-      if (isBiographyManuallyEdited(target)) continue;
+      const current = host.getSnapshot()
+      const graph = current.graph
+      if (!graph) return
+      const target = graph.persons.find((item) => item.id === targetId)
+      if (!target) continue
+      if (isBiographyManuallyEdited(target)) continue
       const nextBio = generatePersonBiography(
         target,
         graph.persons,
         current.graphIndex,
-        { clanSurname },
-      );
-      if ((target.biography ?? '').trim() === nextBio.trim()) continue;
+        { clanSurname }
+      )
+      if ((target.biography ?? '').trim() === nextBio.trim()) continue
       try {
         const synced = await host.transport.updatePersonAggregate(
           host.projectId,
@@ -126,15 +131,12 @@ export function createLineageMutationActions(host: LineageSessionHost) {
               biography: nextBio || null,
               extras: withBiographyManualFlag(target.extras, false),
             },
-          },
-        );
-        const latest = host.getSnapshot();
+          }
+        )
+        const latest = host.getSnapshot()
         if (latest.graph) {
-          const merged = mergePersonDetailIntoGraph(
-            latest.graph,
-            synced.person,
-          );
-          const graphIndex = buildLineageGraphIndex(merged);
+          const merged = mergePersonDetailIntoGraph(latest.graph, synced.person)
+          const graphIndex = buildLineageGraphIndex(merged)
           host.emit({
             ...latest,
             graph: merged,
@@ -142,9 +144,9 @@ export function createLineageMutationActions(host: LineageSessionHost) {
             persons: merged.persons,
             focusedDetail: syncFocusedDetailFromGraph(
               latest.focusedDetail,
-              merged,
+              merged
             ),
-          });
+          })
         }
       } catch {
         // 最佳努力同步传记：不因次级同步冲突阻断主业务保存
@@ -155,71 +157,71 @@ export function createLineageMutationActions(host: LineageSessionHost) {
   /** Explicit-intent aggregate mutation seam (PUT /persons/:personId/aggregate). */
   function updatePersonAggregate(
     personId: string,
-    mutation: PersonAggregateMutation,
+    mutation: PersonAggregateMutation
   ): Promise<boolean> {
-    const snapshot = host.getSnapshot();
-    if (!snapshot.graph) return Promise.resolve(false);
+    const snapshot = host.getSnapshot()
+    if (!snapshot.graph) return Promise.resolve(false)
     return runMutation(async () => {
-      if (!hasAggregateMutationContent(mutation)) return true;
-      const latestBefore = host.getSnapshot();
-      const dto = latestBefore.graph?.persons.find((p) => p.id === personId);
-      if (!dto) return false;
+      if (!hasAggregateMutationContent(mutation)) return true
+      const latestBefore = host.getSnapshot()
+      const dto = latestBefore.graph?.persons.find((p) => p.id === personId)
+      if (!dto) return false
       const result = await host.transport.updatePersonAggregate(
         host.projectId,
         personId,
         {
           version: dto.version,
           ...mutation,
-        },
-      );
-      const isExplicitBiographyEdit = mutation.person?.biography !== undefined;
+        }
+      )
+      const isExplicitBiographyEdit = mutation.person?.biography !== undefined
       const touchesIdentity =
         hasCollectionOps(mutation.names) ||
         mutation.person?.surname !== undefined ||
         mutation.person?.sex !== undefined ||
-        hasCollectionOps(mutation.relations);
+        hasCollectionOps(mutation.relations)
       const touchesSpouseVisibleVital =
         touchesIdentity ||
         mutation.person?.isLiving !== undefined ||
         Boolean(
           mutation.events?.create?.some(
             (e) =>
-              e.type === 'birth' || e.type === 'death' || e.type === 'burial',
+              e.type === 'birth' || e.type === 'death' || e.type === 'burial'
           ) ||
-            mutation.events?.update?.some(
-              (e) =>
-                e.type === 'birth' || e.type === 'death' || e.type === 'burial',
-            ),
-        );
+          mutation.events?.update?.some(
+            (e) =>
+              e.type === 'birth' || e.type === 'death' || e.type === 'burial'
+          )
+        )
       const relatedIds = isExplicitBiographyEdit
         ? []
         : [
             personId,
             ...(touchesIdentity
               ? getParents(latestBefore.graphIndex, personId).map(
-                  (e) => e.parentId,
+                  (e) => e.parentId
                 )
               : []),
             ...(touchesSpouseVisibleVital
               ? getSpouses(latestBefore.graphIndex, personId).map(
-                  (e) => e.spouseId,
+                  (e) => e.spouseId
                 )
               : []),
-          ];
+          ]
       if (hasCollectionOps(mutation.relations)) {
-        await host.loadCanvas();
+        await reloadGraphAfterMutation()
         if (relatedIds.length > 0) {
-          await syncAutoBiographies(relatedIds);
+          await syncAutoBiographies(relatedIds)
         }
-        return true;
+        return true
       }
-      const latestAfter = host.getSnapshot();
+      const latestAfter = host.getSnapshot()
       if (latestAfter.graph) {
         const merged = mergePersonDetailIntoGraph(
           latestAfter.graph,
-          result.person,
-        );
-        const graphIndex = buildLineageGraphIndex(merged);
+          result.person
+        )
+        const graphIndex = buildLineageGraphIndex(merged)
         host.emit({
           ...latestAfter,
           graph: merged,
@@ -227,57 +229,57 @@ export function createLineageMutationActions(host: LineageSessionHost) {
           persons: merged.persons,
           focusedDetail: syncFocusedDetailFromGraph(
             latestAfter.focusedDetail,
-            merged,
+            merged
           ),
           detailError: null,
-        });
+        })
       }
       if (relatedIds.length > 0) {
-        await syncAutoBiographies(relatedIds);
+        await syncAutoBiographies(relatedIds)
       }
-      return true;
-    }, false);
+      return true
+    }, false)
   }
 
   function reorderPersonChildren(
     personId: string,
-    childIds: string[],
+    childIds: string[]
   ): Promise<boolean> {
     if (!host.getSnapshot().graph || childIds.length < 2) {
-      return Promise.resolve(false);
+      return Promise.resolve(false)
     }
-    const reorderFn = host.transport.reorderPersonChildren;
-    if (!reorderFn) return Promise.resolve(false);
+    const reorderFn = host.transport.reorderPersonChildren
+    if (!reorderFn) return Promise.resolve(false)
     return runMutation(async () => {
-      await reorderFn(host.projectId, personId, childIds);
-      await host.loadCanvas();
-      return true;
-    }, false);
+      await reorderFn(host.projectId, personId, childIds)
+      await reloadGraphAfterMutation()
+      return true
+    }, false)
   }
 
   function reparentPerson(
     childId: string,
     nextParentId: string | null,
     roleLabel?: string,
-    explicitPreviousParentId?: string | null,
+    explicitPreviousParentId?: string | null
   ): Promise<boolean> {
-    if (!host.getSnapshot().graph) return Promise.resolve(false);
+    if (!host.getSnapshot().graph) return Promise.resolve(false)
     return runMutation(async () => {
-      const latest = host.getSnapshot();
-      const dto = latest.graph?.persons.find((p) => p.id === childId);
-      if (!dto) return false;
-      const parentEdges = getParents(latest.graphIndex, childId);
+      const latest = host.getSnapshot()
+      const dto = latest.graph?.persons.find((p) => p.id === childId)
+      if (!dto) return false
+      const parentEdges = getParents(latest.graphIndex, childId)
       const primaryEdge = parentEdges.find(
         (edge) =>
           edge.isPrimary &&
           (LINEAGE_PARENT_RELATION_KINDS as readonly string[]).includes(
-            edge.kind,
-          ),
-      );
+            edge.kind
+          )
+      )
       const previousParentId =
         explicitPreviousParentId !== undefined
           ? explicitPreviousParentId
-          : (primaryEdge?.parentId ?? parentEdges[0]?.parentId ?? null);
+          : (primaryEdge?.parentId ?? parentEdges[0]?.parentId ?? null)
 
       const relations = buildParentEdgeDiff({
         childId,
@@ -290,40 +292,40 @@ export function createLineageMutationActions(host: LineageSessionHost) {
           kind: edge.relation.kind,
           toRoleLabel: edge.relation.toRoleLabel,
         })),
-      }) as UpdatePersonAggregateInput['relations'];
-      if (!relations) return true;
+      }) as UpdatePersonAggregateInput['relations']
+      if (!relations) return true
 
       await host.transport.updatePersonAggregate(host.projectId, childId, {
         version: dto.version,
         relations,
-      });
-      await host.loadCanvas();
+      })
+      await reloadGraphAfterMutation()
       await syncAutoBiographies([
         childId,
         ...(previousParentId ? [previousParentId] : []),
         ...(nextParentId ? [nextParentId] : []),
-      ]);
-      return true;
-    }, false);
+      ])
+      return true
+    }, false)
   }
 
   function addRelative(
     context: AddRelativeContext,
     payload: AddRelativeSubmitPayload,
-    addOpts?: { selectCreated?: boolean },
+    addOpts?: { selectCreated?: boolean }
   ): Promise<{ selectId: string } | null> {
-    if (!host.getSnapshot().graph) return Promise.resolve(null);
+    if (!host.getSnapshot().graph) return Promise.resolve(null)
     return runMutation(async () => {
-      const latest = host.getSnapshot();
-      const { graphIndex, persons: currentPersons } = latest;
-      const anchor = context.targetPerson;
+      const latest = host.getSnapshot()
+      const { graphIndex, persons: currentPersons } = latest
+      const anchor = context.targetPerson
       const anchorAttachedTo = resolveAttachedSpouseAnchorId(
         graphIndex,
-        anchor.id,
-      );
-      const personById = new Map(currentPersons.map((p) => [p.id, p]));
-      const anchorParents = getParents(graphIndex, anchor.id);
-      const motherId = payload.motherId ?? context.motherInfo?.motherId;
+        anchor.id
+      )
+      const personById = new Map(currentPersons.map((p) => [p.id, p]))
+      const anchorParents = getParents(graphIndex, anchor.id)
+      const motherId = payload.motherId ?? context.motherInfo?.motherId
 
       const command = buildCreateRelativeGraphCommand({
         lineageId: host.lineageId,
@@ -335,7 +337,7 @@ export function createLineageMutationActions(host: LineageSessionHost) {
           displayName: resolvePersonDisplayName(
             anchor,
             host.getClanSurname(),
-            graphIndex,
+            graphIndex
           ),
           childrenCount: getChildren(graphIndex, anchor.id).length,
           spousesCount: getSpouses(graphIndex, anchor.id).length,
@@ -380,14 +382,14 @@ export function createLineageMutationActions(host: LineageSessionHost) {
               ? payload.marriagePlace
               : (payload.marriagePlace as Record<string, unknown> | null),
         },
-      });
+      })
 
-      let createdPersonId: string;
+      let createdPersonId: string
       if (command.mode === 'create_person') {
         const created = await host.transport.createPerson(
           host.projectId,
-          command.person as CreatePersonInput,
-        );
+          command.person as CreatePersonInput
+        )
         if (command.events.length > 0) {
           await host.transport.updatePersonAggregate(
             host.projectId,
@@ -397,63 +399,64 @@ export function createLineageMutationActions(host: LineageSessionHost) {
               events: {
                 create: command.events as CreatePersonEventInput[],
               },
-            },
-          );
+            }
+          )
         }
-        createdPersonId = created.person.id;
+        createdPersonId = created.person.id
       } else {
         const created = await host.transport.createRelative(
           host.projectId,
-          command.payload as CreateRelativeInput,
-        );
-        createdPersonId = created.person.id;
+          command.payload as CreateRelativeInput
+        )
+        createdPersonId = created.person.id
       }
 
       if (addOpts?.selectCreated) {
-        host.setSelectedPersonIdValue(createdPersonId);
+        host.setSelectedPersonIdValue(createdPersonId)
       }
-      await host.loadCanvas();
-      await syncAutoBiographies([createdPersonId, anchor.id]);
-      return { selectId: createdPersonId };
-    }, null);
+      await reloadGraphAfterMutation()
+      await syncAutoBiographies([createdPersonId, anchor.id])
+      return { selectId: createdPersonId }
+    }, null)
   }
 
   function addPersonDirectly(initialData?: {
-    surname?: string;
-    givenName?: string;
-    sex?: CreatePersonInput['sex'];
-    isLiving?: boolean;
+    surname?: string
+    givenName?: string
+    sex?: CreatePersonInput['sex']
+    isLiving?: boolean
   }): Promise<PersonDto | null> {
     return runMutation(async () => {
       const surname = nonEmptyOrUndefined(
-        initialData?.surname ?? host.getClanSurname(),
-      );
-      const givenName = nonEmptyOrUndefined(initialData?.givenName) ?? '新录族人';
+        initialData?.surname ?? host.getClanSurname()
+      )
+      const givenName =
+        nonEmptyOrUndefined(initialData?.givenName) ?? '新录族人'
       const { person } = await host.transport.createPerson(host.projectId, {
         lineageId: host.lineageId,
         displayName: composeDisplayName(surname, givenName),
         ...(surname ? { surname } : {}),
         sex: initialData?.sex ?? 'male',
         isLiving: initialData?.isLiving ?? true,
-      });
-      await host.loadCanvas();
-      await syncAutoBiographies([person.id]);
+      })
+      await reloadGraphAfterMutation()
+      await syncAutoBiographies([person.id])
       return (
         host.getSnapshot().graph?.persons.find((p) => p.id === person.id) ??
         person
-      );
-    }, null);
+      )
+    }, null)
   }
 
   function deletePerson(personId: string): Promise<boolean> {
     return runMutation(async () => {
-      await host.transport.deletePerson(host.projectId, personId);
+      await host.transport.deletePerson(host.projectId, personId)
       if (host.getSelectedPersonId() === personId) {
-        host.setSelectedPersonIdValue(null);
+        host.setSelectedPersonIdValue(null)
       }
-      await host.loadCanvas();
-      return true;
-    }, false);
+      await reloadGraphAfterMutation()
+      return true
+    }, false)
   }
 
   return {
@@ -465,5 +468,5 @@ export function createLineageMutationActions(host: LineageSessionHost) {
     addRelative,
     addPersonDirectly,
     deletePerson,
-  };
+  }
 }

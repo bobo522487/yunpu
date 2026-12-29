@@ -132,7 +132,7 @@ jobs:
         env:
           CI: "true"
           VITE_API_PROXY_TARGET: http://127.0.0.1:3010
-        run: pnpm --filter @yunpu/web exec playwright test e2e/smoke/fixture-health.spec.ts
+        run: pnpm --filter @yunpu/web run test:e2e:core
 
       - name: Upload Playwright report & traces on failure
         if: failure()

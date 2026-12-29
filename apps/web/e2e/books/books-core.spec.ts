@@ -224,7 +224,13 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
   test('家族设置 → 生成设置完整 12 项与谱书属性面板风格统一且可持久化', async ({
     page,
   }) => {
-    await page.goto(`/projects/${project.id}/settings?section=settings&focus=general`);
+    const { demoProjectId } = await createIsolatedTenantViaApi(page, {
+      emailPrefix: 'e2e-family-gen-settings',
+    });
+
+    await page.goto(
+      `/projects/${demoProjectId}/settings?section=settings&focus=general`,
+    );
 
     // 侧边栏应完整展示 12 个生成设置子项（含封面/扉页/目录/封底）
     for (const focus of [
@@ -280,19 +286,28 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
     ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('inline-preset-group-photo')).toBeVisible();
 
+    const standaloneBtn = page.getByTestId('inline-preset-photo-standalone');
+    const isStandaloneChecked =
+      (await standaloneBtn.getAttribute('aria-checked')) === 'true';
+    const targetPhotoTestId = isStandaloneChecked
+      ? 'inline-preset-photo-none'
+      : 'inline-preset-photo-standalone';
+
     const saveRes = page.waitForResponse(
       (res) =>
         res.request().method() === 'PUT' &&
         /\/api\/v1\/projects\/[^/]+\/layout-config$/.test(res.url()),
       { timeout: 20_000 },
     );
-    await page.getByTestId('inline-preset-photo-standalone').click();
+    await page.getByTestId(targetPhotoTestId).click();
     expect((await saveRes).status()).toBe(200);
 
     // 刷新页面验证持久化生效
     await page.reload();
-    await expect(
-      page.getByTestId('inline-preset-photo-standalone'),
-    ).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
+    await expect(page.getByTestId(targetPhotoTestId)).toHaveAttribute(
+      'aria-checked',
+      'true',
+      { timeout: 15_000 },
+    );
   });
 });

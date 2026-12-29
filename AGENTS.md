@@ -38,3 +38,8 @@ Single-context 布局：统一术语表位于仓库根目录 `GLOSSARY.md`，架
 
 - **本地仅做增量预检**：提交前只跑改动域的快速校验（如改动前端跑 `pnpm --filter @yunpu/web typecheck` + 受影响的单测文件；改动后端跑 `pnpm run lint:api` + 受影响的测试文件），不再在每次提交前本地阻塞等待全量 `test:unit`，全量回归交由并行 CI（`ci-gate`）兜底。
 - **PR 挂 Auto-Merge 即脱手**：推送分支并创建 PR 后立即执行 `gh pr merge <num> --auto --squash --delete-branch`，由 GitHub 在 `ci-gate` 通过后自动合入 `main` 并清理远端分支；默认不再阻塞轮询等待 CI，仅在用户要求盯 CI 或 CI 失败时介入修复。
+
+### Local code graph（可选 Graphify 本地图试点，见 ADR-0218）
+
+- **按需软接入**：`graphify-out/` 不入库 Git。若当前工作目录存在 `graphify-out/graph.json`，在修改共享包（`packages/shared`、`packages/book-engine`、`packages/genealogy-core`、`packages/db`）或排查跨包影响面时，优先使用极简结构查询（`graphify callers`、`graphify affected`、`graphify chain`、`graphify importers`、`graphify query`）缩小范围后再精读源码；若本地无图（如云端会话），直接按常规检索流程执行，不阻塞。
+- **不破坏极速提交**：保持 `--code-only` 零 LLM 成本模式，不启用 `--strict` 拦截 hook，也不强制绑定 `post-commit` 自动重建；大改动后由本机按需手动执行 `graphify update . --code-only`。

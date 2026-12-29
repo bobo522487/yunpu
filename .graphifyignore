@@ -1,0 +1,31 @@
+# Graphify ignore rules for 天天族谱 (yunpu)
+# See docs/adr/ADR-0218-graphify-local-code-graph-pilot.md
+
+# Monorepo manifests create noisy super-hub dependency nodes
+package.json
+
+# Generated contracts, API clients, routes, and design tokens
+contracts/openapi.json
+apps/web/src/lib/openapi.generated.ts
+apps/web/src/routeTree.gen.ts
+apps/miniprogram/lib/generated/
+apps/miniprogram/lib/theme-presets.generated.js
+packages/design-tokens/generated/
+
+# Static assets, media, fonts, and test snapshots
+apps/miniprogram/assets/
+tests/**/fixtures/
+*.snap
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.svg
+*.ico
+*.pdf
+*.woff2
+*.ttf
+*.otf
+
+# Graphify local outputs
+graphify-out/

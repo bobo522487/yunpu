@@ -225,7 +225,7 @@ export const BookInlineArticleEditor: React.FC<
   const extensions = useMemo(() => {
     return createArticleExtensions({
       withFigureView: true,
-      withPagination: true,
+      withPagination: viewMode === 'paginated',
       sheetSpec,
       getProjectId: () => activeProjectIdRef.current,
       getPeople: () => mentionPeopleRef.current,
@@ -238,9 +238,9 @@ export const BookInlineArticleEditor: React.FC<
         })),
       ),
     });
-    // Rebuild PaginationPlus only when physical sheet geometry changes
+    // Rebuild extensions cleanly when physical sheet geometry or paginated/pageless mode changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetSpecKey]);
+  }, [sheetSpecKey, viewMode]);
 
   const initialEditorContent =
     editorInstanceRef.current &&
@@ -259,7 +259,10 @@ export const BookInlineArticleEditor: React.FC<
       editable: true,
       editorProps: {
         attributes: {
-          class: 'min-h-[52vh] outline-none',
+          class:
+            viewMode === 'paginated'
+              ? 'article-word-prose min-h-[820px]'
+              : 'min-h-[52vh] outline-none',
         },
         transformPastedHTML: (html) => stripInlineTypographyStyles(html),
         handleDOMEvents: {
@@ -362,7 +365,7 @@ export const BookInlineArticleEditor: React.FC<
     isSyncingContentRef.current = false;
   }, [article.id, article.contentJson, activeScopeKey, editor, hasPendingArticleEdit]);
 
-  // Toggle pagination plugin cleanly between paginated and pageless modes
+  // Sync .article-word-prose / .is-vertical classes and pagination plugin state
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const cmds = editor.commands as unknown as {
@@ -370,14 +373,17 @@ export const BookInlineArticleEditor: React.FC<
       disablePagination?: () => boolean;
     };
     if (viewMode === 'pageless') {
-      editor.view.dom.classList.remove('is-vertical');
-      cmds.disablePagination?.();
-    } else if (effectiveWritingMode === 'vertical') {
-      editor.view.dom.classList.add('is-vertical');
+      editor.view.dom.classList.remove('article-word-prose', 'is-vertical');
       cmds.disablePagination?.();
     } else {
-      editor.view.dom.classList.remove('is-vertical');
-      cmds.enablePagination?.();
+      editor.view.dom.classList.add('article-word-prose');
+      if (effectiveWritingMode === 'vertical') {
+        editor.view.dom.classList.add('is-vertical');
+        cmds.disablePagination?.();
+      } else {
+        editor.view.dom.classList.remove('is-vertical');
+        cmds.enablePagination?.();
+      }
     }
   }, [editor, viewMode, effectiveWritingMode]);
 

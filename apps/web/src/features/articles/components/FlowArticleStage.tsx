@@ -70,12 +70,18 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
   const updaterLabel = updatedByName?.trim() || '家族编委会';
   const resolvedWidth: PagelessWidthId =
     pagelessWidth ?? (fullWidth ? 'full' : 'standard');
+  const pagelessBgClass =
+    pagelessBackground === 'rice'
+      ? 'bg-[#fbf8f1] dark:bg-card'
+      : pagelessBackground === 'mist'
+        ? 'bg-[#f3f5f7] dark:bg-card'
+        : 'bg-card';
 
   return (
     <div
       data-testid="article-flow-stage"
       data-pageless-bg={pagelessBackground}
-      className="article-flow-stage flex-1 min-h-0 min-w-0 overflow-y-auto bg-card transition-colors duration-150"
+      className={`article-flow-stage flex-1 min-h-0 min-w-0 overflow-y-auto ${pagelessBgClass} transition-colors duration-150`}
       onClick={(e) => {
         if (contextMenu) onDismissContextMenu();
         // Clicking empty whitespace below prose focuses the editor at the end

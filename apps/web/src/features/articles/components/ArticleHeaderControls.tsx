@@ -252,7 +252,7 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
           align="end"
           sideOffset={6}
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="w-64 rounded-lg border-border p-3 shadow-[var(--shadow-popover)] space-y-3"
+          className="w-72 rounded-lg border-border p-3 shadow-[var(--shadow-popover)] space-y-3"
         >
           <div className="flex items-center justify-between">
             <span className="text-[12px] font-semibold text-foreground">
@@ -276,7 +276,7 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
                     type="button"
                     data-testid={`pageless-bg-${opt.id}`}
                     onClick={() => onChangePagelessBackground?.(opt.id)}
-                    className={`flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-[12px] font-medium transition-colors ${
+                    className={`flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-1.5 text-[12px] font-medium whitespace-nowrap transition-colors ${
                       active
                         ? 'border-primary bg-[var(--surface-active)] text-primary'
                         : 'border-border/70 bg-background text-foreground/80 hover:bg-[var(--surface-hover)]'
@@ -314,7 +314,7 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
                         onToggleFullWidth();
                       }
                     }}
-                    className={`h-7 cursor-pointer rounded text-[12px] font-medium transition-colors ${
+                    className={`h-7 cursor-pointer rounded px-1 text-[12px] font-medium whitespace-nowrap transition-colors ${
                       active
                         ? 'bg-card text-primary shadow-xs'
                         : 'text-muted-foreground hover:text-foreground'

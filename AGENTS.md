@@ -36,7 +36,7 @@ Single-context 布局：统一术语表位于仓库根目录 `GLOSSARY.md`，架
 
 ### Fast PR & Auto-Merge workflow（极速提交流程，见 ADR-0215）
 
-- **本地仅做增量预检**：提交前只跑改动域的快速校验（如改动前端跑 `pnpm --filter @yunpu/web typecheck` + 受影响的单测文件；改动后端跑 `pnpm run lint:api` + 受影响的测试文件），不再在每次提交前本地阻塞等待全量 `test:unit`，全量回归交由并行 CI（`ci-gate`）兜底。
+- **本地仅做增量预检**：提交前只跑改动域的快速校验（如改动前端跑 `pnpm --filter @yunpu/web typecheck` + 受影响的单测文件；改动后端跑 `pnpm run lint:api` + 受影响的测试文件；**凡涉及编辑器分页、排版或 CSS 样式改动，必须加跑 `pnpm --filter @yunpu/web run test:browser` 真浏览器组件测试**），不再在每次提交前本地阻塞等待全量 `test:unit`，全量回归交由并行 CI（`ci-gate`）兜底。
 - **PR 挂 Auto-Merge 即脱手**：推送分支并创建 PR 后立即执行 `gh pr merge <num> --auto --squash --delete-branch`，由 GitHub 在 `ci-gate` 通过后自动合入 `main` 并清理远端分支；默认不再阻塞轮询等待 CI，仅在用户要求盯 CI 或 CI 失败时介入修复。
 
 ### Local code graph（可选 Graphify 本地图试点，见 ADR-0218）

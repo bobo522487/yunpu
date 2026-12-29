@@ -270,7 +270,7 @@ describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
     await userEvent.fill(page.getByLabelText(/家族名称/), '清河张氏新版');
 
     await expect
-      .element(page.getByText('项目已被他人修改，请刷新后重试'))
+      .element(page.getByText('家族信息已被他人修改，请刷新后重试'))
       .toBeInTheDocument();
     const refresh = page.getByRole('button', { name: '刷新最新数据' });
     await expect.element(refresh).toBeInTheDocument();

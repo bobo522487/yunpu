@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/button';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import type { ArticleDocument } from '../../articles/types';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
+import { RemoveFixedPageDialog } from './RemoveFixedPageDialog';
 import type { PersonDto } from '../../lineage/api';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import {
@@ -58,7 +59,6 @@ import {
   getCatalogVolumes,
   hasEnabledFixedPage,
   resolveCatalogDropCommand,
-  getRemoveFixedPageDialogCopy,
   resolveEnabledFixedPages,
   type BookCatalogCommand,
   type CatalogDragSource,
@@ -507,12 +507,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     onSelectTarget?.(resolveTargetForFixedPage(pageKey));
   };
 
-  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => {
-    setPendingRemoveFixedPage(pageKey);
-  };
-  const pendingRemoveFixedCopy = pendingRemoveFixedPage
-    ? getRemoveFixedPageDialogCopy(pendingRemoveFixedPage)
-    : null;
+  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => setPendingRemoveFixedPage(pageKey);
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -1472,21 +1467,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       />
 
       {/* 移出固定页确认弹窗 */}
-      <ConfirmDialog
-        open={Boolean(pendingRemoveFixedPage)}
-        title={pendingRemoveFixedCopy?.title ?? ''}
-        description={pendingRemoveFixedCopy?.description ?? ''}
-        confirmLabel={pendingRemoveFixedCopy?.confirmLabel ?? '确认移出'}
-        danger
-        onConfirm={() => {
-          if (pendingRemoveFixedPage) {
-            runCommand({
-              type: 'remove_fixed_page',
-              pageKey: pendingRemoveFixedPage,
-            });
-          }
-          setPendingRemoveFixedPage(null);
-        }}
+      <RemoveFixedPageDialog
+        pageKey={pendingRemoveFixedPage}
+        onConfirm={(pageKey) => runCommand({ type: 'remove_fixed_page', pageKey })}
         onCancel={() => setPendingRemoveFixedPage(null)}
       />
     </aside>

@@ -4,15 +4,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
-import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
 import { resolveClickableCanvasSpecsForTarget } from '../domain/bookCanvasComponentRegistry';
-import {
-  getRemoveFixedPageDialogCopy,
-  resolveEnabledFixedPages,
-} from '../domain/bookCatalog';
+import { resolveEnabledFixedPages } from '../domain/bookCatalog';
 import { resolveFocusedCanvasPages, resolveTargetForFixedPage } from '../domain/bookFocusedCanvas';
 import {
   COLLAPSED_BOOK_LEFT_PX,
@@ -62,6 +58,7 @@ import { BookSidebarComponentTree } from './BookSidebarComponentTree';
 import { type BookUnifiedReaderStageHandle } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
 import { BookWidgetPaletteModal } from './BookWidgetPaletteModal';
+import { RemoveFixedPageDialog } from './RemoveFixedPageDialog';
 import {
   BookWorkspaceMobileBar,
   BookWorkspaceTopBar,
@@ -459,12 +456,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     setFocusedSubIndex(pageKey === 'back_cover' ? 1 : 0);
     handleSelectTarget(resolveTargetForFixedPage(pageKey));
   };
-  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => {
-    setPendingRemoveFixedPage(pageKey);
-  };
-  const pendingRemoveFixedCopy = pendingRemoveFixedPage
-    ? getRemoveFixedPageDialogCopy(pendingRemoveFixedPage)
-    : null;
+  const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => setPendingRemoveFixedPage(pageKey);
 
   const renderChecklist = (variant: 'standalone' | 'sidebar-tree') => (
     <BookContentChecklist
@@ -879,21 +871,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         }}
       />
 
-      <ConfirmDialog
-        open={Boolean(pendingRemoveFixedPage)}
-        title={pendingRemoveFixedCopy?.title ?? ''}
-        description={pendingRemoveFixedCopy?.description ?? ''}
-        confirmLabel={pendingRemoveFixedCopy?.confirmLabel ?? '确认移出'}
-        danger
-        onConfirm={() => {
-          if (pendingRemoveFixedPage) {
-            dispatchCatalogCommand(activeBook.id, {
-              type: 'remove_fixed_page',
-              pageKey: pendingRemoveFixedPage,
-            });
-            setSelectedTarget({ kind: 'global' });
-          }
-          setPendingRemoveFixedPage(null);
+      <RemoveFixedPageDialog
+        pageKey={pendingRemoveFixedPage}
+        onConfirm={(pageKey) => {
+          dispatchCatalogCommand(activeBook.id, { type: 'remove_fixed_page', pageKey });
+          setSelectedTarget({ kind: 'global' });
         }}
         onCancel={() => setPendingRemoveFixedPage(null)}
       />

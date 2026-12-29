@@ -4,6 +4,10 @@ import { FileText } from 'lucide-react';
 import { ArticleBubbleMenu } from './ArticleBubbleMenu';
 import type { ArticleContextMenuState } from './ArticleContextMenu';
 import type { FlowEditorFontPreset } from './ArticleHeaderControls';
+import type {
+  PagelessBackgroundId,
+  PagelessWidthId,
+} from '../domain/pagelessPrefs';
 
 export interface FlowArticleStageProps {
   editor: Editor | null;
@@ -14,6 +18,8 @@ export interface FlowArticleStageProps {
   readOnly: boolean;
   isPreview: boolean;
   fullWidth: boolean;
+  pagelessWidth?: PagelessWidthId;
+  pagelessBackground?: PagelessBackgroundId;
   fontPreset: FlowEditorFontPreset;
   contextMenu: ArticleContextMenuState | null;
   onDismissContextMenu: () => void;
@@ -22,9 +28,10 @@ export interface FlowArticleStageProps {
 }
 
 /**
- * NocoDB 风格纯白流式谱文写作画布：
- * - 纯白无界滚动纸面，默认 772px 居中（支持全宽切换与 默认/宋体/楷体 三档阅读字体）
- * - 画布顶部内联大标题（实时同步目录树与面包屑）+ NocoDB 风格单行更新者元信息（更新者 某某 YYYY-MM-DD HH:mm）
+ * Google Docs 不分页风格谱文写作画布（ADR-0219）：
+ * - 纯净无分页滚动纸面，无分页符/页眉/页脚/版心干扰，宽表格与宽图片顺畅展示
+ * - 支持背景色（纯白 / 暖宣 / 护眼灰）、内容宽度（标准 772px / 宽幅 960px / 全宽）与阅读字体预设
+ * - 画布顶部内联大标题（实时同步目录树与面包屑）+ 单行更新者元信息
  */
 export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
   editor,
@@ -35,6 +42,8 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
   readOnly,
   isPreview,
   fullWidth,
+  pagelessWidth,
+  pagelessBackground = 'white',
   fontPreset,
   contextMenu,
   onDismissContextMenu,
@@ -59,11 +68,14 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
   };
 
   const updaterLabel = updatedByName?.trim() || '家族编委会';
+  const resolvedWidth: PagelessWidthId =
+    pagelessWidth ?? (fullWidth ? 'full' : 'standard');
 
   return (
     <div
       data-testid="article-flow-stage"
-      className="flex-1 min-h-0 min-w-0 overflow-y-auto bg-card"
+      data-pageless-bg={pagelessBackground}
+      className="article-flow-stage flex-1 min-h-0 min-w-0 overflow-y-auto bg-card transition-colors duration-150"
       onClick={(e) => {
         if (contextMenu) onDismissContextMenu();
         // Clicking empty whitespace below prose focuses the editor at the end
@@ -87,10 +99,11 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
     >
       <div
         data-testid="article-flow-container"
-        data-full-width={fullWidth ? 'true' : 'false'}
+        data-full-width={resolvedWidth === 'full' ? 'true' : 'false'}
+        data-pageless-width={resolvedWidth}
         className="article-flow-container"
       >
-        {/* NocoDB-style inline document title header */}
+        {/* Inline document title header */}
         <header className="mb-7">
           <div className="flex items-start gap-2.5">
             <FileText
@@ -108,7 +121,6 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
                 aria-label="谱文标题"
                 data-testid="article-inline-title-input"
                 value={draftTitle}
-                placeholder="未命名谱文"
                 onChange={(e) => setDraftTitle(e.target.value)}
                 onBlur={commitTitle}
                 onKeyDown={(e) => {
@@ -126,7 +138,7 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
             )}
           </div>
 
-          {/* NocoDB-style single-line updater meta row: 更新者 某某 YYYY-MM-DD HH:mm */}
+          {/* Single-line updater meta row: 更新者 某某 YYYY-MM-DD HH:mm */}
           <div
             data-testid="article-updater-meta"
             className="mt-2 flex items-center gap-1.5 pl-[34px] text-[14px] leading-5 text-[#6a7184] dark:text-muted-foreground"

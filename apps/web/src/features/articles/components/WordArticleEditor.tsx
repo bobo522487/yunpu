@@ -34,6 +34,14 @@ import {
   type FlowEditorFontPreset,
 } from './ArticleHeaderControls';
 import { FlowArticleStage } from './FlowArticleStage';
+import {
+  loadPagelessBackground,
+  loadPagelessWidth,
+  savePagelessBackground,
+  savePagelessWidth,
+  type PagelessBackgroundId,
+  type PagelessWidthId,
+} from '../domain/pagelessPrefs';
 import type { ArticleDocument } from '../types';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
 import { createPersonMentionView } from './personMentionViewRegistry';
@@ -72,7 +80,6 @@ import {
 } from '../domain/imeGuard';
 
 const TOOLBAR_COLLAPSED_KEY = 'yunpu:article-toolbar-collapsed';
-const FULL_WIDTH_KEY = 'yunpu:article-editor-full-width';
 const FONT_PRESET_KEY = 'yunpu:article-editor-font-preset';
 
 function formatReadableTimestamp(raw?: string): string {
@@ -210,25 +217,47 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     }
   }, []);
 
-  const [fullWidth, setFullWidth] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem(FULL_WIDTH_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [pagelessWidth, setPagelessWidth] = useState<PagelessWidthId>(() =>
+    loadPagelessWidth(typeof window !== 'undefined' ? window.localStorage : null),
+  );
+  const fullWidth = pagelessWidth === 'full';
+
+  const handleChangePagelessWidth = useCallback((next: PagelessWidthId) => {
+    setPagelessWidth(next);
+    savePagelessWidth(
+      typeof window !== 'undefined' ? window.localStorage : null,
+      next,
+    );
+  }, []);
 
   const handleToggleFullWidth = useCallback(() => {
-    setFullWidth((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(FULL_WIDTH_KEY, next ? '1' : '0');
-      } catch {
-        // ignore storage errors
-      }
+    setPagelessWidth((prev) => {
+      const next: PagelessWidthId = prev === 'full' ? 'standard' : 'full';
+      savePagelessWidth(
+        typeof window !== 'undefined' ? window.localStorage : null,
+        next,
+      );
       return next;
     });
   }, []);
+
+  const [pagelessBackground, setPagelessBackground] =
+    useState<PagelessBackgroundId>(() =>
+      loadPagelessBackground(
+        typeof window !== 'undefined' ? window.localStorage : null,
+      ),
+    );
+
+  const handleChangePagelessBackground = useCallback(
+    (next: PagelessBackgroundId) => {
+      setPagelessBackground(next);
+      savePagelessBackground(
+        typeof window !== 'undefined' ? window.localStorage : null,
+        next,
+      );
+    },
+    [],
+  );
 
   const [fontPreset, setFontPreset] = useState<FlowEditorFontPreset>(() => {
     try {
@@ -709,6 +738,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       onChangeFontPreset={handleChangeFontPreset}
       fullWidth={fullWidth}
       onToggleFullWidth={handleToggleFullWidth}
+      pagelessWidth={pagelessWidth}
+      onChangePagelessWidth={handleChangePagelessWidth}
+      pagelessBackground={pagelessBackground}
+      onChangePagelessBackground={handleChangePagelessBackground}
       activeBookId={activeBookId}
       switchableBooks={switchableBooks}
       onSelectReferenceBook={onSelectReferenceBook}
@@ -766,6 +799,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         readOnly={readOnly}
         isPreview={isPreview}
         fullWidth={fullWidth}
+        pagelessWidth={pagelessWidth}
+        pagelessBackground={pagelessBackground}
         fontPreset={fontPreset}
         contextMenu={contextMenu}
         onDismissContextMenu={() => setContextMenu(null)}

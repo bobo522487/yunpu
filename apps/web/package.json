@@ -20,7 +20,8 @@
     "test:ui": "vitest --ui --browser.headless",
     "test:coverage": "vitest run --coverage --browser.headless",
     "test:browser:install": "playwright install chromium --with-deps",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:core": "playwright test e2e/smoke/fixture-health.spec.ts e2e/lineage/lineage-core.spec.ts e2e/articles/articles-core.spec.ts e2e/books/books-core.spec.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "6.1.0",

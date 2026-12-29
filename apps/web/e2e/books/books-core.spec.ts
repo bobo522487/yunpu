@@ -1,0 +1,210 @@
+import { expect, test } from '@playwright/test';
+import { ensureLiveProxyHealthy } from '../auth/helpers';
+import {
+  createArticleViaApi,
+  createIsolatedTenantViaApi,
+} from '../fixtures/workspace-fixture';
+
+test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）', () => {
+  test.beforeEach(async ({ request }) => {
+    await ensureLiveProxyHealthy(request);
+  });
+
+  test('新建谱书、添加谱文禁用校验(#646)、撤销落库(#645)、全书设置钻取自动保存(#644/#653)、右侧无溢出(#649)与全屏预览(#647/#648)', async ({
+    page,
+  }) => {
+    const { demoProjectId } = await createIsolatedTenantViaApi(page, {
+      emailPrefix: 'e2e-books-core',
+    });
+
+    await page.goto(`/projects/${demoProjectId}/books`);
+    await expect(page.getByTestId('book-workbench-unified')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('book-app-tree-sidebar')).toBeVisible();
+
+    // 1. 新建谱书（勾选自动装入全套固定页与全族世系、谱文）
+    const newBookName = 'E2E 回归测试谱书';
+    await page.getByTestId('book-list-create-btn').click();
+    await page.getByTestId('book-basic-name-input').fill(newBookName);
+    await page.getByTestId('book-basic-auto-assemble-checkbox').check();
+
+    const createBookRes = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'POST' &&
+        /\/api\/v1\/projects\/[^/]+\/books$/.test(res.url()),
+    );
+    await page.getByTestId('create-book-submit-btn').click();
+    expect((await createBookRes).status()).toBe(201);
+
+    const pagesTree = page.getByTestId('book-sidebar-unified-tree');
+    await expect(pagesTree).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('book-checklist-front-matter')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 2. 通过 API 追加一篇尚未入册的谱文，验证 AddArticleModal 中已入册禁用（#646）与新增入册
+    const extraArticleTitle = 'E2E 独立家训';
+    await createArticleViaApi(page, demoProjectId, {
+      title: extraArticleTitle,
+      contentText: '崇德向善，耕读传家。',
+    });
+    await page.reload();
+    await expect(pagesTree).toBeVisible({ timeout: 15_000 });
+
+    const addContentBtn = page.getByRole('button', {
+      name: `向「${newBookName}」添加内容`,
+    });
+    await expect(addContentBtn).toBeVisible({ timeout: 15_000 });
+    await addContentBtn.click();
+    await page.getByRole('menuitem', { name: '添加谱文页面' }).click();
+
+    // 回归 #646：范例谱文已在册，应展示「已入册」且复选框禁用
+    const seededArticleRow = page
+      .locator('label', { hasText: '眉山苏氏修谱凡例与字辈考' })
+      .first();
+    await expect(seededArticleRow).toBeVisible({ timeout: 15_000 });
+    await expect(seededArticleRow.getByText('已入册')).toBeVisible();
+    await expect(seededArticleRow.locator('input[type="checkbox"]')).toBeDisabled();
+
+    // 勾选新谱文并添加至谱书
+    const extraArticleRow = page
+      .locator('label', { hasText: extraArticleTitle })
+      .first();
+    await expect(extraArticleRow).toBeVisible();
+    await extraArticleRow.locator('input[type="checkbox"]').check();
+
+    const addArticleSaveRes = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'PATCH' &&
+        /\/api\/v1\/projects\/[^/]+\/books\/[^/]+$/.test(res.url()),
+      { timeout: 20_000 },
+    );
+    await page.getByRole('button', { name: '添加至谱书' }).click();
+    expect((await addArticleSaveRes).status()).toBe(200);
+    await expect(pagesTree.getByText(extraArticleTitle).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 3. 回归 #645：目录撤销后必须真实落库，刷新页面不应回弹
+    const undoSaveRes = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'PATCH' &&
+        /\/api\/v1\/projects\/[^/]+\/books\/[^/]+$/.test(res.url()),
+      { timeout: 20_000 },
+    );
+    await page.getByTestId('book-undo-btn').click();
+    expect((await undoSaveRes).status()).toBe(200);
+    await expect(pagesTree.getByText(extraArticleTitle)).toHaveCount(0, {
+      timeout: 15_000,
+    });
+
+    await page.reload();
+    await expect(pagesTree).toBeVisible({ timeout: 15_000 });
+    await expect(pagesTree.getByText(extraArticleTitle)).toHaveCount(0);
+
+    // 4. 回归 #653 & #644：选中目录页后打开全书设置，画布不跳回封面；进入钻取页修改装订方式能自动保存并落库
+    await page.getByTestId('book-checklist-toc').click();
+    const previewPane = page.getByTestId('book-live-preview-pane');
+    await expect(
+      previewPane.locator('[data-front-matter-type="cover"]'),
+    ).toHaveCount(0);
+
+    await page.getByTestId('book-global-settings-btn').click();
+    // 回归 #653：打开全书设置时画布停留在当前目录页，不跳回封面
+    await expect(
+      previewPane.locator('[data-front-matter-type="cover"]'),
+    ).toHaveCount(0);
+
+    // 回归 #644：进入「装订方式」钻取页修改为「精装」，自动保存队列仍正常落库
+    await page.getByTestId('binding-style-group').click();
+    const choiceSubView = page.getByTestId('book-inspector-choice-subview');
+    await expect(choiceSubView).toBeVisible();
+
+    const drillSaveRes = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'PATCH' &&
+        /\/api\/v1\/projects\/[^/]+\/books\/[^/]+$/.test(res.url()),
+      { timeout: 20_000 },
+    );
+    await choiceSubView.getByRole('radio', { name: /精装/ }).click();
+    expect((await drillSaveRes).status()).toBe(200);
+
+    // 刷新页面验证钻取页保存的「精装」已持久化
+    await page.reload();
+    await expect(pagesTree).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('book-global-settings-btn').click();
+    await expect(page.getByTestId('binding-style-group')).toContainText('精装', {
+      timeout: 15_000,
+    });
+
+    // 5. 回归 #649：选中封面组件后，右侧属性面板与透明度胶囊无横向溢出
+    await page.getByTestId('book-checklist-front-matter').click();
+    const firstComponentRow = page
+      .getByTestId('book-tree-components-slot')
+      .locator('[data-testid^="book-component-list-row-"]')
+      .first();
+    await expect(firstComponentRow).toBeVisible({ timeout: 15_000 });
+    await firstComponentRow.click();
+
+    const opacityInput = page.getByTestId('component-opacity-input');
+    await expect(opacityInput).toBeVisible({ timeout: 15_000 });
+
+    const overflowCheck = await page.evaluate(() => {
+      const pane = document.querySelector<HTMLElement>(
+        '[data-testid="book-contextual-edit-pane"]',
+      );
+      const upper = document.querySelector<HTMLElement>(
+        '[data-testid="book-inspector-upper-pane"]',
+      );
+      const opacity = document.querySelector<HTMLElement>(
+        '[data-testid="component-opacity-input"]',
+      );
+      if (!pane || !upper || !opacity) {
+        return { ok: false, reason: 'missing elements' };
+      }
+      const paneRect = pane.getBoundingClientRect();
+      const opacityRect = opacity.getBoundingClientRect();
+      return {
+        ok:
+          upper.scrollWidth <= upper.clientWidth + 1 &&
+          opacityRect.right <= paneRect.right + 1,
+        upperScrollWidth: upper.scrollWidth,
+        upperClientWidth: upper.clientWidth,
+        opacityRight: opacityRect.right,
+        paneRight: paneRect.right,
+      };
+    });
+    expect(
+      overflowCheck.ok,
+      `Right inspector horizontal overflow detected: ${JSON.stringify(overflowCheck)}`,
+    ).toBe(true);
+
+    // 6. 回归 #648 & #647：全屏预览缩略图真实高度渲染，退出预览清空 mode=preview 且刷新不反弹
+    await page.getByTestId('book-launch-preview-btn').click();
+    const previewOverlay = page.getByTestId('book-launch-preview-overlay');
+    await expect(previewOverlay).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/mode=preview/);
+
+    // 切换缩略图标签并验证封面缩略图真实高度未塌陷（#648）
+    await page.getByTestId('unified-reader-tab-thumbnails').click();
+    const coverThumb = page
+      .getByTestId('unified-reader-sidebar')
+      .locator('[data-front-matter-type="cover"]')
+      .first();
+    await expect(coverThumb).toBeVisible({ timeout: 15_000 });
+    const thumbBox = await coverThumb.boundingBox();
+    expect(thumbBox?.height ?? 0).toBeGreaterThan(40);
+
+    // 退出全屏预览并验证 URL 清除 mode=preview（#647）
+    await page.getByTestId('book-launch-exit-btn').click();
+    await expect(previewOverlay).toHaveCount(0, { timeout: 15_000 });
+    await expect(page).not.toHaveURL(/mode=preview/);
+
+    await page.reload();
+    await expect(page.getByTestId('book-workbench-unified')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(previewOverlay).toHaveCount(0);
+  });
+});

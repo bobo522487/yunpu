@@ -446,6 +446,29 @@ export const FIXED_BOOK_PAGE_META: Record<
   },
 };
 
+const FIXED_BOOK_PAGE_REMOVE_MEMBERS: Partial<Record<FixedBookPageKey, readonly string[]>> = {
+  cover: ['封面（封一）', '内页（封二）'],
+  title_page: ['扉页（正面）', '版权牌记（反面）'],
+  back_cover: ['内页（封三）', '封底（封四）'],
+};
+
+/** 移出固定页二次确认弹窗文案（明确列出成组一并移出的页面，避免误删）。 */
+export function getRemoveFixedPageDialogCopy(pageKey: FixedBookPageKey): {
+  title: string;
+  description: string;
+  confirmLabel: string;
+} {
+  const meta = FIXED_BOOK_PAGE_META[pageKey];
+  const members = FIXED_BOOK_PAGE_REMOVE_MEMBERS[pageKey];
+  return {
+    title: `移出固定页「${meta.label}」？`,
+    description: members
+      ? `「${meta.label}」为成组固定页，确认后将同时从本册移出「${members.join('」与「')}」。后续可通过「添加固定页」重新启用。`
+      : `确认后将从本册移出「${meta.label}」。后续可通过「添加固定页」重新启用。`,
+    confirmLabel: '确认移出',
+  };
+}
+
 /**
  * 解析当前谱书已启用的固定页清单（ADR-0204）：
  * - 缺省（undefined）视为存量老谱书，自动兼容启用全部 5 类固定页；

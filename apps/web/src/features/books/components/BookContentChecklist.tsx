@@ -58,6 +58,7 @@ import {
   getCatalogVolumes,
   hasEnabledFixedPage,
   resolveCatalogDropCommand,
+  getRemoveFixedPageDialogCopy,
   resolveEnabledFixedPages,
   type BookCatalogCommand,
   type CatalogDragSource,
@@ -235,6 +236,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     useState<ArticleModalTarget | null>(null);
   const [lineageModalTarget, setLineageModalTarget] =
     useState<CatalogVolume | null>(null);
+  const [pendingRemoveFixedPage, setPendingRemoveFixedPage] = useState<FixedBookPageKey | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
     title: string;
@@ -506,8 +508,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   };
 
   const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => {
-    runCommand({ type: 'remove_fixed_page', pageKey });
+    setPendingRemoveFixedPage(pageKey);
   };
+  const pendingRemoveFixedCopy = pendingRemoveFixedPage
+    ? getRemoveFixedPageDialogCopy(pendingRemoveFixedPage)
+    : null;
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -1464,6 +1469,25 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           setPendingDelete(null);
         }}
         onCancel={() => setPendingDelete(null)}
+      />
+
+      {/* 移出固定页确认弹窗 */}
+      <ConfirmDialog
+        open={Boolean(pendingRemoveFixedPage)}
+        title={pendingRemoveFixedCopy?.title ?? ''}
+        description={pendingRemoveFixedCopy?.description ?? ''}
+        confirmLabel={pendingRemoveFixedCopy?.confirmLabel ?? '确认移出'}
+        danger
+        onConfirm={() => {
+          if (pendingRemoveFixedPage) {
+            runCommand({
+              type: 'remove_fixed_page',
+              pageKey: pendingRemoveFixedPage,
+            });
+          }
+          setPendingRemoveFixedPage(null);
+        }}
+        onCancel={() => setPendingRemoveFixedPage(null)}
       />
     </aside>
   );

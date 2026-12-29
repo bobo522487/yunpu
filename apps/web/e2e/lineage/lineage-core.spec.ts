@@ -89,7 +89,9 @@ test.describe('Lineage Core E2E（世系核心闭环）', () => {
     );
     await attrForm.getByRole('button', { name: '保存', exact: true }).click();
     expect((await saveAttrRes).status()).toBe(200);
-    await expect(drawer.getByText('义门公')).toBeVisible({ timeout: 15_000 });
+    await expect(
+      drawer.getByTestId('basic-info-alias-item').filter({ hasText: '义门公' }),
+    ).toBeVisible({ timeout: 15_000 });
 
     // 5. 切回「眉山苏氏总世系」验证多世系目录切换正常，随后刷新验证持久化
     await treePanel.getByText('眉山苏氏总世系').first().click();
@@ -107,6 +109,8 @@ test.describe('Lineage Core E2E（世系核心闭环）', () => {
     ).toBeVisible({ timeout: 15_000 });
 
     await page.locator('[role="group"][aria-label*="分祖"]').first().click();
-    await expect(drawer.getByText('义门公')).toBeVisible({ timeout: 15_000 });
+    await expect(
+      drawer.getByTestId('basic-info-alias-item').filter({ hasText: '义门公' }),
+    ).toBeVisible({ timeout: 15_000 });
   });
 });

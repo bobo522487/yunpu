@@ -126,8 +126,8 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
       previewPane.locator('[data-front-matter-type="cover"]'),
     ).toHaveCount(0);
 
-    // 回归 #644：进入「装订方式」钻取页修改为「精装」，自动保存队列仍正常落库
-    await page.getByTestId('binding-style-group').click();
+    // 回归 #644：进入「简繁转换」钻取页修改为「全部繁体」，自动保存队列仍正常落库
+    await page.getByTestId('script-conversion-group').click();
     const choiceSubView = page.getByTestId('book-inspector-choice-subview');
     await expect(choiceSubView).toBeVisible();
 
@@ -137,19 +137,20 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
         /\/api\/v1\/projects\/[^/]+\/books\/[^/]+$/.test(res.url()),
       { timeout: 20_000 },
     );
-    await choiceSubView.getByRole('radio', { name: /精装/ }).click();
+    await choiceSubView.getByRole('radio', { name: /全部繁体/ }).click();
     expect((await drillSaveRes).status()).toBe(200);
 
-    // 刷新页面验证钻取页保存的「精装」已持久化
+    // 刷新页面验证钻取页保存的「全部繁体」已持久化
     await page.reload();
     await expect(pagesTree).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('book-global-settings-btn').click();
-    await expect(page.getByTestId('binding-style-group')).toContainText('精装', {
-      timeout: 15_000,
-    });
+    await expect(page.getByTestId('script-conversion-group')).toContainText(
+      '全部繁体',
+      { timeout: 15_000 },
+    );
 
-    // 5. 回归 #649：选中封面组件后，右侧属性面板与透明度胶囊无横向溢出
-    await page.getByTestId('book-checklist-front-matter').click();
+    // 5. 回归 #649：选中封面（封一）及其组件后，右侧属性面板与透明度胶囊无横向溢出
+    await pagesTree.getByText('封面（封一）').first().click();
     const firstComponentRow = page
       .getByTestId('book-tree-components-slot')
       .locator('[data-testid^="book-component-list-row-"]')

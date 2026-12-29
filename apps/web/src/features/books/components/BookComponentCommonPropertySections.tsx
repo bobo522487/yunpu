@@ -106,8 +106,10 @@ const TEXT_ALIGN_OPTIONS: readonly {
   { value: 'right', label: '右对齐', Icon: AlignRight },
 ] as const;
 
-const FIGMA_PILL_BASE_CLASS =
-  'h-8 w-full rounded-[6px] border border-transparent bg-[#F5F6F8] dark:bg-muted/60 text-[12px] text-[#1F293A] dark:text-foreground transition-colors hover:border-[#E2E4E9] dark:hover:border-border focus-within:border-primary focus-within:bg-white dark:focus-within:bg-card';
+const FIGMA_PILL_SURFACE_CLASS =
+  'h-8 rounded-[6px] border border-transparent bg-[#F5F6F8] dark:bg-muted/60 text-[12px] text-[#1F293A] dark:text-foreground transition-colors hover:border-[#E2E4E9] dark:hover:border-border focus-within:border-primary focus-within:bg-white dark:focus-within:bg-card';
+
+const FIGMA_PILL_BASE_CLASS = `w-full min-w-0 ${FIGMA_PILL_SURFACE_CLASS}`;
 
 function parseOptionalMm(raw: string, min: number): number | undefined {
   const trimmed = raw.trim();
@@ -990,7 +992,7 @@ export const ComponentAppearanceSection: React.FC<{
           </div>
 
           <div
-            className={`flex w-[64px] shrink-0 items-center px-2 ${FIGMA_PILL_BASE_CLASS} ${
+            className={`flex w-[64px] shrink-0 items-center px-2 ${FIGMA_PILL_SURFACE_CLASS} ${
               disabled ? 'opacity-60' : ''
             }`}
           >

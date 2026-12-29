@@ -200,7 +200,7 @@ export const BookLaunchPreviewOverlay: React.FC<
             <button
               type="button"
               onClick={() => stageRef.current?.toggleFitMode()}
-              title="切换适页/适宽"
+              title={toolbarState.fitMode === 'page' ? '切换适宽' : '切换适页'}
               className="yp-touch-target h-7 min-w-[46px] cursor-pointer rounded-md px-1.5 text-[12px] text-foreground tabular-nums hover:bg-accent"
             >
               {toolbarState.zoomPct}%
@@ -248,8 +248,8 @@ export const BookLaunchPreviewOverlay: React.FC<
           <button
             type="button"
             onClick={onOpenVersionsModal}
-            title="历史版本与 PDF 导出"
-            aria-label="历史版本与 PDF 导出"
+            title="制作与导出"
+            aria-label="制作与导出"
             className="yp-touch-target inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <History size={15} aria-hidden="true" />

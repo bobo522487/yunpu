@@ -176,7 +176,7 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
       ariaLabelledBy="book-publish-modal-title"
     >
       <ModalHeader
-        title={`制作谱书 · 《${book.bookName}》`}
+        title={`制作与导出 · 《${book.bookName}》`}
         titleId="book-publish-modal-title"
         icon={
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">

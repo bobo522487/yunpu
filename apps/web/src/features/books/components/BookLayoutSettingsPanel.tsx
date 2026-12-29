@@ -813,9 +813,7 @@ export const BookLayoutSettingsPanel: React.FC<
           render: (close) => (
             <BookInspectorInputSubView
               title="卷号"
-              helperText="如：卷一、上卷、总卷；留空则封面与版心不显示卷号"
               initialValue={effectiveVolumeNo ?? ''}
-              placeholder="如：卷一"
               maxLength={40}
               onSave={(val) => onVolumeNoChange?.(val.trim())}
               onClose={close}
@@ -1334,9 +1332,7 @@ export const BookLayoutSettingsPanel: React.FC<
       <SettingsInputDialog
         open={activeDialog?.kind === 'volumeNo'}
         title="卷号"
-        helperText="如：卷一、上卷、总卷；留空则封面与版心不显示卷号"
         value={effectiveVolumeNo ?? ''}
-        placeholder="如：卷一"
         maxLength={40}
         onSave={(val) => onVolumeNoChange?.(val.trim())}
         onClose={() => setActiveDialog(null)}

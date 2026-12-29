@@ -380,6 +380,8 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                 onExpandAll={onExpandAllFolders}
                 onCollapseAll={onCollapseAllFolders}
                 onRename={startEditing}
+                renameLabel="重命名章节"
+                deleteLabel="移除章节"
                 onDelete={() =>
                   onRequestDeleteNode({
                     id: data.chapterId!,

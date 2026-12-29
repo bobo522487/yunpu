@@ -129,13 +129,20 @@ const InspectorPaneShell: React.FC<{
             onBack={activeDrill ? drill.closeDrill : undefined}
           />
         )}
-        {activeDrill ? (
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background">
+        {activeDrill && (
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 py-4 pb-16 bg-white dark:bg-background">
             {activeDrill.render(drill.closeDrill)}
           </div>
-        ) : (
-          children
         )}
+        <div
+          className={
+            activeDrill
+              ? 'hidden'
+              : 'flex-1 min-h-0 flex flex-col overflow-hidden'
+          }
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -469,7 +476,7 @@ const InlineArticleInspectorPanel: React.FC<{
             data-testid="book-article-edit-link"
             className="w-full h-8 rounded-[8px] bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium transition-colors"
           >
-            <span>前往谱文库编辑</span>
+            <span>编辑正文</span>
             <ArrowUpRight size={14} aria-hidden />
           </Link>
 
@@ -486,9 +493,7 @@ const InlineArticleInspectorPanel: React.FC<{
               <span>从本册移除</span>
             </Button>
           )}
-          <p className="text-[11.5px] text-[#6A7184] dark:text-muted-foreground leading-relaxed">
-            正文修改在「谱文库」完成，返回本册即实时同步；移出仅影响本册编排，不会删除原稿。
-          </p>
+
         </div>
       </div>
     </div>
@@ -864,7 +869,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           className="w-full h-8 gap-1.5 text-[12px] text-destructive hover:text-destructive hover:bg-destructive/5 border-destructive/30"
         >
           <Trash2 size={13} aria-hidden="true" />
-          <span>从本册移出此固定页</span>
+          <span>移出本册</span>
         </Button>
       </div>
     );

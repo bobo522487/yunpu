@@ -127,9 +127,7 @@ export const BookSharePopover: React.FC<BookSharePopoverProps> = ({
                     <p className="text-[13px] font-medium text-foreground">
                       微信扫码阅读
                     </p>
-                    <p className="text-[12px] text-muted-foreground">
-                      长按或保存小程序码发给族人
-                    </p>
+
                     <button
                       type="button"
                       onClick={handleDownloadQr}
@@ -177,14 +175,9 @@ export const BookSharePopover: React.FC<BookSharePopoverProps> = ({
               <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
                 <Globe size={16} aria-hidden="true" />
               </div>
-              <div className="space-y-1">
-                <p className="text-[13px] font-medium text-foreground">
-                  发布后即可扫码分享
-                </p>
-                <p className="text-[12px] leading-relaxed text-muted-foreground">
-                  发布到小程序后，族人可通过小程序码或家族主页直接阅览本卷谱书。
-                </p>
-              </div>
+              <p className="text-[13px] font-medium text-foreground">
+                发布后可扫码分享
+              </p>
               <Button
                 type="button"
                 size="sm"
@@ -197,7 +190,7 @@ export const BookSharePopover: React.FC<BookSharePopoverProps> = ({
                 ) : (
                   <Sparkles size={13} aria-hidden="true" />
                 )}
-                <span>{publishing ? '发布中…' : '立即发布到小程序'}</span>
+                <span>{publishing ? '发布中…' : '发布谱书'}</span>
               </Button>
             </div>
           )}

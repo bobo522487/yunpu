@@ -581,7 +581,7 @@ export const BookListPanel: React.FC = () => {
                                 className="cursor-pointer gap-2 text-[13px]"
                               >
                                 <LayoutGrid size={14} className="text-muted-foreground" aria-hidden="true" />
-                                <span>新建组件页（自由拼装）</span>
+                                <span>新建组件页</span>
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onSelect={() => {

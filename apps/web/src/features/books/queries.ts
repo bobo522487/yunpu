@@ -497,6 +497,7 @@ export function useBookActions(projectId: string) {
         ...(meta.startPageNo !== undefined
           ? { startPageNo: meta.startPageNo }
           : {}),
+        ...(meta.sections !== undefined ? { sections: meta.sections } : {}),
         ...(meta.publishingMeta !== undefined ||
         meta.bindingStyle !== undefined ||
         meta.openDirection !== undefined ||

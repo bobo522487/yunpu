@@ -121,7 +121,7 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
                 transform: `scale(${THUMB_SCALE})`,
                 transformOrigin: 'top left',
               }}
-              className="pointer-events-none select-none overflow-hidden text-[#1c1917]"
+              className="pointer-events-none select-none flex flex-col overflow-hidden text-[#1c1917]"
             >
               <CompiledPageRenderer
                 page={page}
@@ -338,7 +338,7 @@ export const BookUnifiedReaderSidebar: React.FC<
                   type="text"
                   value={searchQuery}
                   onChange={(e) => onSearchQueryChange(e.target.value)}
-                  placeholder="搜索族人姓名、谱文或章节…"
+                  placeholder="搜索全书"
                   aria-label="搜索全书关键词"
                   data-testid="unified-reader-search-input"
                   className="w-full h-8 pl-8 pr-7 rounded-md bg-[var(--surface-subtle)] border border-border text-[12px] text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:outline-none"
@@ -364,7 +364,7 @@ export const BookUnifiedReaderSidebar: React.FC<
             <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 space-y-1">
               {!searchQuery.trim() ? (
                 <div className="px-3 py-8 text-center text-[12px] text-muted-foreground leading-relaxed">
-                  输入关键词检索全书正文、族人姓名与章节标题
+                  输入关键词搜索全书
                 </div>
               ) : searchHits.length === 0 ? (
                 <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">

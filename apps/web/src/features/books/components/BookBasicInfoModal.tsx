@@ -288,7 +288,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
               maxLength={200}
               disabled={submitting}
               autoFocus
-              placeholder="如：桐梓毛台陈氏宗谱"
               onChange={(e) => {
                 setBookName(e.target.value);
                 if (bookNameError) setBookNameError('');
@@ -311,7 +310,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                 value={volumeNo}
                 maxLength={40}
                 disabled={submitting}
-                placeholder="如：卷一"
                 onChange={(e) => setVolumeNo(e.target.value)}
               />
             </div>
@@ -322,7 +320,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                 value={volumeTitle}
                 maxLength={80}
                 disabled={submitting}
-                placeholder="如：总谱 / 世系卷"
                 onChange={(e) => setVolumeTitle(e.target.value)}
               />
             </div>
@@ -338,7 +335,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                 value={coverYear}
                 maxLength={40}
                 disabled={submitting}
-                placeholder="如：2026年 / 丙午年"
                 onChange={(e) => setCoverYear(e.target.value)}
               />
             </div>
@@ -350,7 +346,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                 value={editionRound}
                 maxLength={60}
                 disabled={submitting}
-                placeholder="如：初修 / 重修 / 续修"
                 onChange={(e) => setEditionRound(e.target.value)}
               />
             </div>
@@ -364,7 +359,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
               value={editor}
               maxLength={120}
               disabled={submitting}
-              placeholder="如：陈氏宗谱编纂委员会"
               onChange={(e) => setEditor(e.target.value)}
             />
           </div>
@@ -397,7 +391,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                     value={compilationDate}
                     maxLength={40}
                     disabled={submitting}
-                    placeholder="如：公元2026年岁次丙午"
                     onChange={(e) => setCompilationDate(e.target.value)}
                   />
                 </div>
@@ -408,7 +401,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                     value={archiveCode}
                     maxLength={120}
                     disabled={submitting}
-                    placeholder="如：第 001 号"
                     onChange={(e) => setArchiveCode(e.target.value)}
                   />
                 </div>
@@ -431,7 +423,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                     value={printSheets}
                     maxLength={40}
                     disabled={submitting}
-                    placeholder="如：162页"
                     onChange={(e) => setPrintSheets(e.target.value)}
                   />
                 </div>
@@ -442,7 +433,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                     value={printRun}
                     maxLength={40}
                     disabled={submitting}
-                    placeholder="如：100本"
                     onChange={(e) => setPrintRun(e.target.value)}
                   />
                 </div>

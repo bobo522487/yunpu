@@ -236,7 +236,7 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
   it('structures BookPublishModal as 制作谱书 center with 制作新草稿, 制作并发布, and expanded edition list', () => {
     const publishModal = readFileSync(resolve(__dirname, './BookPublishModal.tsx'), 'utf-8');
     const checklist = readFileSync(resolve(__dirname, './BookContentChecklist.tsx'), 'utf-8');
-    expect(publishModal).toContain('制作谱书 · 《');
+    expect(publishModal).toContain('制作与导出 · 《');
     expect(publishModal).toContain('book-create-draft-btn');
     expect(publishModal).toContain('制作新草稿');
     expect(publishModal).toContain('book-one-click-publish-btn');

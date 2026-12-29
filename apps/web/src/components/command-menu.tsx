@@ -39,10 +39,10 @@ export function CommandMenu() {
 
   return (
     <CommandDialog modal open={open} onOpenChange={setOpen}>
-      <CommandInput placeholder='Type a command or search...' />
+      <CommandInput placeholder='搜索命令…' />
       <CommandList>
         <ScrollArea type='hover' className='h-72 pe-1'>
-          <CommandEmpty>No results found.</CommandEmpty>
+          <CommandEmpty>无匹配结果</CommandEmpty>
           {sidebarData.navGroups.map((group) => {
             const visibleItems = group.items.filter((navItem) => {
               if (navItem.url) return resolveUrl(navItem.url) !== null
@@ -97,17 +97,26 @@ export function CommandMenu() {
             )
           })}
           <CommandSeparator />
-          <CommandGroup heading='Theme'>
-            <CommandItem onSelect={() => runCommand(() => setTheme('light'))}>
-              <Sun /> <span>Light</span>
+          <CommandGroup heading='外观主题'>
+            <CommandItem
+              value='浅色 Light'
+              onSelect={() => runCommand(() => setTheme('light'))}
+            >
+              <Sun /> <span>浅色</span>
             </CommandItem>
-            <CommandItem onSelect={() => runCommand(() => setTheme('dark'))}>
+            <CommandItem
+              value='深色 Dark'
+              onSelect={() => runCommand(() => setTheme('dark'))}
+            >
               <Moon className='scale-90' />
-              <span>Dark</span>
+              <span>深色</span>
             </CommandItem>
-            <CommandItem onSelect={() => runCommand(() => setTheme('system'))}>
+            <CommandItem
+              value='跟随系统 System'
+              onSelect={() => runCommand(() => setTheme('system'))}
+            >
               <Laptop />
-              <span>System</span>
+              <span>跟随系统</span>
             </CommandItem>
           </CommandGroup>
         </ScrollArea>

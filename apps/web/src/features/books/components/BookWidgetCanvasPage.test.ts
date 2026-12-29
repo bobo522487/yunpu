@@ -273,7 +273,7 @@ describe('P1 BookWidgetRegistry & Canvas Page (ADR-0202)', () => {
       ),
       'utf-8',
     );
-    expect(listPanel).toContain('新建组件页（自由拼装）');
+    expect(listPanel).toContain('新建组件页');
 
     const workspaceSrc = readFileSync(
       resolve(

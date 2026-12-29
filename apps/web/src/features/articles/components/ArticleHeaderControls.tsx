@@ -10,6 +10,7 @@ import {
   ImagePlus,
   Loader2,
   Maximize2,
+  Palette,
   MoreVertical,
   PanelTop,
   SlidersHorizontal,
@@ -32,6 +33,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { ArticleWritingModeOverride } from '@yunpu/shared';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import type { ChineseScriptTarget } from '../domain/chineseScript';
+import {
+  PAGELESS_BACKGROUND_OPTIONS,
+  PAGELESS_WIDTH_OPTIONS,
+  type PagelessBackgroundId,
+  type PagelessWidthId,
+} from '../domain/pagelessPrefs';
 import {
   DEFAULT_ARTICLE_LINE_HEIGHT,
   FONT_FAMILIES,
@@ -92,6 +99,10 @@ export interface ArticleHeaderControlsProps {
   onChangeFontPreset: (preset: FlowEditorFontPreset) => void;
   fullWidth: boolean;
   onToggleFullWidth: () => void;
+  pagelessWidth?: PagelessWidthId;
+  onChangePagelessWidth?: (next: PagelessWidthId) => void;
+  pagelessBackground?: PagelessBackgroundId;
+  onChangePagelessBackground?: (next: PagelessBackgroundId) => void;
   activeBookId?: string;
   switchableBooks?: ReadonlyArray<{
     id: string;
@@ -128,9 +139,10 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
   onChangeFontPreset,
   fullWidth,
   onToggleFullWidth,
-  activeBookId,
-  switchableBooks,
-  onSelectReferenceBook,
+  pagelessWidth,
+  onChangePagelessWidth,
+  pagelessBackground = 'white',
+  onChangePagelessBackground,
   onPreviewTypeset,
   onPrintPdf,
   pdfExporting,
@@ -221,6 +233,129 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
       className="flex shrink-0 items-center gap-1 select-none"
     >
       {trailingSlot}
+
+      {/* Google Docs 风格「页面设置」（谱文编辑器固定不分页模式，ADR-0219） */}
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            title="页面设置（不分页模式）"
+            aria-label="页面设置"
+            data-testid="article-page-setup-btn"
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground"
+          >
+            <Palette size={13.5} />
+            <span className="hidden sm:inline">页面设置</span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          sideOffset={6}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="w-64 rounded-lg border-border p-3 shadow-[var(--shadow-popover)] space-y-3"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-foreground">
+              不分页模式
+            </span>
+            <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+              写作视图
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-semibold text-muted-foreground">
+              背景色
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {PAGELESS_BACKGROUND_OPTIONS.map((opt) => {
+                const active = pagelessBackground === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`pageless-bg-${opt.id}`}
+                    onClick={() => onChangePagelessBackground?.(opt.id)}
+                    className={`flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-[12px] font-medium transition-colors ${
+                      active
+                        ? 'border-primary bg-[var(--surface-active)] text-primary'
+                        : 'border-border/70 bg-background text-foreground/80 hover:bg-[var(--surface-hover)]'
+                    }`}
+                  >
+                    <span
+                      className="h-3.5 w-3.5 rounded-full border border-border/80 shrink-0"
+                      style={{ backgroundColor: opt.swatchColor }}
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 border-t border-border/70 pt-2.5">
+            <div className="text-[11px] font-semibold text-muted-foreground">
+              内容宽度
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-[var(--surface-subtle)] p-0.5">
+              {PAGELESS_WIDTH_OPTIONS.map((opt) => {
+                const currentWidth: PagelessWidthId =
+                  pagelessWidth ?? (fullWidth ? 'full' : 'standard');
+                const active = currentWidth === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`pageless-width-${opt.id}`}
+                    onClick={() => {
+                      if (onChangePagelessWidth) {
+                        onChangePagelessWidth(opt.id);
+                      } else if ((opt.id === 'full') !== fullWidth) {
+                        onToggleFullWidth();
+                      }
+                    }}
+                    className={`h-7 cursor-pointer rounded text-[12px] font-medium transition-colors ${
+                      active
+                        ? 'bg-card text-primary shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 border-t border-border/70 pt-2.5">
+            <div className="text-[11px] font-semibold text-muted-foreground">
+              阅读字体
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {FONT_PRESET_CARDS.map((card) => {
+                const active = fontPreset === card.value;
+                return (
+                  <button
+                    key={card.value}
+                    type="button"
+                    onClick={() => onChangeFontPreset(card.value)}
+                    className={`flex cursor-pointer flex-col items-center justify-center rounded-md border py-1.5 transition-colors ${
+                      active
+                        ? 'border-primary bg-[var(--surface-active)] text-primary'
+                        : 'border-border/70 bg-background text-foreground/80 hover:bg-[var(--surface-hover)]'
+                    }`}
+                  >
+                    <span className={`text-[14px] font-semibold leading-tight ${card.sampleClass}`}>
+                      文
+                    </span>
+                    <span className="mt-0.5 text-[11px]">{card.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
 
       {/* 排版浮层：收口精细字体/字号/行距/缩进/横竖排/繁简/图片库 */}
       {!readOnly && (
@@ -383,24 +518,7 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
               </div>
             </div>
 
-            {switchableBooks && switchableBooks.length >= 2 && onSelectReferenceBook && (
-              <div className="space-y-1.5 border-t border-border/70 pt-2.5">
-                <div className="text-[11px] font-semibold text-muted-foreground">
-                  参考谱书版式
-                </div>
-                <FormSelect
-                  aria-label="参考谱书版式"
-                  size="xs"
-                  value={activeBookId ?? switchableBooks[0]?.id ?? ''}
-                  onValueChange={onSelectReferenceBook}
-                  className="h-7 bg-background text-[12px]"
-                  options={switchableBooks.map((b) => ({
-                    value: b.id,
-                    label: `${b.bookName}（${b.paperSizeLabel}）`,
-                  }))}
-                />
-              </div>
-            )}
+
           </PopoverContent>
         </Popover>
       )}

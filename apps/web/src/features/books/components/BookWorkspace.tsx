@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
+import { makeArticleStorageKey } from '../../articles/articleData';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
@@ -695,6 +696,19 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           } relative lg:flex lg:flex-1 lg:min-w-[320px] min-w-0 h-full min-h-0 flex-col overflow-hidden`}
         >
           <BookFocusedCanvasStage
+            projectId={activeProjectId}
+            focusedArticle={
+              selectedTarget.kind === 'article' && activeProjectId
+                ? (articlesByKey[
+                    makeArticleStorageKey(
+                      activeProjectId,
+                      selectedTarget.articleId,
+                    )
+                  ] ??
+                  articlesByKey[selectedTarget.articleId] ??
+                  null)
+                : null
+            }
             book={activeBook}
             readerTitle={readerTitle}
             layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}

@@ -1,5 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import type { ArticleDocument } from '../../articles/types';
 import type { FocusedCanvasSlice } from '../domain/bookFocusedCanvas';
+import { resolvePageBanxinSide } from '../domain/bookFlipReaderModel';
+import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
+import { BookInlineArticleEditor } from './BookInlineArticleEditor';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -15,7 +19,21 @@ import {
   type BookUnifiedReaderStageHandle,
 } from './BookUnifiedReaderStage';
 
+export function shouldUseInlineArticleEditor(params: {
+  canWrite: boolean;
+  designMode: boolean;
+  focusedArticle?: ArticleDocument | null;
+}): params is {
+  canWrite: true;
+  designMode: true;
+  focusedArticle: ArticleDocument;
+} {
+  return Boolean(params.canWrite && params.designMode && params.focusedArticle);
+}
+
 export interface BookFocusedCanvasStageProps {
+  projectId?: string;
+  focusedArticle?: ArticleDocument | null;
   book: BookRecord;
   readerTitle: string;
   layout: BookLayoutConfig;
@@ -69,6 +87,8 @@ export interface BookFocusedCanvasStageProps {
  * - 多页流式篇目（长谱文、世系等）默认进入篇内连续滚动流（含页签标尺与按需挂载），支持随时切回单页模式。
  */
 export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
+  projectId = '',
+  focusedArticle = null,
   book,
   readerTitle,
   layout,
@@ -123,6 +143,45 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
     onChangeSubIndex(clamped);
     setFlowJumpSeq((s) => s + 1);
   };
+
+  const inlineStartPageNo = focusedSlice.globalPageNumbers[0] ?? 1;
+  const inlineOpenDirection = useMemo(
+    () => resolveBookLayoutOptions(layout).openDirection,
+    [layout],
+  );
+  const inlineBanxinSide = useMemo(
+    () =>
+      resolvePageBanxinSide(
+        Math.max(0, inlineStartPageNo - 1),
+        allPages?.length ?? Math.max(1, totalPages),
+        inlineOpenDirection,
+        allPages ?? focusedSlice.pages,
+      ),
+    [inlineStartPageNo, allPages, totalPages, inlineOpenDirection, focusedSlice.pages],
+  );
+
+  // 谱书编辑器选中谱文且可写时，直接进入默认分页的实时编辑模式（ADR-0219）
+  if (
+    focusedArticle &&
+    shouldUseInlineArticleEditor({
+      canWrite,
+      designMode,
+      focusedArticle,
+    })
+  ) {
+    return (
+      <BookInlineArticleEditor
+        projectId={projectId}
+        article={focusedArticle}
+        book={book}
+        layout={layout}
+        resolvedHall={resolvedHall}
+        startPageNo={inlineStartPageNo}
+        initialBanxinSide={inlineBanxinSide}
+        onOpenLaunchPreview={onOpenLaunchPreview}
+      />
+    );
+  }
 
   if (!activeFocusedPage) {
     return (

@@ -170,6 +170,10 @@ export interface ApiComponents {
     showCoverHallName?: boolean;
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
+    showCoverBookName?: boolean;
+    showCoverVolumeNo?: boolean;
+    showCoverVolumeTitle?: boolean;
+    showCoverEditionRound?: boolean;
     showCoverCompilationDate?: boolean;
     showTitlePageBookName?: boolean;
     showTitlePageVolumeTitle?: boolean;
@@ -348,6 +352,10 @@ export interface ApiComponents {
     showCoverHallName?: boolean;
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
+    showCoverBookName?: boolean;
+    showCoverVolumeNo?: boolean;
+    showCoverVolumeTitle?: boolean;
+    showCoverEditionRound?: boolean;
     showCoverCompilationDate?: boolean;
     showTitlePageBookName?: boolean;
     showTitlePageVolumeTitle?: boolean;
@@ -825,6 +833,10 @@ export interface ApiComponents {
     showCoverHallName?: boolean;
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
+    showCoverBookName?: boolean;
+    showCoverVolumeNo?: boolean;
+    showCoverVolumeTitle?: boolean;
+    showCoverEditionRound?: boolean;
     showCoverCompilationDate?: boolean;
     showTitlePageBookName?: boolean;
     showTitlePageVolumeTitle?: boolean;

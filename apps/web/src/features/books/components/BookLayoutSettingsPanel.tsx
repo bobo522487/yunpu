@@ -1015,17 +1015,6 @@ export const BookLayoutSettingsPanel: React.FC<
             />
           </>
         )}
-        <SettingsValueRow
-          label="简繁转换"
-          valueText={lookupLabel(
-            SCRIPT_CONVERSION_OPTIONS,
-            resolved.scriptConversion,
-            '不转换',
-          )}
-          disabled={disabled}
-          testId="script-conversion-group"
-          onClick={() => openField({ kind: 'scriptConversion' })}
-        />
         {(!embedded || isSliced) && (
           <SettingsValueRow
             label="起始页码"
@@ -1121,6 +1110,17 @@ export const BookLayoutSettingsPanel: React.FC<
           disabled={disabled}
           testId="prose-line-height-group"
           onClick={() => openField({ kind: 'lineHeight' })}
+        />
+        <SettingsValueRow
+          label="简繁转换"
+          valueText={lookupLabel(
+            SCRIPT_CONVERSION_OPTIONS,
+            resolved.scriptConversion,
+            '不转换',
+          )}
+          disabled={disabled}
+          testId="script-conversion-group"
+          onClick={() => openField({ kind: 'scriptConversion' })}
         />
       </SettingsGroupCard>
       )}

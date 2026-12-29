@@ -30,6 +30,24 @@ import {
   type NormalizedTitleStyle,
 } from './bookCover';
 
+export type CoverFrontVisibilityKey =
+  | 'showCoverBookName'
+  | 'showCoverVolumeNo'
+  | 'showCoverVolumeTitle'
+  | 'showCoverCompilationDate'
+  | 'showCoverEditionRound';
+
+export const COVER_VISIBILITY_OPTIONS: ReadonlyArray<{
+  key: CoverFrontVisibilityKey;
+  label: string;
+}> = [
+  { key: 'showCoverBookName', label: '谱名' },
+  { key: 'showCoverVolumeNo', label: '卷号' },
+  { key: 'showCoverVolumeTitle', label: '卷名' },
+  { key: 'showCoverCompilationDate', label: '编纂日期' },
+  { key: 'showCoverEditionRound', label: '修次' },
+];
+
 export const TITLE_PAGE_VISIBILITY_OPTIONS: ReadonlyArray<{
   key: TitlePageVisibilityKey;
   label: string;
@@ -143,9 +161,6 @@ export function buildFrontMatterPages(
     pub?.coverYear !== undefined
       ? pub.coverYear.trim()
       : compilationDateText;
-  const coverEditionDateText = [coverYearText, editionRound]
-    .filter(Boolean)
-    .join('·');
   const eyebrow = buildEyebrow(junwang, hallName);
   const proseTypo = layout.proseTypography;
   const derivedFrontMatterFieldStyles = proseTypo
@@ -241,17 +256,30 @@ export function buildFrontMatterPages(
   } = resolveCoverVisibilityFlags(layout, pub);
   const showCoverJunwang =
     layout.showCoverJunwang ?? pub?.showCoverJunwang ?? true;
+  const showCoverBookName =
+    layout.showCoverBookName ?? pub?.showCoverBookName ?? true;
+  const showCoverVolumeNo =
+    layout.showCoverVolumeNo ?? pub?.showCoverVolumeNo ?? showCoverVolume;
+  const showCoverVolumeTitle =
+    layout.showCoverVolumeTitle ?? pub?.showCoverVolumeTitle ?? showCoverVolume;
+  const showCoverEditionRound =
+    layout.showCoverEditionRound ?? pub?.showCoverEditionRound ?? true;
 
+  const coverBookName = showCoverBookName ? bookName : '';
   const coverJunwang = showCoverJunwang ? junwang : '';
   const coverHallName = showCoverHallName ? hallName : '';
   const coverEyebrow = buildEyebrow(coverJunwang, coverHallName);
-  const coverVolumeNo = showCoverVolume ? volumeNo : '';
-  const coverVolumeTitle = showCoverVolume ? volumeTitle : '';
+  const coverVolumeNo = showCoverVolumeNo ? volumeNo : '';
+  const coverVolumeTitle = showCoverVolumeTitle ? volumeTitle : '';
   const coverVolumeDisplay = [coverVolumeNo, coverVolumeTitle].filter(Boolean).join('·');
   const coverEditor = showCoverEditor ? editor : '';
   const coverCompilationDate = showCoverCompilationDate
     ? coverYearText
     : '';
+  const coverEditionRound = showCoverEditionRound ? editionRound : '';
+  const coverSubtitleDisplay = [coverCompilationDate, coverEditionRound]
+    .filter(Boolean)
+    .join('·');
   const coverSealText = buildSealText(coverHallName);
 
   // 1. 封面（封一）：标题、副标题、郡望、堂号、卷号、编纂单位、成谱日期（空或开关关闭即不显示）
@@ -260,8 +288,8 @@ export function buildFrontMatterPages(
     eyebrow: coverEyebrow || undefined,
     junwang: coverJunwang || undefined,
     hallName: coverHallName || undefined,
-    title: bookName || undefined,
-    subtitle: coverEditionDateText || undefined,
+    title: coverBookName || undefined,
+    subtitle: coverSubtitleDisplay || undefined,
     volumeNo: coverVolumeDisplay || undefined,
     volumeTitle: coverVolumeTitle || undefined,
     backgroundColor: coverBgColor,
@@ -274,8 +302,8 @@ export function buildFrontMatterPages(
     coverTitleSlipStyle,
     fieldStyles,
     visibleFields: [
-      ...(bookName ? ['cover.title'] : []),
-      ...(coverEditionDateText ? ['cover.subtitle'] : []),
+      ...(coverBookName ? ['cover.title'] : []),
+      ...(coverSubtitleDisplay ? ['cover.subtitle'] : []),
       ...(coverJunwang ? ['cover.junwang'] : []),
       ...(coverHallName ? ['cover.hall'] : []),
       ...(coverVolumeDisplay ? ['cover.volume'] : []),

@@ -173,18 +173,16 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     null,
   );
   const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
-  const currentBookStartPageNo =
+  const currentStartPageNo =
     currentSnapshot.scope === 'book'
       ? (currentSnapshot.state.startPageNo ?? 1)
-      : 1;
+      : (currentSnapshot.state.defaultStartPageNo ?? 1);
   const [startPageDraft, setStartPageDraft] = useState<string>(() =>
-    String(currentBookStartPageNo),
+    String(currentStartPageNo),
   );
   useEffect(() => {
-    if (source.scope === 'book') {
-      setStartPageDraft(String(currentBookStartPageNo));
-    }
-  }, [source.scope, source.entityKey, currentBookStartPageNo]);
+    setStartPageDraft(String(currentStartPageNo));
+  }, [source.scope, source.entityKey, currentStartPageNo]);
 
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const liveHallName = source.hallName.trim();
@@ -447,7 +445,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     isResizing: isResizingEditPane,
     startResizing: startResizingEditPane,
     resetWidth: resetEditPaneWidth,
-  } = useBookEditPaneWidth(false);
+  } = useBookEditPaneWidth(false, { edge: 'right' });
 
   const effectiveSaveStatus = externalSaveStatus ?? autoSave.status;
 
@@ -489,8 +487,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   );
 
   const controlledFamilyFocusLabels: Readonly<Record<GenerationSettingsFocus, string>> = {
-    general: '样式',
-    style: '字体',
+    general: '全局',
     cover: '封面-封一',
     cover_inside: '封面-封二',
     title_page: '扉页-正面',
@@ -507,7 +504,6 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     if (!isControlledFamily || !controlledFamilyFocus) return;
     const focusMap: Record<GenerationSettingsFocus, BookContextualSettingsSection> = {
       general: 'lineage_tree',
-      style: 'lineage_table',
       cover: 'cover',
       cover_inside: 'cover_inside',
       title_page: 'title_page',
@@ -569,10 +565,10 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           className="flex flex-col gap-5 pb-6"
         >
           {controlledFamilyFocus === 'general' && (
-            <InspectorSection title="默认谱书信息">
+            <InspectorSection title="谱书信息">
               <MiniInputRow
                 id="family-global-book-name"
-                label="默认谱名"
+                label="谱名"
                 disabled={!canEdit}
                 maxLength={200}
                 value={frontMatterValues.bookName}
@@ -581,7 +577,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id="family-global-volume-no"
-                label="默认卷号"
+                label="卷号"
                 disabled={!canEdit}
                 maxLength={40}
                 value={frontMatterValues.volumeNo}
@@ -590,7 +586,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id="family-global-volume-title"
-                label="默认卷名"
+                label="卷名"
                 disabled={!canEdit}
                 maxLength={80}
                 value={frontMatterValues.volumeTitle}
@@ -598,17 +594,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id="family-global-cover-year"
-                label="默认年份"
-                disabled={!canEdit}
-                maxLength={40}
-                value={frontMatterValues.coverYear}
-                onChange={(v) => handleFrontMatterTextChange({ coverYear: v })}
-                onBlur={flushNow}
-              />
-              <MiniInputRow
                 id="family-global-edition-round"
-                label="默认修次"
+                label="修次"
                 disabled={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.editionRound}
@@ -617,7 +604,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id="family-global-editor"
-                label="默认编者"
+                label="编者"
                 disabled={!canEdit}
                 maxLength={120}
                 value={frontMatterValues.editor}
@@ -626,7 +613,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id="family-global-compilation-date"
-                label="默认编纂日期"
+                label="编纂日期"
                 disabled={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.compilationDate}
@@ -634,6 +621,35 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                   handleFrontMatterTextChange({ compilationDate: v })
                 }
                 onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="family-global-start-page-no"
+                label="起始页码"
+                disabled={!canEdit}
+                maxLength={5}
+                value={startPageDraft}
+                onChange={(v) => {
+                  const digits = v.replace(/[^\d]/g, '');
+                  setStartPageDraft(digits);
+                  const parsed = Number.parseInt(digits, 10);
+                  if (Number.isFinite(parsed) && parsed >= 1) {
+                    handleLayoutPanelPatch({
+                      startPageNo: Math.min(99999, parsed),
+                    });
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number.parseInt(startPageDraft, 10);
+                  const normalized =
+                    Number.isFinite(parsed) && parsed >= 1
+                      ? Math.min(99999, parsed)
+                      : 1;
+                  setStartPageDraft(String(normalized));
+                  if (normalized !== currentStartPageNo) {
+                    handleLayoutPanelPatch({ startPageNo: normalized });
+                  }
+                  flushNow();
+                }}
               />
             </InspectorSection>
           )}
@@ -666,7 +682,6 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           )}
 
           {(controlledFamilyFocus === 'general' ||
-            controlledFamilyFocus === 'style' ||
             controlledFamilyFocus === 'toc' ||
             controlledFamilyFocus === 'index' ||
             controlledFamilyFocus === 'lineage_tree' ||
@@ -691,10 +706,10 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           data-testid={`${scopePrefix}-settings-section-global`}
           className="space-y-5 pb-8"
         >
-          <InspectorSection title={isFamily ? '默认谱书信息' : '基本信息'}>
+          <InspectorSection title={isFamily ? '谱书信息' : '基本信息'}>
               <MiniInputRow
                 id={`${scopePrefix}-global-book-name`}
-                label={isFamily ? '默认谱名' : '谱名'}
+                label="谱名"
                 disabled={!canEdit}
                 maxLength={200}
                 value={frontMatterValues.bookName}
@@ -703,7 +718,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id={`${scopePrefix}-global-volume-no`}
-                label={isFamily ? '默认卷号' : '卷号'}
+                label="卷号"
                 disabled={!canEdit}
                 maxLength={40}
                 value={frontMatterValues.volumeNo}
@@ -712,7 +727,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id={`${scopePrefix}-global-volume-title`}
-                label={isFamily ? '默认卷名' : '卷名'}
+                label="卷名"
                 disabled={!canEdit}
                 maxLength={80}
                 value={frontMatterValues.volumeTitle}
@@ -720,17 +735,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id={`${scopePrefix}-global-cover-year`}
-                label={isFamily ? '默认年份' : '年份'}
-                disabled={!canEdit}
-                maxLength={40}
-                value={frontMatterValues.coverYear}
-                onChange={(v) => handleFrontMatterTextChange({ coverYear: v })}
-                onBlur={flushNow}
-              />
-              <MiniInputRow
                 id={`${scopePrefix}-global-edition-round`}
-                label={isFamily ? '默认修次' : '修次'}
+                label="修次"
                 disabled={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.editionRound}
@@ -739,7 +745,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id={`${scopePrefix}-global-editor`}
-                label={isFamily ? '默认编者' : '编者'}
+                label="编者"
                 disabled={!canEdit}
                 maxLength={120}
                 value={frontMatterValues.editor}
@@ -748,7 +754,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               />
               <MiniInputRow
                 id={`${scopePrefix}-global-compilation-date`}
-                label={isFamily ? '默认编纂日期' : '编纂日期'}
+                label="编纂日期"
                 disabled={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.compilationDate}
@@ -758,49 +764,47 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               {!isFamily && (
-                <>
-                  <MiniInputRow
-                    id="book-global-archive-code"
-                    label="存档号"
-                    disabled={!canEdit}
-                    maxLength={120}
-                    value={effectiveArchiveCode}
-                    onChange={(v) =>
-                      handleFrontMatterTextChange({ archiveCode: v })
-                    }
-                    onBlur={flushNow}
-                  />
-                  <MiniInputRow
-                    id="book-global-start-page-no"
-                    label="起始页码"
-                    disabled={!canEdit}
-                    maxLength={5}
-                    value={startPageDraft}
-                    onChange={(v) => {
-                      const digits = v.replace(/[^\d]/g, '');
-                      setStartPageDraft(digits);
-                      const parsed = Number.parseInt(digits, 10);
-                      if (Number.isFinite(parsed) && parsed >= 1) {
-                        handleLayoutPanelPatch({
-                          startPageNo: Math.min(99999, parsed),
-                        });
-                      }
-                    }}
-                    onBlur={() => {
-                      const parsed = Number.parseInt(startPageDraft, 10);
-                      const normalized =
-                        Number.isFinite(parsed) && parsed >= 1
-                          ? Math.min(99999, parsed)
-                          : 1;
-                      setStartPageDraft(String(normalized));
-                      if (normalized !== currentBookStartPageNo) {
-                        handleLayoutPanelPatch({ startPageNo: normalized });
-                      }
-                      flushNow();
-                    }}
-                  />
-                </>
+                <MiniInputRow
+                  id="book-global-archive-code"
+                  label="存档号"
+                  disabled={!canEdit}
+                  maxLength={120}
+                  value={effectiveArchiveCode}
+                  onChange={(v) =>
+                    handleFrontMatterTextChange({ archiveCode: v })
+                  }
+                  onBlur={flushNow}
+                />
               )}
+              <MiniInputRow
+                id={`${scopePrefix}-global-start-page-no`}
+                label="起始页码"
+                disabled={!canEdit}
+                maxLength={5}
+                value={startPageDraft}
+                onChange={(v) => {
+                  const digits = v.replace(/[^\d]/g, '');
+                  setStartPageDraft(digits);
+                  const parsed = Number.parseInt(digits, 10);
+                  if (Number.isFinite(parsed) && parsed >= 1) {
+                    handleLayoutPanelPatch({
+                      startPageNo: Math.min(99999, parsed),
+                    });
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number.parseInt(startPageDraft, 10);
+                  const normalized =
+                    Number.isFinite(parsed) && parsed >= 1
+                      ? Math.min(99999, parsed)
+                      : 1;
+                  setStartPageDraft(String(normalized));
+                  if (normalized !== currentStartPageNo) {
+                    handleLayoutPanelPatch({ startPageNo: normalized });
+                  }
+                  flushNow();
+                }}
+              />
           </InspectorSection>
 
           {isFamily && (
@@ -953,56 +957,6 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         )}
 
         <div
-          ref={editPaneContainerRef}
-          data-testid="family-settings-contextual-edit-pane"
-          style={
-            {
-              '--book-edit-width': `${editPaneWidth}px`,
-            } as React.CSSProperties
-          }
-          className={`${
-            mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
-          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden bg-white dark:bg-background ${
-            previewOpen
-              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-r border-[#E7E7E9] dark:border-border'
-              : 'lg:flex-1'
-          }`}
-        >
-          <BookInspectorDrillProvider
-            resetKey={`${source.scope}:${source.entityKey}:${controlledFamilyFocus ?? effectiveSection}`}
-          >
-            <WorkbenchInspectorBody
-              section={breadcrumb.section}
-              title={breadcrumb.title}
-              statusTestId={
-                isFamily
-                  ? 'unified-autosave-status'
-                  : 'book-settings-autosave-status'
-              }
-              autoSaveStatus={renderAutoSaveStatus()}
-              previewOpen={previewOpen}
-              onExpandPreview={() => setPreviewOpen(true)}
-            >
-              {settingsContent}
-            </WorkbenchInspectorBody>
-          </BookInspectorDrillProvider>
-        </div>
-
-        {previewOpen && (
-          <BookPreviewResizeHandle
-            width={editPaneWidth}
-            minWidth={editPaneMinWidth}
-            maxWidth={editPaneMaxWidth}
-            isResizing={isResizingEditPane}
-            onMouseDown={startResizingEditPane}
-            onDoubleClick={resetEditPaneWidth}
-            testId="book-preview-resize-handle"
-            ariaLabel="拖动调整编辑区宽度，双击恢复默认宽度"
-            title="拖动调整编辑区宽度，双击恢复默认宽度"
-          />
-        )}
-
-        <div
           data-testid="unified-preview-stage"
           className={`${
             mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
@@ -1026,6 +980,56 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
             targetPageNumber={previewTargetPage}
             targetPageSeq={previewTargetSeq}
           />
+        </div>
+
+        {previewOpen && (
+          <BookPreviewResizeHandle
+            width={editPaneWidth}
+            minWidth={editPaneMinWidth}
+            maxWidth={editPaneMaxWidth}
+            isResizing={isResizingEditPane}
+            onMouseDown={startResizingEditPane}
+            onDoubleClick={resetEditPaneWidth}
+            testId="book-preview-resize-handle"
+            ariaLabel="拖动调整属性栏宽度，双击恢复默认宽度"
+            title="拖动调整属性栏宽度，双击恢复默认宽度"
+          />
+        )}
+
+        <div
+          ref={editPaneContainerRef}
+          data-testid="family-settings-contextual-edit-pane"
+          style={
+            {
+              '--book-edit-width': `${editPaneWidth}px`,
+            } as React.CSSProperties
+          }
+          className={`${
+            mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
+          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden bg-white dark:bg-background ${
+            previewOpen
+              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-l border-[#E7E7E9] dark:border-border'
+              : 'lg:flex-1'
+          }`}
+        >
+          <BookInspectorDrillProvider
+            resetKey={`${source.scope}:${source.entityKey}:${controlledFamilyFocus ?? effectiveSection}`}
+          >
+            <WorkbenchInspectorBody
+              section={breadcrumb.section}
+              title={breadcrumb.title}
+              statusTestId={
+                isFamily
+                  ? 'unified-autosave-status'
+                  : 'book-settings-autosave-status'
+              }
+              autoSaveStatus={renderAutoSaveStatus()}
+              previewOpen={previewOpen}
+              onExpandPreview={() => setPreviewOpen(true)}
+            >
+              {settingsContent}
+            </WorkbenchInspectorBody>
+          </BookInspectorDrillProvider>
         </div>
       </div>
     </div>

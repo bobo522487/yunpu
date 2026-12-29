@@ -127,7 +127,7 @@ describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
     expect(generationHtml).not.toContain('data-testid="family-settings-outline"');
     expect(generationHtml).not.toContain('data-testid="family-settings-left-pane-outline"');
     expect(generationHtml).toContain('data-testid="family-generation-section-general"');
-    expect(generationHtml).toContain('默认谱书信息');
+    expect(generationHtml).toContain('谱书信息');
     expect(generationHtml).toContain('data-testid="inline-preset-group-binding"');
     expect(generationHtml).toContain('data-testid="inline-preset-group-border"');
     expect(generationHtml).toContain('data-testid="script-conversion-group"');

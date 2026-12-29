@@ -19,6 +19,7 @@ import type { BookStylePreset } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord } from '../types';
 import type { LayoutSettingsTab } from '../components/BookLayoutSettingsPanel';
 import {
+  COVER_VISIBILITY_OPTIONS,
   FRONT_MATTER_CUSTODY_NOTE,
   TITLE_PAGE_VISIBILITY_OPTIONS,
 } from '../domain/bookFrontMatter';
@@ -557,6 +558,11 @@ export interface FrontMatterFormValues {
   customPageImages: Partial<Record<FrontMatterBgPageKey, string>>;
   customPageBackgroundColors: Partial<Record<FrontMatterBgPageKey, string>>;
   customPageDirections: Partial<Record<FrontMatterBgPageKey, BookWritingDirection>>;
+  showCoverBookName: boolean;
+  showCoverVolumeNo: boolean;
+  showCoverVolumeTitle: boolean;
+  showCoverCompilationDate: boolean;
+  showCoverEditionRound: boolean;
   showCoverJunwang: boolean;
   showCoverHallName: boolean;
   showTitlePageBookName: boolean;
@@ -631,6 +637,13 @@ export function resolveFamilyFrontMatterFormValues(
     customPageImages: defaults.customPageImages ?? {},
     customPageBackgroundColors: defaults.customPageBackgroundColors ?? {},
     customPageDirections: defaults.customPageDirections ?? {},
+    showCoverBookName: currentLayout.showCoverBookName !== false,
+    showCoverVolumeNo:
+      (currentLayout.showCoverVolumeNo ?? currentLayout.showCoverVolume) !== false,
+    showCoverVolumeTitle:
+      (currentLayout.showCoverVolumeTitle ?? currentLayout.showCoverVolume) !== false,
+    showCoverCompilationDate: currentLayout.showCoverCompilationDate !== false,
+    showCoverEditionRound: currentLayout.showCoverEditionRound !== false,
     showCoverJunwang: currentLayout.showCoverJunwang !== false,
     showCoverHallName: currentLayout.showCoverHallName !== false,
     showTitlePageBookName: currentLayout.showTitlePageBookName !== false,
@@ -711,6 +724,13 @@ export function resolveBookFrontMatterFormValues(
     customPageImages: effectiveMeta.customPageImages ?? {},
     customPageBackgroundColors: effectiveMeta.customPageBackgroundColors ?? {},
     customPageDirections: effectiveMeta.customPageDirections ?? {},
+    showCoverBookName: composedLayout.showCoverBookName !== false,
+    showCoverVolumeNo:
+      (composedLayout.showCoverVolumeNo ?? composedLayout.showCoverVolume) !== false,
+    showCoverVolumeTitle:
+      (composedLayout.showCoverVolumeTitle ?? composedLayout.showCoverVolume) !== false,
+    showCoverCompilationDate: composedLayout.showCoverCompilationDate !== false,
+    showCoverEditionRound: composedLayout.showCoverEditionRound !== false,
     showCoverJunwang: composedLayout.showCoverJunwang !== false,
     showCoverHallName: composedLayout.showCoverHallName !== false,
     showTitlePageBookName: composedLayout.showTitlePageBookName !== false,
@@ -865,6 +885,11 @@ export interface FrontMatterStylePatch {
   titleStyle?: BookFrontMatterStyle;
   coverPattern?: CoverPatternId;
   coverTitleSlipStyle?: CoverTitleSlipStyle;
+  showCoverBookName?: boolean;
+  showCoverVolumeNo?: boolean;
+  showCoverVolumeTitle?: boolean;
+  showCoverCompilationDate?: boolean;
+  showCoverEditionRound?: boolean;
   showCoverJunwang?: boolean;
   showCoverHallName?: boolean;
   showTitlePageBookName?: boolean;
@@ -1155,11 +1180,14 @@ export function createFamilyWorkbenchAdapter(
       if (volumeNo !== undefined) {
         next = applyFamilyLayoutPatch(next, { defaultVolumeNo: volumeNo });
       }
-      if (Object.keys(defaultPatch).length > 0) {
-        next = applyFrontMatterDefaultsPatch(
-          next,
-          defaultPatch as Partial<FamilyFrontMatterDefaults>,
-        );
+      const normalizedDefaultPatch: Partial<FamilyFrontMatterDefaults> = {
+        ...(defaultPatch as Partial<FamilyFrontMatterDefaults>),
+        ...(defaultPatch.compilationDate !== undefined && defaultPatch.coverYear === undefined
+          ? { coverYear: undefined }
+          : {}),
+      };
+      if (Object.keys(normalizedDefaultPatch).length > 0) {
+        next = applyFrontMatterDefaultsPatch(next, normalizedDefaultPatch);
       }
       return wrap(next, WORKBENCH_TEXT_DEBOUNCE_MS);
     },
@@ -1187,6 +1215,11 @@ export function createFamilyWorkbenchAdapter(
       }
       if (patch.showCoverHallName !== undefined) {
         nextLayoutPatch.showCoverHallName = patch.showCoverHallName;
+      }
+      for (const item of COVER_VISIBILITY_OPTIONS) {
+        if (patch[item.key] !== undefined) {
+          nextLayoutPatch[item.key] = patch[item.key];
+        }
       }
       for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
         if (patch[item.key] !== undefined) {
@@ -1355,17 +1388,23 @@ export function createBookWorkbenchAdapter(
       const { bookName, volumeNo, editor, compilationDate, ...metaPatch } =
         patch;
       const prev = unwrapBookState(snapshot, source.initialDraft);
+      const effectiveMetaPatch: Partial<BookPublishingMeta> = {
+        ...(metaPatch as Partial<BookPublishingMeta>),
+        ...(compilationDate !== undefined && metaPatch.coverYear === undefined
+          ? { coverYear: undefined }
+          : {}),
+      };
       const next: BookWorkbenchDraft = {
         ...prev,
         ...(bookName !== undefined ? { bookName } : {}),
         ...(volumeNo !== undefined ? { volumeNo } : {}),
         ...(editor !== undefined ? { editor } : {}),
         ...(compilationDate !== undefined ? { compilationDate } : {}),
-        ...(Object.keys(metaPatch).length > 0
+        ...(Object.keys(effectiveMetaPatch).length > 0
           ? {
               publishingMeta: {
                 ...prev.publishingMeta,
-                ...(metaPatch as Partial<BookPublishingMeta>),
+                ...effectiveMetaPatch,
               },
             }
           : {}),
@@ -1396,6 +1435,11 @@ export function createBookWorkbenchAdapter(
       }
       if (patch.showCoverHallName !== undefined) {
         metaPatch.showCoverHallName = patch.showCoverHallName;
+      }
+      for (const item of COVER_VISIBILITY_OPTIONS) {
+        if (patch[item.key] !== undefined) {
+          metaPatch[item.key] = patch[item.key];
+        }
       }
       for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
         if (patch[item.key] !== undefined) {

@@ -315,6 +315,10 @@ export function extractFamilyLayoutConfig(
     pageTemplates,
     frontMatterFieldStyles,
     frontMatterDefaults,
+    showCoverBookName,
+    showCoverVolumeNo,
+    showCoverVolumeTitle,
+    showCoverEditionRound,
     showCoverHallName,
     showCoverVolume,
     showCoverEditor,
@@ -367,6 +371,18 @@ export function extractFamilyLayoutConfig(
     ...DEFAULT_FAMILY_LAYOUT,
     ...rest,
     ...falseCoverFlags,
+    ...((showCoverBookName ?? publishingMeta?.showCoverBookName) !== undefined
+      ? { showCoverBookName: showCoverBookName ?? publishingMeta?.showCoverBookName }
+      : {}),
+    ...((showCoverVolumeNo ?? publishingMeta?.showCoverVolumeNo) !== undefined
+      ? { showCoverVolumeNo: showCoverVolumeNo ?? publishingMeta?.showCoverVolumeNo }
+      : {}),
+    ...((showCoverVolumeTitle ?? publishingMeta?.showCoverVolumeTitle) !== undefined
+      ? { showCoverVolumeTitle: showCoverVolumeTitle ?? publishingMeta?.showCoverVolumeTitle }
+      : {}),
+    ...((showCoverEditionRound ?? publishingMeta?.showCoverEditionRound) !== undefined
+      ? { showCoverEditionRound: showCoverEditionRound ?? publishingMeta?.showCoverEditionRound }
+      : {}),
     ...explicitTitlePageFlags,
     ...(resolvedPageTemplates ? { pageTemplates: resolvedPageTemplates } : {}),
     ...(resolvedFieldStyles
@@ -455,6 +471,10 @@ export const FRONT_MATTER_OVERRIDE_KEYS = [
   "showCoverHallName",
   "showCoverVolume",
   "showCoverEditor",
+  "showCoverBookName",
+  "showCoverVolumeNo",
+  "showCoverVolumeTitle",
+  "showCoverEditionRound",
   "showCoverCompilationDate",
   "showTitlePageBookName",
   "showTitlePageVolumeTitle",
@@ -546,6 +566,10 @@ export function composeBookLayoutConfig(
     frontMatterDefaults,
     presetProfiles: _ignoredPresetProfiles,
     defaultStartPageNo,
+    showCoverBookName: familyShowCoverBookName,
+    showCoverVolumeNo: familyShowCoverVolumeNo,
+    showCoverVolumeTitle: familyShowCoverVolumeTitle,
+    showCoverEditionRound: familyShowCoverEditionRound,
     showCoverJunwang: familyShowCoverJunwang,
     showCoverHallName: familyShowCoverHallName,
     showCoverVolume: familyShowCoverVolume,
@@ -593,6 +617,14 @@ export function composeBookLayoutConfig(
   const effectiveCoverPattern = bookMeta.coverPattern ?? familyCoverPattern;
   const effectiveCoverTitleSlipStyle =
     bookMeta.coverTitleSlipStyle ?? familyCoverTitleSlipStyle;
+  const effectiveShowCoverBookName =
+    bookMeta.showCoverBookName ?? familyShowCoverBookName;
+  const effectiveShowCoverVolumeNo =
+    bookMeta.showCoverVolumeNo ?? familyShowCoverVolumeNo;
+  const effectiveShowCoverVolumeTitle =
+    bookMeta.showCoverVolumeTitle ?? familyShowCoverVolumeTitle;
+  const effectiveShowCoverEditionRound =
+    bookMeta.showCoverEditionRound ?? familyShowCoverEditionRound;
   const effectiveShowCoverJunwang =
     bookMeta.showCoverJunwang ?? familyShowCoverJunwang;
   const effectiveShowTitlePageBookName =
@@ -710,6 +742,18 @@ export function composeBookLayoutConfig(
     ...(effectiveCoverTitleSlipStyle
       ? { coverTitleSlipStyle: effectiveCoverTitleSlipStyle }
       : {}),
+    ...(effectiveShowCoverBookName !== undefined
+      ? { showCoverBookName: effectiveShowCoverBookName }
+      : {}),
+    ...(effectiveShowCoverVolumeNo !== undefined
+      ? { showCoverVolumeNo: effectiveShowCoverVolumeNo }
+      : {}),
+    ...(effectiveShowCoverVolumeTitle !== undefined
+      ? { showCoverVolumeTitle: effectiveShowCoverVolumeTitle }
+      : {}),
+    ...(effectiveShowCoverEditionRound !== undefined
+      ? { showCoverEditionRound: effectiveShowCoverEditionRound }
+      : {}),
     ...(effectiveShowCoverJunwang !== undefined
       ? { showCoverJunwang: effectiveShowCoverJunwang }
       : {}),
@@ -769,6 +813,18 @@ export function composeBookLayoutConfig(
     ...familyFields,
     startPageNo: effectiveStartPageNo,
     ...coverVisibility,
+    ...(effectiveShowCoverBookName !== undefined
+      ? { showCoverBookName: effectiveShowCoverBookName }
+      : {}),
+    ...(effectiveShowCoverVolumeNo !== undefined
+      ? { showCoverVolumeNo: effectiveShowCoverVolumeNo }
+      : {}),
+    ...(effectiveShowCoverVolumeTitle !== undefined
+      ? { showCoverVolumeTitle: effectiveShowCoverVolumeTitle }
+      : {}),
+    ...(effectiveShowCoverEditionRound !== undefined
+      ? { showCoverEditionRound: effectiveShowCoverEditionRound }
+      : {}),
     ...(effectiveShowCoverJunwang !== undefined
       ? { showCoverJunwang: effectiveShowCoverJunwang }
       : {}),

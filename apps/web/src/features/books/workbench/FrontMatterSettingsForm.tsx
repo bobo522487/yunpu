@@ -33,7 +33,10 @@ import {
   BookPageCommonPropertySections,
   type PagePresetOption,
 } from '../components/BookPageCommonPropertySections';
-import { TITLE_PAGE_VISIBILITY_OPTIONS } from '../domain/bookFrontMatter';
+import {
+  COVER_VISIBILITY_OPTIONS,
+  TITLE_PAGE_VISIBILITY_OPTIONS,
+} from '../domain/bookFrontMatter';
 import type {
   FrontMatterFormValues,
   FrontMatterStylePatch,
@@ -460,56 +463,19 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
         >
           {showContentFields && (
             <>
-          <MiniInputRow
-            id={`${idPrefix}-fm-book-name`}
-            label="谱名"
-            disabled={disabled}
-            maxLength={200}
-            value={values.bookName}
-            onChange={(v) => onChangeText({ bookName: v })}
-            onFocus={() => onFocusSpread('cover')}
-            onBlur={onFlushText}
-          />
-          <MiniInputRow
-            id={`${idPrefix}-fm-volume-no`}
-            label="卷号"
-            disabled={disabled}
-            maxLength={40}
-            value={values.volumeNo}
-            onChange={(v) => onChangeText({ volumeNo: v })}
-            onFocus={() => onFocusSpread('cover')}
-            onBlur={onFlushText}
-          />
-          <MiniInputRow
-            id={`${idPrefix}-fm-volume-title`}
-            label="卷名"
-            disabled={disabled}
-            maxLength={80}
-            value={values.volumeTitle}
-            onChange={(v) => onChangeText({ volumeTitle: v })}
-            onFocus={() => onFocusSpread('cover')}
-            onBlur={onFlushText}
-          />
-          <MiniInputRow
-            id={`${idPrefix}-fm-cover-year`}
-            label="年份"
-            disabled={disabled}
-            maxLength={40}
-            value={values.coverYear}
-            onChange={(v) => onChangeText({ coverYear: v })}
-            onFocus={() => onFocusSpread('cover')}
-            onBlur={onFlushText}
-          />
-          <MiniInputRow
-            id={`${idPrefix}-fm-edition-round`}
-            label="修次"
-            disabled={disabled}
-            maxLength={60}
-            value={values.editionRound}
-            onChange={(v) => onChangeText({ editionRound: v })}
-            onFocus={() => onFocusSpread('cover')}
-            onBlur={onFlushText}
-          />
+              {COVER_VISIBILITY_OPTIONS.map((item) => (
+                <InspectorSwitchRow
+                  key={item.key}
+                  id={`${idPrefix}-fm-${item.key}`}
+                  label={item.label}
+                  disabled={disabled}
+                  checked={values[item.key]}
+                  onCheckedChange={(checked) => {
+                    onFocusSpread('cover');
+                    onChangeStyle({ [item.key]: checked }, true);
+                  }}
+                />
+              ))}
             </>
           )}
 

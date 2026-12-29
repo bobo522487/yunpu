@@ -15,7 +15,6 @@ export type RequestsWorkbenchTab = 'pending' | 'invites' | 'bindings';
 
 export type GenerationSettingsFocus =
   | 'general'
-  | 'style'
   | 'cover'
   | 'cover_inside'
   | 'title_page'
@@ -30,7 +29,6 @@ export type GenerationSettingsFocus =
 export const GENERATION_SETTINGS_FOCUS_LIST: readonly GenerationSettingsFocus[] =
   [
     'general',
-    'style',
     'cover',
     'cover_inside',
     'title_page',
@@ -47,8 +45,7 @@ export const GENERATION_SETTINGS_FOCUS_ITEMS: ReadonlyArray<{
   key: GenerationSettingsFocus;
   label: string;
 }> = [
-  { key: 'general', label: '样式' },
-  { key: 'style', label: '字体' },
+  { key: 'general', label: '全局' },
   { key: 'cover', label: '封面-封一' },
   { key: 'cover_inside', label: '封面-封二' },
   { key: 'title_page', label: '扉页-正面' },
@@ -109,7 +106,7 @@ export function parseGenerationSettingsFocus(
   if (raw === 'front_matter') {
     return 'cover';
   }
-  if (raw === 'layout') {
+  if (raw === 'layout' || raw === 'style') {
     return 'general';
   }
   return undefined;

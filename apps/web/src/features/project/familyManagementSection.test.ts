@@ -32,7 +32,6 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
   it('normalizes search params including preset, generation focus, census, and requests workbench tabs', () => {
     expect(GENERATION_SETTINGS_FOCUS_LIST).toEqual([
       'general',
-      'style',
       'cover',
       'cover_inside',
       'title_page',

@@ -317,6 +317,10 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
         draggable
         canDragItem={canBookSidebarItemDrag}
         canHaveChildren={(item) => item.type === 'folder'}
+        canAdd={(item) =>
+          item.type === 'folder' &&
+          getBookSidebarNodeData(item)?.kind !== 'binding_folder'
+        }
         validateParent={validateBookSidebarParent}
         getRowTestId={(item) => getBookSidebarNodeData(item)?.testId}
         renderIcon={renderIcon}

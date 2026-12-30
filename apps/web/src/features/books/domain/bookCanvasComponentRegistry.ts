@@ -459,9 +459,25 @@ export function isCanvasComponentHidden(
 ): boolean {
   const pub = layout.publishingMeta;
   if (spec.visibilityKey) {
-    if (pub?.[spec.visibilityKey] === false) return true;
+    const pubVal = pub?.[spec.visibilityKey];
     const layoutVal = (layout as Record<string, unknown>)[spec.visibilityKey];
-    if (layoutVal === false) return true;
+    if (pubVal === false || layoutVal === false) return true;
+    if (pubVal === undefined && layoutVal === undefined) {
+      // Match buildFrontMatterPages defaults so back cover components never appear enabled when unrendered (#686)
+      const isModernPreset = layout.lineageStyle === 'modern_double';
+      if (spec.visibilityKey === 'showBackCoverSeal') return true;
+      if (
+        spec.visibilityKey === 'showBackCoverJunwang' ||
+        spec.visibilityKey === 'showBackCoverHallName'
+      ) {
+        return !isModernPreset;
+      }
+      if (spec.visibilityKey === 'showBackCoverCustodyNote') {
+        return pub?.summary !== undefined
+          ? !pub.summary.trim()
+          : !isModernPreset;
+      }
+    }
   }
   const hiddenKey = resolveEffectiveHiddenFieldKey(spec);
   if (hiddenKey) {

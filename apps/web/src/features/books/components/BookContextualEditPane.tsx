@@ -83,6 +83,7 @@ export interface BookContextualEditPaneProps {
   onRemoveFixedPage?: (pageKey: FixedBookPageKey) => void;
   onCommitComponentText?: (componentId: string, nextValue: string) => void;
   onToggleComponentVisibility?: (componentId: string, visible: boolean) => void;
+  onBeforeBookMetaChange?: () => void;
   onUpdateComponentStyle?: (
     componentId: string,
     patch: Partial<FrontMatterFieldTypography> | null,
@@ -446,6 +447,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   onRemoveFixedPage,
   onCommitComponentText,
   onToggleComponentVisibility,
+  onBeforeBookMetaChange,
   onUpdateComponentStyle,
 }) => {
   const inspectorState = useMemo(
@@ -814,6 +816,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
                 key={`${book.id}-${upperPane.contextSection}`}
                 bookId={book.id}
                 contextSection={upperPane.contextSection}
+                onBeforeMutate={onBeforeBookMetaChange}
                 frontMatterSurfaceMode={upperPane.frontMatterSurfaceMode}
                 embeddedFooter={
                   upperPane.showGlobalFamilyFooter ? (

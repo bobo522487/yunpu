@@ -34,6 +34,7 @@ export interface BookSettingsPageProps {
   frontMatterSurfaceMode?: FrontMatterSurfaceMode;
   /** 嵌入模式（contextSection）下追加在同一滚动区底部的扩展设置槽位 */
   embeddedFooter?: React.ReactNode;
+  onBeforeMutate?: () => void;
 }
 
 /**
@@ -48,6 +49,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   onPreviewFocus,
   frontMatterSurfaceMode = 'full',
   embeddedFooter,
+  onBeforeMutate,
 }) => {
   const { projectId, project, canWrite } = useActiveProject();
   const selectBook = useBookStore((s) => s.selectBook);
@@ -90,6 +92,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
       options?: { replacePublishingMeta?: boolean },
     ): Promise<boolean> => {
       if (!book || !canWrite) return true;
+      onBeforeMutate?.();
       await updateBookMeta(book.id, {
         bookName: nextDraft.bookName,
         volumeNo: nextDraft.volumeNo,
@@ -101,7 +104,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
       });
       return true;
     },
-    [book, canWrite, updateBookMeta],
+    [book, canWrite, onBeforeMutate, updateBookMeta],
   );
 
   const uploadAsset = useCallback(

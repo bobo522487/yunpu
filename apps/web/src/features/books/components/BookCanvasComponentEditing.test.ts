@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { BOOK_WIDGET_DEFINITIONS } from '../domain/bookWidgetRegistry';
 import {
   buildCanvasComponentStylePatch,
   buildCanvasComponentTextPatch,
@@ -129,6 +130,49 @@ describe('NocoDB 风格编辑态画布组件点选、样式覆盖与撤销栈（
     }
     expect(capped.past).toHaveLength(BOOK_EDIT_HISTORY_LIMIT);
     expect(capped.past[0]?.bookName).toBe('版本-10');
+  });
+
+  it('封底组件默认显隐口径与 buildFrontMatterPages 保持一致（#686）', () => {
+    const eyebrowSpec = resolveCanvasComponentSpec('back.eyebrow')!;
+    const sealSpec = resolveCanvasComponentSpec('back.seal')!;
+    const custodySpec = resolveCanvasComponentSpec('back.custodyNote')!;
+
+    const baseLayout = makeBook().layoutConfig;
+
+    // 传统预设下未显式配置时，封底郡望堂号/印章/藏书注记默认不渲染（隐藏）
+    const suLayout = { ...baseLayout, lineageStyle: 'su' as const, publishingMeta: {} };
+    expect(isCanvasComponentHidden(eyebrowSpec, suLayout)).toBe(true);
+    expect(isCanvasComponentHidden(sealSpec, suLayout)).toBe(true);
+    expect(isCanvasComponentHidden(custodySpec, suLayout)).toBe(true);
+
+    // 现代预设下郡望堂号与藏书注记默认可见，印章仍默认隐藏
+    const modernLayout = { ...baseLayout, lineageStyle: 'modern_double' as const, publishingMeta: {} };
+    expect(isCanvasComponentHidden(eyebrowSpec, modernLayout)).toBe(false);
+    expect(isCanvasComponentHidden(sealSpec, modernLayout)).toBe(true);
+    expect(isCanvasComponentHidden(custodySpec, modernLayout)).toBe(false);
+
+    // 显式开启后均可见（与 buildFrontMatterPages 保持 layout 优先于 publishingMeta 一致）
+    const enabledLayout = {
+      ...baseLayout,
+      lineageStyle: 'su' as const,
+      showBackCoverHallName: true,
+      showBackCoverSeal: true,
+      showBackCoverCustodyNote: true,
+      publishingMeta: {
+        showBackCoverHallName: true,
+        showBackCoverSeal: true,
+        showBackCoverCustodyNote: true,
+      },
+    };
+    expect(isCanvasComponentHidden(eyebrowSpec, enabledLayout)).toBe(false);
+    expect(isCanvasComponentHidden(sealSpec, enabledLayout)).toBe(false);
+    expect(isCanvasComponentHidden(custodySpec, enabledLayout)).toBe(false);
+  });
+
+  it('新建空白文本组件默认正文为空字符串而非占位提示文案（#689）', () => {
+    const textDef = BOOK_WIDGET_DEFINITIONS.find((d) => d.type === 'text')!;
+    const widget = textDef.createDefault('w-text-1');
+    expect(widget.body).toBe('');
   });
 
 });

@@ -135,10 +135,13 @@ describe('ADR-0209 bookSidebarTreeModel', () => {
       'node:art-1',
       'chapter:preface:chap-1',
     ]);
-    expect(prefaceVol?.children[0].data?.pageRangeLabel).toBe('1-2');
+    expect(prefaceVol?.children[0].data?.pageRangeLabel).toBe('5-6');
     expect(prefaceVol?.children[1].children.map((c) => c.id)).toEqual([
       'node:art-2',
     ]);
+    expect(prefaceVol?.children[1].children[0].data?.pageRangeLabel).toBe('7');
+    const bodyVol = tree.find((n) => n.id === 'vol:body');
+    expect(bodyVol?.children[0].data?.pageRangeLabel).toBe('8-9');
   });
 
   it('enforces dragability and parent constraints for fixed, chapter, and leaf nodes', () => {

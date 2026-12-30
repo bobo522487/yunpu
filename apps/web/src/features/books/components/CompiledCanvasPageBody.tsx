@@ -115,7 +115,7 @@ function renderWidgetContent(
           }}
         >
           <p className="whitespace-pre-line leading-[1.75]">
-            {widget.body || '双击或在右侧属性面板输入文本内容'}
+            {widget.body || ''}
           </p>
         </div>
       );

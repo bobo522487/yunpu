@@ -145,8 +145,8 @@ function buildLeafTreeItem(
     issueByArticleId,
     lineageIssueByNodeId,
   } = params;
-  const range = pageRanges[leaf.id];
   const physical = physicalPageRanges?.[leaf.id];
+  const range = physical ?? pageRanges[leaf.id];
   const pageRangeLabel = range ? formatCatalogPageRange(range) : undefined;
 
   let hasIssue = false;

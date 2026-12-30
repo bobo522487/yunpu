@@ -56,7 +56,7 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
       id,
       type: 'text',
       span: 2,
-      body: '双击或在右侧属性面板输入文本内容',
+      body: '',
       textAlign: 'left',
       fontFamily: 'song',
       fontSize: 16,

@@ -46,7 +46,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
       void navigate({ href: redirectTarget, replace: true });
       return;
     }
-    void navigate({ to: '/projects', replace: true });
+    void navigate({ to: '/', replace: true });
   }, [navigate, redirectTarget]);
 
   useEffect(() => {

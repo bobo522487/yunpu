@@ -290,7 +290,7 @@ export const LineagePreviewScene: React.FC = () => {
               { label: '配偶', w: 160, icon: <AvatarIcon size={13} /> },
               { label: '状态', w: 100, icon: <TagIcon size={13} /> },
               { label: '支系', w: 130, icon: <BranchIcon size={13} /> },
-              { label: '谱系', w: 180, icon: <TextTypeIcon size={13} /> },
+              { label: '备注', w: 180, icon: <TextTypeIcon size={13} /> },
             ].map((c) => (
               <div
                 key={c.label}
@@ -402,7 +402,13 @@ export const LineagePreviewScene: React.FC = () => {
                   className="flex w-[180px] flex-none items-center px-2.5"
                   style={{ borderRight: `1px solid ${BORDER}`, color: '#5b5d66' }}
                 >
-                  {idx === 0 ? '始祖' : `第 ${idx + 1} 条`}
+                  {idx === 0
+                    ? '始祖，迁居清河'
+                    : row.state === '待考'
+                      ? '生卒待考'
+                      : idx % 6 === 0
+                        ? '已核'
+                        : '—'}
                 </div>
               </div>
             );

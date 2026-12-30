@@ -144,7 +144,7 @@ function buildCoreEventTypeGroups(params) {
     const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, currentType = "", isLiving, includeVitalBirthDeath = false, existingSingletonTypes, } = params;
     const existingSingletons = existingSingletonTypes instanceof Set
         ? existingSingletonTypes
-        : new Set(existingSingletonTypes ?? []);
+        : new Set(existingSingletonTypes !== null && existingSingletonTypes !== void 0 ? existingSingletonTypes : []);
     const toOption = (value) => ({
         value,
         label: exports.EVENT_TYPE_LABELS[value],

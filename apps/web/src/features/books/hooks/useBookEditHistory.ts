@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import type { BookMetaInput, BookRecord } from '../types';
 
 export const BOOK_EDIT_HISTORY_LIMIT = 50;
@@ -174,7 +175,10 @@ export function useBookEditHistory({
         captureBookEditSnapshot(current),
       );
       if (target) {
-        queueMicrotask(() => onApplySnapshot(current.id, target));
+        queueMicrotask(() => {
+          onApplySnapshot(current.id, target);
+          useBookSidebarSlotStore.getState().bumpHistoryVersion();
+        });
       }
       return nextStack;
     });
@@ -189,7 +193,10 @@ export function useBookEditHistory({
         captureBookEditSnapshot(current),
       );
       if (target) {
-        queueMicrotask(() => onApplySnapshot(current.id, target));
+        queueMicrotask(() => {
+          onApplySnapshot(current.id, target);
+          useBookSidebarSlotStore.getState().bumpHistoryVersion();
+        });
       }
       return nextStack;
     });

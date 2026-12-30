@@ -1,5 +1,5 @@
 import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   buildCanvasComponentStylePatch,
   buildCanvasComponentTextPatch,
@@ -8,10 +8,17 @@ import {
 } from '../domain/bookCanvasComponentRegistry';
 import type { BookCatalogCommand } from '../domain/bookCatalog';
 import {
-  createBookWidgetInstance,
   createCanvasPageNode,
   type BookCanvasPageTemplate,
 } from '../domain/bookWidgetRegistry';
+import {
+  parseSelectedCanvasItem,
+  patchWidgetBoxInList,
+  prepareNewWidgetForHost,
+  resolvePageWidgetCollection,
+  toWidgetSelectionKey,
+  type PageWidgetHost,
+} from '../domain/pageWidgetHost';
 import {
   findCatalogNode,
   type BookWorkspaceTarget,
@@ -135,13 +142,13 @@ export function useBookCanvasComponentActions({
         }
         return;
       }
-      if (componentId.startsWith('widget:')) {
-        const widgetId = componentId.slice('widget:'.length);
+      const parsed = parseSelectedCanvasItem(componentId);
+      if (parsed?.kind === 'widget') {
         if (selectedTarget.kind === 'canvas_page') {
           onSelectTarget({
             kind: 'canvas_page',
             nodeId: selectedTarget.nodeId,
-            widgetId,
+            widgetId: parsed.widgetId,
           });
         }
         return;
@@ -249,30 +256,29 @@ export function useBookCanvasComponentActions({
       boxPatch: { x?: number; y?: number; width?: number; height?: number },
     ) => {
       if (!book || !canWrite) return;
-      if (componentId.startsWith('widget:')) {
-        const widgetId = componentId.slice('widget:'.length);
-        if (selectedTarget.kind === 'canvas_page') {
-          const found = findCatalogNode(book, selectedTarget.nodeId);
-          if (found?.leaf?.nodeType !== 'canvas_page') return;
-          const nextWidgets = (found.leaf.widgets ?? []).map((w) =>
-            w.id === widgetId ? { ...w, ...boxPatch } : w,
-          );
+      const parsed = parseSelectedCanvasItem(componentId);
+      if (parsed?.kind === 'widget') {
+        const collection = resolvePageWidgetCollection(book, selectedTarget);
+        if (!collection) return;
+        const nextWidgets = patchWidgetBoxInList(
+          collection.widgets,
+          parsed.widgetId,
+          boxPatch,
+        );
+        if (collection.kind === 'canvas_page' && collection.canvasNodeId) {
           dispatchCatalogCommand(book.id, {
             type: 'update_canvas_page',
-            nodeId: found.leaf.id,
+            nodeId: collection.canvasNodeId,
             updates: { widgets: nextWidgets },
           });
-          return;
-        }
-        if (selectedTarget.kind === 'front_matter') {
-          const pageKey = selectedTarget.pageKey;
-          const existing =
-            book.layoutConfig.publishingMeta?.customPageWidgets?.[pageKey] ?? [];
-          const nextWidgets = existing.map((w) =>
-            w.id === widgetId ? { ...w, ...boxPatch } : w,
+        } else if (
+          collection.kind === 'front_matter' &&
+          collection.frontMatterPageKey
+        ) {
+          handleUpdateFrontMatterWidgets(
+            collection.frontMatterPageKey,
+            nextWidgets,
           );
-          handleUpdateFrontMatterWidgets(pageKey, nextWidgets);
-          return;
         }
         return;
       }
@@ -334,28 +340,29 @@ export function useBookCanvasComponentActions({
         const pageKey = widgetPalette.frontMatterPageKey;
         const existing =
           book.layoutConfig.publishingMeta?.customPageWidgets?.[pageKey] ?? [];
-        const offset = Math.min(existing.length * 6, 36);
-        const baseWidget = createBookWidgetInstance(type);
-        const widget: BookWidgetInstance = {
-          ...baseWidget,
-          x: 24 + offset,
-          y: 28 + offset,
-          width: type === 'image' ? 60 : 68,
-          height: type === 'image' ? 60 : 32,
-        };
+        const widget = prepareNewWidgetForHost(
+          type,
+          'front_matter',
+          existing.length,
+        );
         handleUpdateFrontMatterWidgets(pageKey, [...existing, widget]);
         setWidgetPalette({ open: false, mode: 'widget' });
-        setSelectedComponentId(`widget:${widget.id}`);
+        setSelectedComponentId(toWidgetSelectionKey(widget.id));
         return;
       }
       if (!widgetPalette.nodeId) return;
       const found = findCatalogNode(book, widgetPalette.nodeId);
       if (found?.leaf?.nodeType !== 'canvas_page') return;
-      const widget = createBookWidgetInstance(type);
+      const existing = found.leaf.widgets ?? [];
+      const widget = prepareNewWidgetForHost(
+        type,
+        'canvas_page',
+        existing.length,
+      );
       dispatchCatalogCommand(book.id, {
         type: 'update_canvas_page',
         nodeId: found.leaf.id,
-        updates: { widgets: [...(found.leaf.widgets ?? []), widget] },
+        updates: { widgets: [...existing, widget] },
       });
       setWidgetPalette({ open: false, mode: 'widget' });
       onSelectTarget({
@@ -363,7 +370,7 @@ export function useBookCanvasComponentActions({
         nodeId: found.leaf.id,
         widgetId: widget.id,
       });
-      setSelectedComponentId(`widget:${widget.id}`);
+      setSelectedComponentId(toWidgetSelectionKey(widget.id));
     },
     [
       book,
@@ -383,7 +390,7 @@ export function useBookCanvasComponentActions({
         nodeId,
         widgetId: widgetId ?? undefined,
       });
-      setSelectedComponentId(widgetId ? `widget:${widgetId}` : null);
+      setSelectedComponentId(widgetId ? toWidgetSelectionKey(widgetId) : null);
     },
     [onSelectTarget],
   );
@@ -403,27 +410,10 @@ export function useBookCanvasComponentActions({
 
   const handleCopyCanvasWidget = useCallback(
     (widgetId: string) => {
-      if (!book) return;
-      if (selectedTarget.kind === 'canvas_page') {
-        const found = findCatalogNode(book, selectedTarget.nodeId);
-        if (found?.leaf?.nodeType !== 'canvas_page') return;
-        const targetWidget = (found.leaf.widgets ?? []).find(
-          (w) => w.id === widgetId,
-        );
-        if (targetWidget) {
-          useBookSidebarSlotStore.getState().setCopiedWidget(targetWidget);
-        }
-        return;
-      }
-      if (selectedTarget.kind === 'front_matter') {
-        const targetWidget = (
-          book.layoutConfig.publishingMeta?.customPageWidgets?.[
-            selectedTarget.pageKey
-          ] ?? []
-        ).find((w) => w.id === widgetId);
-        if (targetWidget) {
-          useBookSidebarSlotStore.getState().setCopiedWidget(targetWidget);
-        }
+      const collection = resolvePageWidgetCollection(book, selectedTarget);
+      const targetWidget = collection?.widgets.find((w) => w.id === widgetId);
+      if (targetWidget) {
+        useBookSidebarSlotStore.getState().setCopiedWidget(targetWidget);
       }
     },
     [book, selectedTarget],
@@ -432,12 +422,67 @@ export function useBookCanvasComponentActions({
   const effectiveSelectedComponentId =
     selectedTarget.kind === 'canvas_page'
       ? selectedTarget.widgetId
-        ? `widget:${selectedTarget.widgetId}`
+        ? toWidgetSelectionKey(selectedTarget.widgetId)
         : null
       : selectedComponentId;
 
+  const widgetHost = useMemo<PageWidgetHost | null>(() => {
+    const collection = resolvePageWidgetCollection(book, selectedTarget);
+    if (!collection || !book) return null;
+    if (collection.kind === 'canvas_page' && collection.canvasNodeId) {
+      const nodeId = collection.canvasNodeId;
+      return {
+        ...collection,
+        selectedWidgetId:
+          selectedTarget.kind === 'canvas_page'
+            ? (selectedTarget.widgetId ?? null)
+            : null,
+        updateWidgets: (nextWidgets) => {
+          dispatchCatalogCommand(book.id, {
+            type: 'update_canvas_page',
+            nodeId,
+            updates: { widgets: nextWidgets },
+          });
+        },
+        selectWidget: (widgetId) => {
+          handleSelectCanvasWidget(nodeId, widgetId);
+        },
+        requestAddWidget: () => openAddCanvasWidgetModal(nodeId),
+      };
+    }
+    if (collection.kind === 'front_matter' && collection.frontMatterPageKey) {
+      const pageKey = collection.frontMatterPageKey;
+      const parsed = parseSelectedCanvasItem(selectedComponentId);
+      return {
+        ...collection,
+        selectedWidgetId: parsed?.kind === 'widget' ? parsed.widgetId : null,
+        updateWidgets: (nextWidgets) => {
+          handleUpdateFrontMatterWidgets(pageKey, nextWidgets);
+        },
+        selectWidget: (widgetId) => {
+          handleSelectCanvasComponent(
+            widgetId ? toWidgetSelectionKey(widgetId) : null,
+          );
+        },
+        requestAddWidget: () => openAddFrontMatterWidgetModal(pageKey),
+      };
+    }
+    return null;
+  }, [
+    book,
+    dispatchCatalogCommand,
+    handleSelectCanvasComponent,
+    handleSelectCanvasWidget,
+    handleUpdateFrontMatterWidgets,
+    openAddCanvasWidgetModal,
+    openAddFrontMatterWidgetModal,
+    selectedComponentId,
+    selectedTarget,
+  ]);
+
   return {
     selectedComponentId: effectiveSelectedComponentId,
+    widgetHost,
     setSelectedComponentId,
     dispatchCatalogCommand,
     handleSelectCanvasComponent,

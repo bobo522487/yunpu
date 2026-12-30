@@ -23,7 +23,6 @@ import { useBookWorkspaceLiveCompile } from '../hooks/useBookWorkspaceLiveCompil
 import { useBookWorkspacePublishBridge } from '../hooks/useBookWorkspacePublishBridge';
 import { useBookWorkspaceState } from '../hooks/useBookWorkspaceState';
 import {
-  findCatalogNode,
   resolveChecklistKeyFromTarget,
   resolveWorkspaceTargetFromNodeId,
   serializeWorkspaceNodeParam,
@@ -278,12 +277,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const setHasComponents = useBookSidebarSlotStore((s) => s.setHasComponents);
   const setActiveItemKey = useBookSidebarSlotStore((s) => s.setActiveItemKey);
 
-  const activeCanvasPageNode = useMemo(() => {
-    if (!activeBook || selectedTarget.kind !== 'canvas_page') return null;
-    const found = findCatalogNode(activeBook, selectedTarget.nodeId);
-    return found?.leaf?.nodeType === 'canvas_page' ? found.leaf : null;
-  }, [activeBook, selectedTarget]);
-
   const sidebarFrontMatterSpecs = useMemo(
     () =>
       selectedTarget.kind === 'canvas_page'
@@ -523,6 +516,22 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     />
   );
 
+  const renderSidebarComponentTree = () => (
+    <BookSidebarComponentTree
+      target={selectedTarget}
+      widgetHost={canvasActions.widgetHost}
+      frontMatterSpecs={sidebarFrontMatterSpecs}
+      layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+      canWrite={canWrite}
+      selectedComponentId={canvasActions.selectedComponentId}
+      onSelectComponent={canvasActions.handleSelectCanvasComponent}
+      onClearComponentSelection={() =>
+        canvasActions.handleSelectCanvasComponent(null)
+      }
+      onToggleComponentVisibility={canvasActions.handleToggleComponentVisibility}
+    />
+  );
+
   const sharePopoverNode = (
     <BookSharePopover
       projectId={activeProjectId}
@@ -563,53 +572,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         ? createPortal(renderChecklist('sidebar-tree'), portalHost)
         : null}
       {isComponentPortaledToSidebar && componentPortalHost
-        ? createPortal(
-            <BookSidebarComponentTree
-              target={selectedTarget}
-              canvasPageNode={activeCanvasPageNode}
-              frontMatterSpecs={sidebarFrontMatterSpecs}
-              frontMatterWidgets={
-                selectedTarget.kind === 'front_matter'
-                  ? (activeBook.layoutConfig.publishingMeta?.customPageWidgets?.[
-                      selectedTarget.pageKey
-                    ] ?? [])
-                  : undefined
-              }
-              layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
-              canWrite={canWrite}
-              selectedComponentId={canvasActions.selectedComponentId}
-              selectedCanvasWidgetId={
-                selectedTarget.kind === 'canvas_page'
-                  ? (selectedTarget.widgetId ?? null)
-                  : null
-              }
-              onSelectComponent={canvasActions.handleSelectCanvasComponent}
-              onClearComponentSelection={() =>
-                canvasActions.handleSelectCanvasComponent(null)
-              }
-              onToggleComponentVisibility={
-                canvasActions.handleToggleComponentVisibility
-              }
-              onSelectCanvasWidget={(nodeId, widgetId) =>
-                handleSelectTarget({
-                  kind: 'canvas_page',
-                  nodeId,
-                  widgetId: widgetId ?? undefined,
-                })
-              }
-              onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
-              onRequestAddFrontMatterWidget={
-                canvasActions.openAddFrontMatterWidgetModal
-              }
-              onUpdateFrontMatterWidgets={
-                canvasActions.handleUpdateFrontMatterWidgets
-              }
-              onDispatchCatalogCommand={(command) =>
-                dispatchCatalogCommand(activeBook.id, command)
-              }
-            />,
-            componentPortalHost,
-          )
+        ? createPortal(renderSidebarComponentTree(), componentPortalHost)
         : null}
 
       <BookWorkspaceTopBar
@@ -667,50 +630,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               </div>
               {!checklistCollapsed && (
                 <div className="h-[38%] min-h-[140px] shrink-0 border-t border-border/75 flex flex-col overflow-hidden">
-                  <BookSidebarComponentTree
-                    target={selectedTarget}
-                    canvasPageNode={activeCanvasPageNode}
-                    frontMatterSpecs={sidebarFrontMatterSpecs}
-                    frontMatterWidgets={
-                      selectedTarget.kind === 'front_matter'
-                        ? (activeBook.layoutConfig.publishingMeta?.customPageWidgets?.[
-                            selectedTarget.pageKey
-                          ] ?? [])
-                        : undefined
-                    }
-                    layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
-                    canWrite={canWrite}
-                    selectedComponentId={canvasActions.selectedComponentId}
-                    selectedCanvasWidgetId={
-                      selectedTarget.kind === 'canvas_page'
-                        ? (selectedTarget.widgetId ?? null)
-                        : null
-                    }
-                    onSelectComponent={canvasActions.handleSelectCanvasComponent}
-                    onClearComponentSelection={() =>
-                      canvasActions.handleSelectCanvasComponent(null)
-                    }
-                    onToggleComponentVisibility={
-                      canvasActions.handleToggleComponentVisibility
-                    }
-                    onSelectCanvasWidget={(nodeId, widgetId) =>
-                      handleSelectTarget({
-                        kind: 'canvas_page',
-                        nodeId,
-                        widgetId: widgetId ?? undefined,
-                      })
-                    }
-                    onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
-                    onRequestAddFrontMatterWidget={
-                      canvasActions.openAddFrontMatterWidgetModal
-                    }
-                    onUpdateFrontMatterWidgets={
-                      canvasActions.handleUpdateFrontMatterWidgets
-                    }
-                    onDispatchCatalogCommand={(command) =>
-                      dispatchCatalogCommand(activeBook.id, command)
-                    }
-                  />
+                  {renderSidebarComponentTree()}
                 </div>
               )}
             </div>

@@ -100,6 +100,23 @@ const LIFECYCLE_PICKER_TYPES = [
     "cremation",
     "adoption",
 ];
+const VITAL_AND_LIFECYCLE_PICKER_TYPES = [
+    "birth",
+    "death",
+    "burial",
+    "reburial",
+    "cremation",
+    "adoption",
+];
+const DECEASED_ONLY_EVENT_TYPES = new Set([
+    "death",
+    "burial",
+]);
+const SINGLETON_EVENT_TYPES = new Set([
+    "birth",
+    "death",
+    "burial",
+]);
 const EXPERIENCE_PICKER_TYPES = [
     "education",
     "career",
@@ -124,7 +141,10 @@ const FAMILY_PICKER_TYPES = [
  * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
  */
 function buildCoreEventTypeGroups(params) {
-    const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, currentType = "", } = params;
+    const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, currentType = "", isLiving, includeVitalBirthDeath = false, existingSingletonTypes, } = params;
+    const existingSingletons = existingSingletonTypes instanceof Set
+        ? existingSingletonTypes
+        : new Set(existingSingletonTypes ?? []);
     const toOption = (value) => ({
         value,
         label: exports.EVENT_TYPE_LABELS[value],
@@ -137,18 +157,36 @@ function buildCoreEventTypeGroups(params) {
             },
         ];
     }
+    const lifecycleCandidates = mode === "create" && includeVitalBirthDeath
+        ? VITAL_AND_LIFECYCLE_PICKER_TYPES
+        : LIFECYCLE_PICKER_TYPES;
+    const allowLifecycle = (value) => {
+        if (mode === "edit")
+            return true;
+        if (isLiving === true && DECEASED_ONLY_EVENT_TYPES.has(value)) {
+            return false;
+        }
+        if (SINGLETON_EVENT_TYPES.has(value) && existingSingletons.has(value)) {
+            return false;
+        }
+        return true;
+    };
     const allowExperience = (value) => !exports.COMPAT_EVENT_TYPES.has(value) ||
         (mode === "edit" && currentType === value);
-    const groups = [
-        {
+    const lifecycleOptions = lifecycleCandidates
+        .filter(allowLifecycle)
+        .map(toOption);
+    const groups = [];
+    if (lifecycleOptions.length > 0) {
+        groups.push({
             label: "生命周期",
-            options: LIFECYCLE_PICKER_TYPES.map(toOption),
-        },
-        {
-            label: "个人经历",
-            options: EXPERIENCE_PICKER_TYPES.filter(allowExperience).map(toOption),
-        },
-    ];
+            options: lifecycleOptions,
+        });
+    }
+    groups.push({
+        label: "个人经历",
+        options: EXPERIENCE_PICKER_TYPES.filter(allowExperience).map(toOption),
+    });
     if (mode === "create" && includeCouple) {
         groups.push({
             label: "家庭事件",

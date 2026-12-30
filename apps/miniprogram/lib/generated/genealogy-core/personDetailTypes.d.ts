@@ -40,6 +40,9 @@ export declare function buildCoreEventTypeGroups(params: {
     hasSpouses?: boolean;
     includeCouple?: boolean;
     currentType?: CorePersonEventType | "" | null;
+    isLiving?: boolean;
+    includeVitalBirthDeath?: boolean;
+    existingSingletonTypes?: ReadonlySet<CorePersonEventType> | ReadonlyArray<CorePersonEventType>;
 }): CoreEventTypeGroup[];
 /** 事件类型同日期排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
 export declare const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>>;

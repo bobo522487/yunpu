@@ -358,7 +358,7 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
     assert.equal(result.totalCount, 3);
   });
 
-  test('filters primary burial shown in vitals while preserving additional burial records (e.g. reburial) in events', () => {
+  test('filters burial records from non-vital events while preserving reburial (ADR-0227)', () => {
     const result = buildPersonDetailSections({
       aliases: [],
       personalEvents: [
@@ -375,11 +375,11 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
           sortOrder: 0,
         },
         {
-          id: 'e-burial-2',
-          eventType: 'burial',
-          sourceId: 'e-burial-2',
+          id: 'e-reburial-1',
+          eventType: 'reburial',
+          sourceId: 'e-reburial-1',
           targetPersonId: 'per-1',
-          title: '安葬',
+          title: '迁葬',
           yearLabel: '2010',
           structuredDate: makeGregorianYear(2010),
           structuredPlace: null,
@@ -395,7 +395,7 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
 
     assert.deepEqual(
       result.events.map((e) => e.id),
-      ['e-burial-2'],
+      ['e-reburial-1'],
     );
   });
 });

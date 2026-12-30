@@ -268,7 +268,9 @@ export async function createPersonEventMutation(
       )
       .limit(1);
     if (existingBurial.length > 0) {
-      throw conflict("每位人物仅可录入一条安葬记录，如需记录迁葬请选择「迁葬」");
+      throw conflict(
+        "每位人物仅可录入一条安葬记录，如需记录迁葬请选择「迁葬」",
+      );
     }
   }
   const rows = await tx.db
@@ -359,7 +361,9 @@ export async function updatePersonEventMutation(
       )
       .limit(1);
     if (existingBurial.length > 0) {
-      throw conflict("每位人物仅可录入一条安葬记录，如需记录迁葬请选择「迁葬」");
+      throw conflict(
+        "每位人物仅可录入一条安葬记录，如需记录迁葬请选择「迁葬」",
+      );
     }
   }
 

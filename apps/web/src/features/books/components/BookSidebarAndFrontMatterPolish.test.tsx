@@ -8,6 +8,7 @@ import type { BookLayoutConfig, BookRecord, BookWidgetInstance, CompiledPage } f
 import { BookFocusedCanvasStage } from './BookFocusedCanvasStage';
 import { BookPageCommonPropertySections } from './BookPageCommonPropertySections';
 import { BookSidebarComponentTree } from './BookSidebarComponentTree';
+import { BookStandardWidgetInspector } from './BookCanvasPageInspector';
 import { BookSidebarTree } from './BookSidebarTree';
 import { BookCanvasDesignOverlay } from './BookCanvasDesignOverlay';
 import { FrontMatterCustomWidgetsOverlay } from './CompiledCanvasPageBody';
@@ -371,6 +372,43 @@ describe('Book sidebar, front-matter & TOC polish real-browser tests (ADR-0219)'
       container.querySelector('[data-testid="canvas-resize-handle-se"]'),
     ).not.toBeNull();
 
+    await unmount();
+  });
+
+  it('renders reset button on BookStandardWidgetInspector when text widget styles diverge from default (ADR-0226)', async () => {
+    const widget: BookWidgetInstance = {
+      id: 'w-reset-1',
+      type: 'text',
+      span: 2,
+      body: '自定义正文',
+      fontFamily: 'kai',
+      fontSize: 28,
+      textAlign: 'center',
+      fontWeight: 'bold',
+    };
+    const onUpdateWidgets = vi.fn();
+    const { container, unmount } = await render(
+      <div style={{ width: 320, height: 640 }}>
+        <BookStandardWidgetInspector
+          widgets={[widget]}
+          activeWidget={widget}
+          canWrite
+          onUpdateWidgets={onUpdateWidgets}
+          onClearSelection={vi.fn()}
+        />
+      </div>,
+    );
+
+    const resetBtn = container.querySelector('[data-testid="canvas-widget-style-reset-btn"]') as HTMLButtonElement | null;
+    expect(resetBtn).not.toBeNull();
+    resetBtn?.click();
+    expect(onUpdateWidgets).toHaveBeenCalledTimes(1);
+    const [updated] = onUpdateWidgets.mock.calls[0][0] as BookWidgetInstance[];
+    expect(updated.fontFamily).toBe('song');
+    expect(updated.fontSize).toBe(16);
+    expect(updated.fontWeight).toBe('normal');
+    expect(updated.textAlign).toBe('left');
+    expect(updated.body).toBe('自定义正文');
     await unmount();
   });
 });

@@ -110,7 +110,7 @@ interface TreeProps {
   getRowTestId?: (item: FlattenedItem) => string | undefined;
   allowFolderActive?: boolean;
   canDragItem?: (item: FlattenedItem) => boolean;
-  renderActions?: (item: FlattenedItem) => React.ReactNode;
+  renderActions?: (item: FlattenedItem, helpers?: TreeMenuRenderHelpers) => React.ReactNode;
   renderMenuContent?: (item: FlattenedItem, helpers: TreeMenuRenderHelpers) => React.ReactNode;
   alwaysShowActions?: boolean;
   getExtraMenuItems?: (item: FlattenedItem) => TreeExtraMenuItem[];

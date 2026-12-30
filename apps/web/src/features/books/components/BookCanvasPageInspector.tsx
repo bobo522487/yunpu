@@ -5,6 +5,7 @@ import {
   ClipboardPaste,
   Copy,
   Plus,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import {
@@ -122,6 +123,38 @@ export const BookStandardWidgetInspector: React.FC<BookStandardWidgetInspectorPr
     activeWidget.type === 'text' || activeWidget.type === 'rich_text';
   const isImageWidget = activeWidget.type === 'image';
   const widgetTitle = activeWidget.title?.trim() || def.label;
+  const defaultWidget = def.createDefault(activeWidget.id);
+  const hasStyleOverride =
+    !isLegacy &&
+    (activeWidget.fontFamily !== defaultWidget.fontFamily ||
+      activeWidget.fontSize !== defaultWidget.fontSize ||
+      activeWidget.color !== defaultWidget.color ||
+      (activeWidget.textAlign ?? activeWidget.align) !==
+        (defaultWidget.textAlign ?? defaultWidget.align) ||
+      activeWidget.fontWeight !== defaultWidget.fontWeight ||
+      activeWidget.fontStyle !== defaultWidget.fontStyle ||
+      (activeWidget.letterSpacing ?? 0) !== (defaultWidget.letterSpacing ?? 0) ||
+      activeWidget.opacity !== defaultWidget.opacity ||
+      activeWidget.backgroundColor !== defaultWidget.backgroundColor ||
+      activeWidget.backgroundImage !== defaultWidget.backgroundImage ||
+      activeWidget.writingMode !== defaultWidget.writingMode);
+
+  const handleResetStyle = () => {
+    updateWidget(activeWidget.id, {
+      fontFamily: defaultWidget.fontFamily,
+      fontSize: defaultWidget.fontSize,
+      color: undefined,
+      textAlign: defaultWidget.textAlign,
+      align: defaultWidget.textAlign,
+      fontWeight: defaultWidget.fontWeight,
+      fontStyle: defaultWidget.fontStyle,
+      letterSpacing: defaultWidget.letterSpacing ?? 0,
+      opacity: undefined,
+      backgroundColor: undefined,
+      backgroundImage: undefined,
+      writingMode: undefined,
+    });
+  };
 
   return (
     <div
@@ -131,6 +164,19 @@ export const BookStandardWidgetInspector: React.FC<BookStandardWidgetInspectorPr
       <InspectorHeaderBar
         testId="book-canvas-widget-inspector-header"
         title={widgetTitle}
+        action={
+          hasStyleOverride && canWrite ? (
+            <button
+              type="button"
+              data-testid="canvas-widget-style-reset-btn"
+              onClick={handleResetStyle}
+              className="yp-touch-target inline-flex h-6 cursor-pointer items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              <span>恢复默认</span>
+            </button>
+          ) : undefined
+        }
       />
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">

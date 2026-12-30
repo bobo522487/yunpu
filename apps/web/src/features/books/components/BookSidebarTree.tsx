@@ -9,13 +9,16 @@ import {
   GitFork,
   LayoutGrid,
   ListOrdered,
+  MoreHorizontal,
   Pencil,
   Search,
   Trash2,
 } from 'lucide-react';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
   NocoFolderIcon,
@@ -23,7 +26,6 @@ import {
 } from '@/components/icons/nocodb-tree-icons';
 import { Tree } from '@/components/common/Tree/Tree';
 import type { FlattenedItem, TreeItem } from '@/components/common/Tree/types';
-import { FolderMoreMenuContent } from '@/features/project/components/TreeNodeMoreMenu';
 import type { ArticleDocument } from '../../articles/types';
 import type { BookArticleAuditIssue, BookLineageAuditIssue } from '../domain/bookArticleAudit';
 import type { BookCatalogCommand } from '../domain/bookCatalog';
@@ -87,8 +89,8 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   hasIndexFixedPage,
   collapsedFolders,
   onToggleFolderCollapse,
-  onExpandAllFolders,
-  onCollapseAllFolders,
+  onExpandAllFolders: _onExpandAllFolders,
+  onCollapseAllFolders: _onCollapseAllFolders,
   activeItemKey,
   pageRanges,
   physicalPageRanges,
@@ -100,7 +102,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   onDispatchCommand,
   onOpenAddArticle,
   onOpenAddLineage,
-  onRequestAddCanvasPage,
+  onRequestAddCanvasPage: _onRequestAddCanvasPage,
   onRequestDeleteNode,
   onRemoveFixedPage,
 }) => {
@@ -208,11 +210,38 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
     }
     if (id.startsWith('node:')) {
       const nodeId = id.slice('node:'.length);
-      onDispatchCommand({
-        type: 'update_canvas_page',
-        nodeId,
-        updates: { displayTitle: trimmed },
-      });
+      const findNodeType = (nodes: readonly TreeItem[]): string | undefined => {
+        for (const n of nodes) {
+          if (String(n.id) === id) {
+            return getBookSidebarNodeData(n as FlattenedItem)?.leafNodeType;
+          }
+          if (n.children?.length) {
+            const found = findNodeType(n.children);
+            if (found) return found;
+          }
+        }
+        return undefined;
+      };
+      const leafType = findNodeType(treeItems);
+      if (leafType === 'canvas_page') {
+        onDispatchCommand({
+          type: 'update_canvas_page',
+          nodeId,
+          updates: { displayTitle: trimmed },
+        });
+      } else if (leafType === 'lineage') {
+        onDispatchCommand({
+          type: 'update_lineage_ref',
+          nodeId,
+          updates: { totalTitle: trimmed },
+        });
+      } else {
+        onDispatchCommand({
+          type: 'update_article_ref',
+          nodeId,
+          updates: { displayTitle: trimmed },
+        });
+      }
     }
   };
 
@@ -326,38 +355,55 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
         renderIcon={renderIcon}
         renderTrailing={renderTrailing}
         hideTrailingOnHover
-        renderMenuContent={(item, { startEditing }) => {
+        renderActions={(item, helpers) => {
           const data = getBookSidebarNodeData(item);
           if (!data) return null;
+          const startEditing = helpers?.startEditing;
+
+          const iconBtnClass =
+            'yp-touch-target flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors';
+          const dangerBtnClass =
+            'yp-touch-target flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors';
 
           if (data.kind === 'binding_folder') {
+            if (!data.fixedPageKey) return null;
+            const fpKey = data.fixedPageKey;
             return (
               <>
-                <DropdownMenuItem
-                  onClick={onExpandAllFolders}
-                  className="cursor-pointer gap-2 text-[13px]"
+                <button
+                  type="button"
+                  aria-label="移出本册"
+                  title="移出本册"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemoveFixedPage(fpKey);
+                  }}
+                  className={dangerBtnClass}
                 >
-                  <span>全部展开</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={onCollapseAllFolders}
-                  className="cursor-pointer gap-2 text-[13px]"
-                >
-                  <span>全部折叠</span>
-                </DropdownMenuItem>
-                {data.fixedPageKey && (
-                  <>
-                    <DropdownMenuSeparator />
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="更多操作"
+                      title="更多操作"
+                      className={iconBtnClass}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
                     <DropdownMenuItem
                       variant="destructive"
-                      onClick={() => onRemoveFixedPage(data.fixedPageKey!)}
+                      onClick={() => onRemoveFixedPage(fpKey)}
                       className="cursor-pointer gap-2 text-[13px]"
                     >
                       <Trash2 size={14} />
-                      <span>移出谱书</span>
+                      <span>移出本册</span>
                     </DropdownMenuItem>
-                  </>
-                )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             );
           }
@@ -366,117 +412,208 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
             const vol = volumeById.get(data.volumeId);
             if (!vol) return null;
             return (
-              <>
-                <DropdownMenuItem
-                  onClick={() => onOpenAddArticle(vol)}
-                  className="cursor-pointer gap-2 text-[13px]"
-                >
-                  <FilePlus size={14} className="text-muted-foreground" />
-                  <span>添加谱文</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onOpenAddLineage(vol)}
-                  className="cursor-pointer gap-2 text-[13px]"
-                >
-                  <GitFork size={14} className="text-muted-foreground" />
-                  <span>添加世系</span>
-                </DropdownMenuItem>
-                {onRequestAddCanvasPage && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="更多操作"
+                    title="更多操作"
+                    className={iconBtnClass}
+                  >
+                    <MoreHorizontal size={15} aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-44">
                   <DropdownMenuItem
-                    onClick={() => onRequestAddCanvasPage(vol.id)}
+                    onClick={() => onOpenAddArticle(vol)}
                     className="cursor-pointer gap-2 text-[13px]"
                   >
-                    <LayoutGrid size={14} className="text-muted-foreground" />
-                    <span>添加自定义页面</span>
+                    <FilePlus size={14} className="text-muted-foreground" />
+                    <span>添加谱文</span>
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  onClick={() =>
-                    onDispatchCommand({
-                      type: 'add_chapter',
-                      volumeId: vol.id,
-                      title: '新建章节',
-                    })
-                  }
-                  className="cursor-pointer gap-2 text-[13px]"
-                >
-                  <FolderPlus size={14} className="text-muted-foreground" />
-                  <span>新建章节文件夹</span>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={onExpandAllFolders}
-                  className="cursor-pointer gap-2 text-[13px]"
-                >
-                  <span>全部展开</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={onCollapseAllFolders}
-                  className="cursor-pointer gap-2 text-[13px]"
-                >
-                  <span>全部折叠</span>
-                </DropdownMenuItem>
-              </>
+                  <DropdownMenuItem
+                    onClick={() => onOpenAddLineage(vol)}
+                    className="cursor-pointer gap-2 text-[13px]"
+                  >
+                    <GitFork size={14} className="text-muted-foreground" />
+                    <span>添加世系</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onDispatchCommand({
+                        type: 'add_chapter',
+                        volumeId: vol.id,
+                        title: '新建章节',
+                      })
+                    }
+                    className="cursor-pointer gap-2 text-[13px]"
+                  >
+                    <FolderPlus size={14} className="text-muted-foreground" />
+                    <span>添加文件夹</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             );
           }
 
           if (data.kind === 'chapter_folder' && data.chapterId) {
+            const chapterId = data.chapterId;
             return (
-              <FolderMoreMenuContent
-                onExpandAll={onExpandAllFolders}
-                onCollapseAll={onCollapseAllFolders}
-                onRename={startEditing}
-                renameLabel="重命名章节"
-                deleteLabel="移除章节"
-                onDelete={() =>
-                  onRequestDeleteNode({
-                    id: data.chapterId!,
-                    title: data.name,
-                    isChapter: true,
-                  })
-                }
-              />
+              <>
+                <button
+                  type="button"
+                  aria-label="移除章节"
+                  title="移除章节"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestDeleteNode({
+                      id: chapterId,
+                      title: data.name,
+                      isChapter: true,
+                    });
+                  }}
+                  className={dangerBtnClass}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="更多操作"
+                      title="更多操作"
+                      className={iconBtnClass}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    {startEditing && (
+                      <DropdownMenuItem
+                        onClick={startEditing}
+                        className="cursor-pointer gap-2 text-[13px]"
+                      >
+                        <Pencil size={14} className="text-muted-foreground" />
+                        <span>重命名</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() =>
+                        onRequestDeleteNode({
+                          id: chapterId,
+                          title: data.name,
+                          isChapter: true,
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <Trash2 size={14} />
+                      <span>移除章节</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
             );
           }
 
           if (data.kind === 'fixed_page' && data.fixedPageKey) {
+            const fpKey = data.fixedPageKey;
             return (
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => onRemoveFixedPage(data.fixedPageKey!)}
-                className="cursor-pointer gap-2 text-[13px]"
-              >
-                <Trash2 size={14} />
-                <span>移出谱书</span>
-              </DropdownMenuItem>
+              <>
+                <button
+                  type="button"
+                  aria-label="移出本册"
+                  title="移出本册"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemoveFixedPage(fpKey);
+                  }}
+                  className={dangerBtnClass}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="更多操作"
+                      title="更多操作"
+                      className={iconBtnClass}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() => onRemoveFixedPage(fpKey)}
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <Trash2 size={14} />
+                      <span>移出本册</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
             );
           }
 
           if (data.kind === 'content_node' && data.sourceNodeId) {
+            const sourceNodeId = data.sourceNodeId;
             return (
               <>
-                {data.leafNodeType === 'canvas_page' && (
-                  <DropdownMenuItem
-                    onClick={startEditing}
-                    className="cursor-pointer gap-2 text-[13px]"
-                  >
-                    <Pencil size={14} className="text-muted-foreground" />
-                    <span>重命名</span>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() =>
+                <button
+                  type="button"
+                  aria-label="移出本册"
+                  title="移出本册"
+                  onClick={(e) => {
+                    e.stopPropagation();
                     onRequestDeleteNode({
-                      id: data.sourceNodeId!,
+                      id: sourceNodeId,
                       title: data.name,
-                    })
-                  }
-                  className="cursor-pointer gap-2 text-[13px]"
+                    });
+                  }}
+                  className={dangerBtnClass}
                 >
-                  <Trash2 size={14} />
-                  <span>移出谱书</span>
-                </DropdownMenuItem>
+                  <Trash2 size={13} aria-hidden="true" />
+                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="更多操作"
+                      title="更多操作"
+                      className={iconBtnClass}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    {startEditing && (
+                      <DropdownMenuItem
+                        onClick={startEditing}
+                        className="cursor-pointer gap-2 text-[13px]"
+                      >
+                        <Pencil size={14} className="text-muted-foreground" />
+                        <span>重命名</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() =>
+                        onRequestDeleteNode({
+                          id: sourceNodeId,
+                          title: data.name,
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <Trash2 size={14} />
+                      <span>移出本册</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             );
           }

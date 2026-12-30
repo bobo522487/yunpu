@@ -6,16 +6,23 @@ import {
   EyeOff,
   Image as ImageIcon,
   LayoutGrid,
+  MoreHorizontal,
+  Pencil,
   Plus,
   Stamp,
   Trash2,
   Type,
 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { StaticTree } from '@/components/common/Tree/StaticTree';
 import { Tree } from '@/components/common/Tree/Tree';
 import type { FlattenedItem, TreeItem } from '@/components/common/Tree/types';
 import {
-  hasCanvasComponentStyleOverride,
   isCanvasComponentHideable,
   isCanvasComponentHidden,
   resolveClickableCanvasSpecsForTarget,
@@ -195,9 +202,6 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
     [widgets],
   );
 
-  const itemCount = isCanvasPage
-    ? widgets.length
-    : specs.length + (frontMatterPageKey ? frontMatterWidgets.length : 0);
 
   const canAddWidgetHere =
     canWrite &&
@@ -246,9 +250,6 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="text-[12px] font-medium text-muted-foreground">
             组件
-          </span>
-          <span className="rounded bg-black/5 px-1.5 py-0.5 text-[12px] leading-none font-medium text-muted-foreground tabular-nums dark:bg-white/10">
-            {itemCount}
           </span>
         </div>
 
@@ -332,37 +333,38 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                   selectedCanvasWidgetId === widget.id,
                 );
               }}
+              onRename={(id, nextName) => {
+                const trimmed = nextName.trim();
+                if (!trimmed || !onDispatchCatalogCommand) return;
+                onDispatchCatalogCommand({
+                  type: 'update_canvas_page',
+                  nodeId: canvasPageNode.id,
+                  updates: {
+                    widgets: widgets.map((w) =>
+                      w.id === id ? { ...w, title: trimmed } : w,
+                    ),
+                  },
+                });
+              }}
               renderTrailing={(item) => {
                 const widget = widgetById.get(String(item.id));
                 if (!widget?.hidden) return null;
                 return (
-                  <span className="text-[12px] text-muted-foreground/75">
-                    隐藏
-                  </span>
+                  <EyeOff
+                    size={13}
+                    aria-label="已隐藏"
+                    className="shrink-0 text-muted-foreground/70"
+                  />
                 );
               }}
               hideTrailingOnHover={canWrite}
               renderActions={
                 canWrite
-                  ? (item) => {
+                  ? (item, helpers) => {
                       const widget = widgetById.get(String(item.id));
                       if (!widget) return null;
                       return (
                         <>
-                          {!isLegacyBookWidgetType(widget.type) && (
-                            <button
-                              type="button"
-                              aria-label="复制组件"
-                              title="复制组件（可跨页粘贴）"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setCopiedWidget(widget);
-                              }}
-                              className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-                            >
-                              <Copy size={13} aria-hidden="true" />
-                            </button>
-                          )}
                           <button
                             type="button"
                             aria-label={widget.hidden ? '显示组件' : '隐藏组件'}
@@ -412,6 +414,59 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                           >
                             <Trash2 size={13} aria-hidden="true" />
                           </button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label="更多操作"
+                                title="更多操作"
+                                className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+                              >
+                                <MoreHorizontal size={14} aria-hidden="true" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-40">
+                              {helpers?.startEditing && (
+                                <DropdownMenuItem
+                                  onClick={helpers.startEditing}
+                                  className="cursor-pointer gap-2 text-[13px]"
+                                >
+                                  <Pencil size={14} className="text-muted-foreground" />
+                                  <span>重命名</span>
+                                </DropdownMenuItem>
+                              )}
+                              {!isLegacyBookWidgetType(widget.type) && (
+                                <DropdownMenuItem
+                                  onClick={() => setCopiedWidget(widget)}
+                                  className="cursor-pointer gap-2 text-[13px]"
+                                >
+                                  <Copy size={14} className="text-muted-foreground" />
+                                  <span>复制组件</span>
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => {
+                                  onDispatchCatalogCommand?.({
+                                    type: 'update_canvas_page',
+                                    nodeId: canvasPageNode.id,
+                                    updates: {
+                                      widgets: widgets.filter(
+                                        (w) => w.id !== widget.id,
+                                      ),
+                                    },
+                                  });
+                                  if (selectedCanvasWidgetId === widget.id) {
+                                    onSelectCanvasWidget?.(canvasPageNode.id, null);
+                                  }
+                                }}
+                                className="cursor-pointer gap-2 text-[13px]"
+                              >
+                                <Trash2 size={14} />
+                                <span>删除组件</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </>
                       );
                     }
@@ -465,24 +520,13 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                 }}
                 renderTrailing={(item) => {
                   const spec = specById.get(String(item.id));
-                  if (!spec) return null;
-                  const hidden = isCanvasComponentHidden(spec, layout);
-                  const hasOverride = hasCanvasComponentStyleOverride(spec, layout);
-                  if (!hidden && !hasOverride) return null;
+                  if (!spec || !isCanvasComponentHidden(spec, layout)) return null;
                   return (
-                    <span className="inline-flex items-center gap-1.5">
-                      {hasOverride && (
-                        <span
-                          title="已自定义样式覆盖"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
-                        />
-                      )}
-                      {hidden && (
-                        <span className="text-[12px] text-muted-foreground/75">
-                          隐藏
-                        </span>
-                      )}
-                    </span>
+                    <EyeOff
+                      size={13}
+                      aria-label="已隐藏"
+                      className="shrink-0 text-muted-foreground/70"
+                    />
                   );
                 }}
                 hideTrailingOnHover={canWrite}
@@ -548,37 +592,35 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                     activeFrontMatterWidgetId === widget.id,
                   );
                 }}
+                onRename={(id, nextName) => {
+                  const trimmed = nextName.trim();
+                  if (!trimmed || !onUpdateFrontMatterWidgets) return;
+                  onUpdateFrontMatterWidgets(
+                    frontMatterPageKey,
+                    widgets.map((w) =>
+                      w.id === id ? { ...w, title: trimmed } : w,
+                    ),
+                  );
+                }}
                 renderTrailing={(item) => {
                   const widget = widgetById.get(String(item.id));
                   if (!widget?.hidden) return null;
                   return (
-                    <span className="text-[12px] text-muted-foreground/75">
-                      隐藏
-                    </span>
+                    <EyeOff
+                      size={13}
+                      aria-label="已隐藏"
+                      className="shrink-0 text-muted-foreground/70"
+                    />
                   );
                 }}
                 hideTrailingOnHover={canWrite}
                 renderActions={
                   canWrite && onUpdateFrontMatterWidgets
-                    ? (item) => {
+                    ? (item, helpers) => {
                         const widget = widgetById.get(String(item.id));
                         if (!widget) return null;
                         return (
                           <>
-                            {!isLegacyBookWidgetType(widget.type) && (
-                              <button
-                                type="button"
-                                aria-label="复制组件"
-                                title="复制组件（可跨页粘贴）"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCopiedWidget(widget);
-                                }}
-                                className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-                              >
-                                <Copy size={13} aria-hidden="true" />
-                              </button>
-                            )}
                             <button
                               type="button"
                               aria-label={widget.hidden ? '显示组件' : '隐藏组件'}
@@ -620,6 +662,54 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                             >
                               <Trash2 size={13} aria-hidden="true" />
                             </button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label="更多操作"
+                                  title="更多操作"
+                                  className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+                                >
+                                  <MoreHorizontal size={14} aria-hidden="true" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="start" className="w-40">
+                                {helpers?.startEditing && (
+                                  <DropdownMenuItem
+                                    onClick={helpers.startEditing}
+                                    className="cursor-pointer gap-2 text-[13px]"
+                                  >
+                                    <Pencil size={14} className="text-muted-foreground" />
+                                    <span>重命名</span>
+                                  </DropdownMenuItem>
+                                )}
+                                {!isLegacyBookWidgetType(widget.type) && (
+                                  <DropdownMenuItem
+                                    onClick={() => setCopiedWidget(widget)}
+                                    className="cursor-pointer gap-2 text-[13px]"
+                                  >
+                                    <Copy size={14} className="text-muted-foreground" />
+                                    <span>复制组件</span>
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() => {
+                                    onUpdateFrontMatterWidgets(
+                                      frontMatterPageKey,
+                                      widgets.filter((w) => w.id !== widget.id),
+                                    );
+                                    if (activeFrontMatterWidgetId === widget.id) {
+                                      onClearComponentSelection?.();
+                                    }
+                                  }}
+                                  className="cursor-pointer gap-2 text-[13px]"
+                                >
+                                  <Trash2 size={14} />
+                                  <span>删除组件</span>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </>
                         );
                       }

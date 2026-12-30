@@ -62,7 +62,7 @@ export interface TreeItemProps
   renderAfterRow?: (item: FlattenedItem) => React.ReactNode;
   rowTestId?: string;
   allowFolderActive?: boolean;
-  renderActions?: (item: FlattenedItem) => React.ReactNode;
+  renderActions?: (item: FlattenedItem, helpers?: TreeMenuRenderHelpers) => React.ReactNode;
   renderMenuContent?: (
     item: FlattenedItem,
     helpers: TreeMenuRenderHelpers,
@@ -365,7 +365,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
               onPointerDown={(e) => e.stopPropagation()}
             >
               {renderActions ? (
-                renderActions(item)
+                renderActions(item, { startEditing: startEditingFromMenu, closeMenu: () => setMenuOpen(false) })
               ) : (
                 <>
                   {onAdd && (

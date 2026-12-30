@@ -151,10 +151,13 @@ describe('NocoDB 风格编辑态画布组件点选、样式覆盖与撤销栈（
     expect(isCanvasComponentHidden(sealSpec, modernLayout)).toBe(true);
     expect(isCanvasComponentHidden(custodySpec, modernLayout)).toBe(false);
 
-    // 显式开启后均可见
+    // 显式开启后均可见（与 buildFrontMatterPages 保持 layout 优先于 publishingMeta 一致）
     const enabledLayout = {
       ...baseLayout,
       lineageStyle: 'su' as const,
+      showBackCoverHallName: true,
+      showBackCoverSeal: true,
+      showBackCoverCustodyNote: true,
       publishingMeta: {
         showBackCoverHallName: true,
         showBackCoverSeal: true,

@@ -92,7 +92,7 @@ export const MiniTextareaRow: React.FC<{
   <div className="flex flex-col gap-1.5 min-w-0">
     <label
       htmlFor={id}
-      className="block text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none"
+      className="block text-[13px] font-medium leading-[18px] text-muted-foreground select-none"
     >
       {label}
     </label>
@@ -106,7 +106,7 @@ export const MiniTextareaRow: React.FC<{
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
       onFocus={onFocus}
-      className="w-full resize-none rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 py-1.5 text-[13px] leading-relaxed text-[#1F293A] dark:text-foreground placeholder:text-[#9CA3AF] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 disabled:opacity-60"
+      className="w-full resize-none rounded-lg border border-border bg-card px-2.5 py-1.5 text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 disabled:opacity-60"
     />
   </div>
 );
@@ -134,7 +134,7 @@ export const AssetImageUploadRow: React.FC<{
   label,
   uploadedText,
   removeAriaLabel,
-  thumbnailClassName = 'h-8 w-6 rounded-[4px] border border-[#E7E7E9] object-cover shrink-0',
+  thumbnailClassName = 'h-8 w-6 rounded-[4px] border border-border object-cover shrink-0',
   testId,
   imageUrl,
   disabled = false,
@@ -185,7 +185,7 @@ export const AssetImageUploadRow: React.FC<{
         />
         <div className="flex items-center gap-2.5 min-w-0">
           {label && (
-            <span className="w-[68px] shrink-0 text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground truncate select-none">
+            <span className="w-[68px] shrink-0 text-[13px] font-medium leading-[18px] text-muted-foreground truncate select-none">
               {label}
             </span>
           )}
@@ -198,13 +198,13 @@ export const AssetImageUploadRow: React.FC<{
                 className={thumbnailClassName}
               />
               <span
-                className={`text-[12px] truncate ${imgError ? 'text-destructive' : 'text-[#6A7184] dark:text-muted-foreground'}`}
+                className={`text-[12px] truncate ${imgError ? 'text-destructive' : 'text-muted-foreground'}`}
               >
                 {imgError ? '图片加载失败' : uploadedText}
               </span>
             </div>
           ) : (
-            <span className="text-[12px] text-[#9CA3AF]">未上传图片</span>
+            <span className="text-[12px] text-muted-foreground/70">未上传图片</span>
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -214,7 +214,7 @@ export const AssetImageUploadRow: React.FC<{
             variant="outline"
             disabled={disabled || uploading}
             onClick={() => inputRef.current?.click()}
-            className="h-8 px-2.5 rounded-[8px] border-[#E7E7E9] text-[12px] gap-1"
+            className="h-8 px-2.5 rounded-lg border-border text-[12px] gap-1"
           >
             {uploading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -235,7 +235,7 @@ export const AssetImageUploadRow: React.FC<{
                 setUploadError(null);
                 onImageChange(undefined);
               }}
-              className="h-8 w-8 p-0 text-[#6A7184] hover:text-destructive"
+              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </Button>

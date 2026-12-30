@@ -386,7 +386,7 @@ export const FamilyManagementSidebar: React.FC<
     return (
       <span
         data-testid={`family-nav-preset-current-${presetId}`}
-        className="shrink-0 rounded bg-primary/12 px-1.5 py-0.5 text-[10px] font-medium leading-none text-primary"
+        className="shrink-0 rounded bg-[var(--surface-active)] px-1.5 py-0.5 text-[12px] font-medium leading-none text-accent-foreground"
       >
         当前
       </span>
@@ -443,7 +443,7 @@ export const FamilyManagementSidebar: React.FC<
     return (
       <span
         className={cn(
-          'shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums',
+          'shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-semibold leading-none tabular-nums',
           id === 'requests' || id === 'census'
             ? 'bg-primary text-primary-foreground'
             : 'bg-muted text-muted-foreground',
@@ -463,7 +463,7 @@ export const FamilyManagementSidebar: React.FC<
         {manageableProject && (
           <>
             <div>
-              <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">
+              <div className="px-2 pb-1 text-[12px] font-medium text-muted-foreground">
                 基础与配置
               </div>
               <StaticTree
@@ -481,7 +481,7 @@ export const FamilyManagementSidebar: React.FC<
             </div>
 
             <div>
-              <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">
+              <div className="px-2 pb-1 text-[12px] font-medium text-muted-foreground">
                 成员与治理
               </div>
               <StaticTree
@@ -498,7 +498,7 @@ export const FamilyManagementSidebar: React.FC<
             </div>
 
             <div>
-              <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">
+              <div className="px-2 pb-1 text-[12px] font-medium text-muted-foreground">
                 运营与数据
               </div>
               <StaticTree

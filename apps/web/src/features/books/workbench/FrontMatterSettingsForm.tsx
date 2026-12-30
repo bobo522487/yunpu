@@ -126,7 +126,7 @@ const BgPresetPicker: React.FC<BgPresetPickerProps> = ({
       className="flex flex-col gap-2 pt-1"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
+        <span className="text-[13px] font-medium leading-[18px] text-muted-foreground select-none">
           背景图片
         </span>
         {bgCustom && (
@@ -168,7 +168,7 @@ const BgPresetPicker: React.FC<BgPresetPickerProps> = ({
               className={`group flex flex-col items-stretch overflow-hidden rounded-[7px] border text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                 active
                   ? 'border-primary ring-1 ring-primary/30 bg-primary/[0.04]'
-                  : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card hover:border-[#D1D5DB]'
+                  : 'border-border bg-card hover:border-[var(--border-strong)]'
               }`}
             >
               <span
@@ -185,7 +185,7 @@ const BgPresetPicker: React.FC<BgPresetPickerProps> = ({
                   </span>
                 )}
               </span>
-              <span className="px-1.5 py-1 text-xs font-medium truncate text-[#374151] dark:text-foreground">
+              <span className="px-1.5 py-1 text-xs font-medium truncate text-foreground">
                 {preset.label}
               </span>
             </button>
@@ -512,7 +512,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           {showVisuals && (
             <>
               <div className="flex flex-col gap-1.5 pt-1">
-                <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
+                <span className="text-[13px] font-medium leading-[18px] text-muted-foreground select-none">
                   颜色
                 </span>
                 <div
@@ -544,7 +544,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                         className={`shrink-0 inline-flex items-center gap-1.5 h-7 pl-1.5 pr-2 rounded-[7px] border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                           active
                             ? 'border-primary bg-primary/[0.06] text-primary font-semibold'
-                            : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:border-[#D1D5DB]'
+                            : 'border-border bg-card text-foreground hover:border-[var(--border-strong)]'
                         }`}
                       >
                         <span
@@ -573,7 +573,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                     className={`shrink-0 inline-flex items-center h-7 px-2 rounded-[7px] border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                       coverBgCustom
                         ? 'border-primary bg-primary/[0.06] text-primary font-semibold'
-                        : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:border-[#D1D5DB]'
+                        : 'border-border bg-card text-foreground hover:border-[var(--border-strong)]'
                     }`}
                   >
                     自定义
@@ -594,7 +594,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                       onFocusSpread('cover');
                       onChangeStyle({ coverPattern: v as CoverPatternId });
                     }}
-                    className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                    className="w-full h-8 rounded-lg border-border bg-card"
                     options={COVER_PATTERN_OPTIONS.map((opt) => ({
                       value: opt.id,
                       label: opt.label,
@@ -693,7 +693,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           {showVisuals && (
             <>
               <div className="flex flex-col gap-1.5">
-                <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
+                <span className="text-[13px] font-medium leading-[18px] text-muted-foreground select-none">
                   扉页内容
                 </span>
                 <div
@@ -724,7 +724,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                         className={`inline-flex items-center justify-center gap-1.5 h-7 px-2 rounded-[7px] border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                           active
                             ? 'border-primary bg-primary/[0.06] text-primary font-semibold'
-                            : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:border-[#D1D5DB]'
+                            : 'border-border bg-card text-foreground hover:border-[var(--border-strong)]'
                         }`}
                       >
                         <span
@@ -749,7 +749,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                     className={`inline-flex items-center h-7 px-2 rounded-[7px] border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                       titleBgCustom
                         ? 'border-primary bg-primary/[0.06] text-primary font-semibold'
-                        : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:border-[#D1D5DB]'
+                        : 'border-border bg-card text-foreground hover:border-[var(--border-strong)]'
                     }`}
                   >
                     自定义
@@ -910,7 +910,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               label="小程序码"
               uploadedText="已上传小程序码"
               removeAriaLabel="移除小程序码"
-              thumbnailClassName="h-8 w-8 rounded-[4px] border border-[#E7E7E9] object-contain bg-white p-0.5 shrink-0"
+              thumbnailClassName="h-8 w-8 rounded-[4px] border border-border object-contain bg-card p-0.5 shrink-0"
               testId={`${switchIdPrefix}-copyright-qr-upload`}
               imageUrl={values.copyrightQrImageUrl}
               disabled={disabled}
@@ -975,7 +975,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           {showVisuals && (
             <>
               <div className="flex flex-col gap-1.5">
-                <span className="text-[13px] font-medium leading-[18px] text-[#374151] dark:text-muted-foreground select-none">
+                <span className="text-[13px] font-medium leading-[18px] text-muted-foreground select-none">
                   颜色
                 </span>
                 <div
@@ -1007,7 +1007,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                         className={`shrink-0 inline-flex items-center gap-1.5 h-7 pl-1.5 pr-2 rounded-[7px] border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                           active
                             ? 'border-primary bg-primary/[0.06] text-primary font-semibold'
-                            : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:border-[#D1D5DB]'
+                            : 'border-border bg-card text-foreground hover:border-[var(--border-strong)]'
                         }`}
                       >
                         <span
@@ -1036,7 +1036,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                     className={`shrink-0 inline-flex items-center h-7 px-2 rounded-[7px] border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                       backCoverBgCustom
                         ? 'border-primary bg-primary/[0.06] text-primary font-semibold'
-                        : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:border-[#D1D5DB]'
+                        : 'border-border bg-card text-foreground hover:border-[var(--border-strong)]'
                     }`}
                   >
                     自定义

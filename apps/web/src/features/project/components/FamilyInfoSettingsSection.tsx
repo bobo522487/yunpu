@@ -252,7 +252,7 @@ export const FamilyInfoSettingsSection: React.FC<
               </>
             ) : profileAutoSave.status === 'saved' && !saveError ? (
               <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                <Check className="h-3.5 w-3.5 text-primary" />
                 <span>已保存</span>
               </>
             ) : null}
@@ -269,7 +269,7 @@ export const FamilyInfoSettingsSection: React.FC<
             <div className="px-1 text-[12px] font-medium text-muted-foreground">
               基本信息
             </div>
-            <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            <div className="rounded-lg border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
               <MiniInputRow
                 id="settings-family-nameinput"
                 label="家族名称"

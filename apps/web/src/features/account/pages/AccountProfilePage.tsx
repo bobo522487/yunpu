@@ -194,7 +194,7 @@ export function AccountProfilePage() {
           noValidate
         >
           {/* 基本 */}
-          <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+          <div className="space-y-4 rounded-lg border border-border bg-card p-5">
             <h3 className="text-[14px] font-semibold text-foreground">
               基本
             </h3>
@@ -302,7 +302,7 @@ export function AccountProfilePage() {
           </div>
 
           {/* 其他 */}
-          <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+          <div className="space-y-4 rounded-lg border border-border bg-card p-5">
             <h3 className="text-[14px] font-semibold text-foreground">
               其他
             </h3>
@@ -382,7 +382,7 @@ export function AccountProfilePage() {
           </div>
 
           {/* 传记 */}
-          <div className="space-y-3 rounded-xl border border-border bg-card p-5">
+          <div className="space-y-3 rounded-lg border border-border bg-card p-5">
             <div className="flex items-center justify-between">
               <Label htmlFor="account-biography" className="text-[14px] font-semibold">
                 传记
@@ -430,7 +430,7 @@ export function AccountProfilePage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-card divide-y divide-border">
+        <div className="rounded-lg border border-border bg-card divide-y divide-border">
           {/* 手机号 */}
           <div className="flex items-center justify-between gap-4 px-4 py-3.5">
             <div className="flex items-start gap-3 min-w-0">
@@ -446,7 +446,7 @@ export function AccountProfilePage() {
                     className={cn(
                       'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
                       phoneNumber
-                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                        ? 'bg-primary/10 text-primary'
                         : 'bg-muted text-muted-foreground',
                     )}
                   >
@@ -486,7 +486,7 @@ export function AccountProfilePage() {
                     className={cn(
                       'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
                       wechatBound
-                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                        ? 'bg-primary/10 text-primary'
                         : 'bg-muted text-muted-foreground',
                     )}
                   >

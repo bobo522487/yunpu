@@ -100,7 +100,7 @@ export function AccountPrivacyPage() {
               disabled={isLoading || submitting}
               onClick={() => setSelected(option.value)}
               className={cn(
-                'w-full rounded-xl border bg-card p-4 text-left transition-colors cursor-pointer',
+                'w-full rounded-lg border bg-card p-4 text-left transition-colors cursor-pointer',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 isSelected
                   ? 'border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs'

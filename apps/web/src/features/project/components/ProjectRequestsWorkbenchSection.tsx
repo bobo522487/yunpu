@@ -207,7 +207,7 @@ export const ProjectRequestsWorkbenchSection: React.FC<
       <div
         role="tablist"
         aria-label="申请管理子视图"
-        className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1"
+        className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1"
       >
         {tabs.map((item) => {
           const Icon = item.icon;
@@ -251,7 +251,7 @@ export const ProjectRequestsWorkbenchSection: React.FC<
       {activeTab === 'invites' && (
         <div className="space-y-6">
           {/* 成员邀请策略 */}
-          <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <div className="rounded-lg border border-border bg-card p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="requests-member-invite-policy"
@@ -293,7 +293,7 @@ export const ProjectRequestsWorkbenchSection: React.FC<
           {canManageMembers && (
             <form
               onSubmit={(e) => void handleCreateInvite(e)}
-              className="rounded-xl border border-border bg-card p-5 space-y-4"
+              className="rounded-lg border border-border bg-card p-5 space-y-4"
             >
               <div className="text-sm font-semibold text-foreground">
                 生成邀请链接或定向邀请
@@ -379,7 +379,7 @@ export const ProjectRequestsWorkbenchSection: React.FC<
           )}
 
           {/* 进行中的邀请列表 */}
-          <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+          <div className="rounded-lg border border-border bg-card p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-foreground">
                 有效邀请记录（{pendingInvites.length}）

@@ -8,11 +8,9 @@ import {
   FilePlus,
   FolderPlus,
   GitFork,
-  LayoutGrid,
   MoreHorizontal,
   Pencil,
   Plus,
-  RefreshCw,
   Settings,
   Trash2,
   Unlink,
@@ -578,17 +576,6 @@ export const BookListPanel: React.FC = () => {
                                 <span>添加世系页面</span>
                               </DropdownMenuItem>
                               <DropdownMenuItem
-                                data-testid="book-sidebar-add-canvas-page-btn"
-                                onSelect={() => {
-                                  setActiveBookCollapsed(false);
-                                  dispatchBookAction(book.id, 'add_canvas_page');
-                                }}
-                                className="cursor-pointer gap-2 text-[13px]"
-                              >
-                                <LayoutGrid size={14} className="text-muted-foreground" aria-hidden="true" />
-                                <span>新建组件页</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
                                 onSelect={() => {
                                   setActiveBookCollapsed(false);
                                   dispatchBookAction(book.id, 'add_folder');
@@ -597,17 +584,6 @@ export const BookListPanel: React.FC = () => {
                               >
                                 <FolderPlus size={14} className="text-muted-foreground" aria-hidden="true" />
                                 <span>新建文件夹（章节）</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onSelect={() => {
-                                  setActiveBookCollapsed(false);
-                                  dispatchBookAction(book.id, 'sync_all');
-                                }}
-                                className="cursor-pointer gap-2 text-[13px]"
-                              >
-                                <RefreshCw size={14} className="text-muted-foreground" aria-hidden="true" />
-                                <span>同步全族内容</span>
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>

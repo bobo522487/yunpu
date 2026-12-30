@@ -444,7 +444,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   selectedComponentId = null,
   onSelectComponent: _onSelectComponent,
   onClearComponentSelection,
-  onRemoveFixedPage,
+  onRemoveFixedPage: _onRemoveFixedPage,
   onCommitComponentText,
   onToggleComponentVisibility,
   onBeforeBookMetaChange,
@@ -501,25 +501,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [inspectorState, onClearComponentSelection, onSelectTarget]);
-
-  const renderRemoveFixedPageFooter = () => {
-    if (!fixedPageKey || !canWrite || !onRemoveFixedPage) return null;
-    return (
-      <div className="shrink-0 border-t border-border/75 px-4 py-2.5 bg-background">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid={`book-inspector-remove-fixed-${fixedPageKey}`}
-          onClick={() => onRemoveFixedPage(fixedPageKey)}
-          className="w-full h-8 gap-1.5 text-[12px] text-destructive hover:text-destructive hover:bg-destructive/5 border-destructive/30"
-        >
-          <Trash2 size={13} aria-hidden="true" />
-          <span>移出本册</span>
-        </Button>
-      </div>
-    );
-  };
 
   const renderContent = () => {
     switch (upperPane.kind) {
@@ -831,8 +812,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
                 }
               />
             </div>
-            {renderRemoveFixedPageFooter()}
-          </InspectorPaneShell>
+                </InspectorPaneShell>
         );
     }
   };

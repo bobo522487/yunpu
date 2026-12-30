@@ -13,7 +13,7 @@ export interface StaticTreeProps {
   renderAfterRow?: (item: FlattenedItem) => React.ReactNode;
   getRowTestId?: (item: FlattenedItem) => string | undefined;
   allowFolderActive?: boolean;
-  renderActions?: (item: FlattenedItem) => React.ReactNode;
+  renderActions?: (item: FlattenedItem, helpers?: TreeMenuRenderHelpers) => React.ReactNode;
   renderMenuContent?: (item: FlattenedItem, helpers: TreeMenuRenderHelpers) => React.ReactNode;
   alwaysShowActions?: boolean;
   getExtraMenuItems?: (item: FlattenedItem) => TreeExtraMenuItem[];

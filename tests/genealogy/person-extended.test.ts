@@ -501,12 +501,17 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     });
     expect(dupBurial.status).toBe(409);
 
-    const reburialRes = await updatePersonAggregate(cookie, projectId, personId, {
-      version,
-      events: {
-        create: [{ type: "reburial", description: "迁葬记录" }],
+    const reburialRes = await updatePersonAggregate(
+      cookie,
+      projectId,
+      personId,
+      {
+        version,
+        events: {
+          create: [{ type: "reburial", description: "迁葬记录" }],
+        },
       },
-    });
+    );
     expect(reburialRes.status).toBe(200);
     version = (reburialRes.data?.person as { version: number }).version;
 

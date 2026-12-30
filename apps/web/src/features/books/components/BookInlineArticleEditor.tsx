@@ -10,8 +10,8 @@ import { useEditor } from '@tiptap/react';
 import {
   Check,
   Loader2,
+  Maximize2,
   Minus,
-  PanelTop,
   Plus,
 } from 'lucide-react';
 import '../../articles/styles/puwen-prose.css';
@@ -48,6 +48,7 @@ import type { MentionCandidate } from '../../articles/domain/personMention';
 import { createPersonMentionView } from '../../articles/components/personMentionViewRegistry';
 import { WordEditorStage } from '../../articles/components/WordEditorStage';
 import { WordToolbar } from '../../articles/components/WordToolbar';
+import { ArticleOutlineSidebar } from '../../articles/components/ArticleOutlineSidebar';
 import {
   ArticleContextMenu,
   type ArticleContextMenuState,
@@ -119,10 +120,11 @@ export const BookInlineArticleEditor: React.FC<
   startPageNo,
   initialBanxinSide,
 }) => {
-  const [toolbarOpen, setToolbarOpen] = useState(true);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [outlineTick, setOutlineTick] = useState(0);
   const [zoom, setZoom] = useState(0.88);
   const [paginatedPageCount, setPaginatedPageCount] = useState(1);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [, setCurrentPage] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
   const [contextMenu, setContextMenu] =
     useState<ArticleContextMenuState | null>(null);
@@ -278,7 +280,11 @@ export const BookInlineArticleEditor: React.FC<
           },
         },
       },
+      onSelectionUpdate: () => {
+        setOutlineTick((n) => n + 1);
+      },
       onUpdate: ({ editor: ed }) => {
+        setOutlineTick((n) => n + 1);
         if (isSyncingContentRef.current) return;
         if (isEditorComposing(ed, isEditorComposingRef.current)) {
           pendingUpdateAfterCompositionRef.current = true;
@@ -341,6 +347,7 @@ export const BookInlineArticleEditor: React.FC<
     isSyncingContentRef.current = true;
     editor.commands.setContent(nextContent, false);
     isSyncingContentRef.current = false;
+    setOutlineTick((n) => n + 1);
   }, [article.id, article.contentJson, activeScopeKey, editor]);
 
   useLayoutEffect(() => {
@@ -420,9 +427,43 @@ export const BookInlineArticleEditor: React.FC<
     [projectId, editor],
   );
 
+  const handleToggleOutline = useCallback(() => {
+    setOutlineOpen((prev) => !prev);
+  }, []);
+
+  const handleFitWidth = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const available = Math.max(240, container.clientWidth - 64);
+    const nextZoom = Math.min(
+      1.6,
+      Math.max(0.5, Number((available / sheetSpec.pageWidth).toFixed(2))),
+    );
+    setZoom(nextZoom);
+  }, [sheetSpec.pageWidth]);
+
   const defaultLineHeight = resolveBookProseTypography(
     sheetSpec.layoutConfig,
   ).lineHeight;
+
+  const saveStatusSlot = (
+    <span
+      data-testid="book-article-save-status"
+      className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-muted-foreground whitespace-nowrap shrink-0"
+    >
+      {isSaving ? (
+        <>
+          <Loader2 size={12} className="animate-spin text-primary" />
+          <span>保存中…</span>
+        </>
+      ) : (
+        <>
+          <Check size={12} className="text-emerald-600 dark:text-emerald-400" />
+          <span>已保存</span>
+        </>
+      )}
+    </span>
+  );
 
   return (
     <div
@@ -430,131 +471,106 @@ export const BookInlineArticleEditor: React.FC<
       data-view-mode="paginated"
       className="flex flex-1 flex-col h-full min-h-0 min-w-0 overflow-hidden bg-card"
     >
-      {/* Compact top control bar: Paginated/Pageless toggle, page info, zoom, toolbar toggle, save state */}
-      <div
-        data-testid="book-inline-article-bar"
-        className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card px-3 text-[12px] select-none"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            data-testid="book-article-page-indicator"
-            className="hidden sm:inline-flex items-center gap-1 text-[11.5px] text-muted-foreground tabular-nums truncate"
-          >
-            <span>
-              第 {currentPage} / {paginatedPageCount} 页
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>整书 P.{startPageNo} 起</span>
-          </span>
-        </div>
+      {/* Always-visible single-row minimalist toolbar (ADR-0220 parity) */}
+      <WordToolbar
+        editor={editor}
+        isPreview={false}
+        defaultLineHeight={defaultLineHeight}
+        writingModeOverride={writingModeOverride}
+        inheritedWritingMode={inheritedWritingMode}
+        onChangeWritingModeOverride={handleChangeWritingModeOverride}
+        onConvertScript={handleConvertScript}
+        onOpenImageLibrary={() => setImageLibraryOpen(true)}
+        showOutlineToggle
+        outlineOpen={outlineOpen}
+        onToggleOutline={handleToggleOutline}
+        toolbarTrailingSlot={saveStatusSlot}
+      />
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-background px-1 py-0.5">
-              <button
-                type="button"
-                aria-label="缩小"
-                title="缩小"
-                onClick={() =>
-                  setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))
-                }
-                className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-              >
-                <Minus size={12} />
-              </button>
-              <button
-                type="button"
-                title="恢复默认缩放"
-                onClick={() => setZoom(0.88)}
-                className="px-1 text-[11px] font-medium tabular-nums text-foreground hover:text-primary cursor-pointer"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                aria-label="放大"
-                title="放大"
-                onClick={() =>
-                  setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))
-                }
-                className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-              >
-                <Plus size={12} />
-              </button>
-          </div>
+      {/* Stage: Paginated live editing + floating zoom pill + right-side floating outline drawer */}
+      <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
+        <div className="relative flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden">
+          <WordEditorStage
+            editor={editor}
+            scrollContainerRef={scrollContainerRef}
+            stageRef={stageRef}
+            zoom={zoom}
+            writingMode={effectiveWritingMode}
+            paginatedPageCount={paginatedPageCount}
+            isPreview={false}
+            readOnly={false}
+            bookName={headerMeta.bookName}
+            volumeNo={headerMeta.volumeNo}
+            hallName={headerMeta.hallName}
+            articleTitle={article.title || '未命名谱文'}
+            sheetSpec={sheetSpec}
+            startPageNo={startPageNo}
+            initialBanxinSide={initialBanxinSide}
+            contextMenu={contextMenu}
+            onDismissContextMenu={() => setContextMenu(null)}
+            onOpenContextMenu={setContextMenu}
+            onCanvasScroll={handleCanvasScroll}
+          />
 
-          <button
-            type="button"
-            aria-label={toolbarOpen ? '收起格式栏' : '展开格式栏'}
-            aria-pressed={toolbarOpen}
-            title={toolbarOpen ? '收起格式栏' : '展开格式栏'}
-            data-testid="book-article-toolbar-toggle-btn"
-            onClick={() => setToolbarOpen((v) => !v)}
-            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-colors ${
-              toolbarOpen
-                ? 'bg-[var(--surface-active)] text-primary'
-                : 'text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
+          {/* Bottom-right minimalist floating zoom pill */}
+          <div
+            data-no-print="true"
+            data-testid="article-pages-zoom-pill"
+            className={`absolute bottom-4 z-20 flex items-center gap-1 rounded-full border border-border bg-white/95 dark:bg-card/95 px-2 py-1 text-[11.5px] shadow-[var(--shadow-popover)] backdrop-blur-xs select-none transition-[right] duration-150 ${
+              outlineOpen ? 'right-[256px]' : 'right-4'
             }`}
           >
-            <PanelTop size={14} />
-          </button>
-
-          <span
-            data-testid="book-article-save-status"
-            className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-muted-foreground"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 size={12} className="animate-spin text-primary" />
-                <span>保存中…</span>
-              </>
-            ) : (
-              <>
-                <Check size={12} className="text-emerald-600 dark:text-emerald-400" />
-                <span>已保存</span>
-              </>
-            )}
-          </span>
-
+            <button
+              type="button"
+              aria-label="缩小"
+              title="缩小"
+              onClick={() =>
+                setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))
+              }
+              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
+            >
+              <Minus size={12.5} />
+            </button>
+            <button
+              type="button"
+              title="恢复默认缩放"
+              onClick={() => setZoom(0.88)}
+              className="min-w-[40px] cursor-pointer text-center font-medium tabular-nums text-foreground hover:text-primary"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              aria-label="放大"
+              title="放大"
+              onClick={() =>
+                setZoom((z) => Math.min(1.6, Number((z + 0.1).toFixed(2))))
+              }
+              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
+            >
+              <Plus size={12.5} />
+            </button>
+            <button
+              type="button"
+              aria-label="适合宽度"
+              title="适合宽度"
+              onClick={handleFitWidth}
+              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
+            >
+              <Maximize2 size={12} />
+            </button>
+          </div>
         </div>
+
+        {outlineOpen && (
+          <ArticleOutlineSidebar
+            editor={editor}
+            revisionTick={outlineTick}
+            scrollContainerRef={scrollContainerRef}
+            onClose={handleToggleOutline}
+          />
+        )}
       </div>
-
-      {/* Collapsible formatting toolbar */}
-      {toolbarOpen && (
-        <WordToolbar
-          editor={editor}
-          isPreview={false}
-          defaultLineHeight={defaultLineHeight}
-          writingModeOverride={writingModeOverride}
-          inheritedWritingMode={inheritedWritingMode}
-          onChangeWritingModeOverride={handleChangeWritingModeOverride}
-          onConvertScript={handleConvertScript}
-          onOpenImageLibrary={() => setImageLibraryOpen(true)}
-          onCollapseToolbar={() => setToolbarOpen(false)}
-        />
-      )}
-
-      {/* Stage: Paginated live editing */}
-        <WordEditorStage
-          editor={editor}
-          scrollContainerRef={scrollContainerRef}
-          stageRef={stageRef}
-          zoom={zoom}
-          writingMode={effectiveWritingMode}
-          paginatedPageCount={paginatedPageCount}
-          isPreview={false}
-          readOnly={false}
-          bookName={headerMeta.bookName}
-          volumeNo={headerMeta.volumeNo}
-          hallName={headerMeta.hallName}
-          articleTitle={article.title || '未命名谱文'}
-          sheetSpec={sheetSpec}
-          startPageNo={startPageNo}
-          initialBanxinSide={initialBanxinSide}
-          contextMenu={contextMenu}
-          onDismissContextMenu={() => setContextMenu(null)}
-          onOpenContextMenu={setContextMenu}
-          onCanvasScroll={handleCanvasScroll}
-        />
 
       <ArticleContextMenu
         editor={editor}

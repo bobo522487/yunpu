@@ -474,7 +474,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     ],
   );
 
-  const { breadcrumb, fixedPageKey, upperPane } = inspectorState;
+  const { breadcrumb, upperPane } = inspectorState;
   const drillResetKey = `${book.id}:${JSON.stringify(target)}`;
 
   // ADR-0206：按 Esc 键清空组件选中态，返回页面设置

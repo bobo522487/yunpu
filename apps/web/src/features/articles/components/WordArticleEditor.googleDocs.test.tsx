@@ -1,0 +1,243 @@
+import { useRef, useState } from 'react';
+import { useEditor, type Editor } from '@tiptap/react';
+import { describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import '@/styles/index.css';
+import '../styles/puwen-prose.css';
+import { WordToolbar } from './WordToolbar';
+import { ArticlePageSetupDialog } from './ArticlePageSetupDialog';
+import { ArticleOutlineSidebar } from './ArticleOutlineSidebar';
+import { WordArticleEditor } from './WordArticleEditor';
+import { createArticleExtensions } from '../extensions/createArticleExtensions';
+import { DEFAULT_ARTICLE_PAGE_SETUP } from '../domain/articlePageSetup';
+import type { ArticleDocument } from '../types';
+
+const EMPTY_LINEAGE_SNAPSHOT = {
+  personsByChart: {},
+  graphIndexByChart: {},
+};
+
+const EMPTY_MEMBERS_DATA = { data: { items: [] } };
+
+vi.mock('../../../hooks/useProjectId', () => ({
+  useProjectId: () => 'proj-gdocs-test',
+}));
+
+vi.mock('../../lineage/queries', () => ({
+  useProjectLineageSnapshot: () => EMPTY_LINEAGE_SNAPSHOT,
+}));
+
+vi.mock('../../dashboard/queries', () => ({
+  useProjectMembersQuery: () => EMPTY_MEMBERS_DATA,
+}));
+
+vi.mock('../../auth/useAuthStore', () => ({
+  useAuthStore: (selector: (s: { user: null }) => unknown) => selector({ user: null }),
+}));
+
+vi.mock('../queries', () => ({
+  useArticleActions: () => ({
+    noteArticleEdit: vi.fn(),
+    flushArticleEdit: vi.fn(),
+    hasPendingArticleEdit: () => false,
+  }),
+}));
+
+const SAMPLE_ARTICLE: ArticleDocument = {
+  id: 'art-gdocs-1',
+  projectId: 'proj-gdocs-test',
+  title: '谱序草稿',
+  subtitle: '',
+  author: '编委会',
+  docType: 'preface',
+  status: 'approved',
+  privacy: 'clan',
+  linkedPersonIds: [],
+  linkedChartIds: [],
+  wordCount: 40,
+  version: 1,
+  contentJson: {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: '第一章 源流' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '清河张氏，源自挥公。' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '第一节 迁徙' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '自北而南，播迁四海。' }] },
+    ],
+  },
+  citations: [],
+  createdAt: '2026-12-30T00:00:00.000Z',
+  updatedAt: '2026-12-30T00:00:00.000Z',
+};
+
+function ToolbarAndOutlineHarness({ onReady }: { onReady: (ed: Editor) => void }) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [outlineOpen, setOutlineOpen] = useState(true);
+  const [tick, setTick] = useState(0);
+  const editor = useEditor({
+    extensions: createArticleExtensions({ withPagination: false }),
+    content: SAMPLE_ARTICLE.contentJson,
+    onCreate: ({ editor: ed }) => onReady(ed),
+    onSelectionUpdate: () => setTick((t) => t + 1),
+    onTransaction: () => setTick((t) => t + 1),
+  });
+
+  return (
+    <div style={{ width: 1200, height: 600, display: 'flex', flexDirection: 'column' }}>
+      <WordToolbar
+        editor={editor}
+        isPreview={false}
+        showOutlineToggle
+        outlineOpen={outlineOpen}
+        onToggleOutline={() => setOutlineOpen((v) => !v)}
+        onOpenImageLibrary={() => {}}
+      />
+      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        {outlineOpen && (
+          <ArticleOutlineSidebar
+            editor={editor}
+            revisionTick={tick}
+            scrollContainerRef={scrollRef}
+            onClose={() => setOutlineOpen(false)}
+          />
+        )}
+        <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto' }} />
+      </div>
+    </div>
+  );
+}
+
+async function waitForPaint() {
+  await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+}
+
+describe('Google Docs single-row toolbar, page setup & outline (ADR-0220)', () => {
+  it('renders single-row toolbar cleanly, steps font size, toggles task list, and shows outline items', async () => {
+    let editorRef: Editor | null = null;
+    const { container, unmount } = await render(
+      <ToolbarAndOutlineHarness onReady={(ed) => (editorRef = ed)} />,
+    );
+    await waitForPaint();
+
+    const mainRow = container.querySelector('[data-testid="word-toolbar-main-row"]') as HTMLElement;
+    expect(mainRow).not.toBeNull();
+    expect(Math.round(mainRow.getBoundingClientRect().height)).toBeLessThanOrEqual(48);
+
+    // Outline lists H1 and H2
+    const outlineItems = container.querySelectorAll('[data-testid^="article-outline-item-"]');
+    expect(outlineItems.length).toBe(2);
+    expect(outlineItems[0].textContent).toContain('第一章 源流');
+    expect(outlineItems[1].textContent).toContain('第一节 迁徙');
+
+    // Clicking outline item moves selection inside that heading
+    await userEvent.click(outlineItems[1] as HTMLElement);
+    expect(editorRef!.isActive('heading', { level: 2 })).toBe(true);
+
+    // Toggle task list
+    const taskBtn = container.querySelector('[data-testid="word-toolbar-task-list-btn"]') as HTMLElement;
+    await userEvent.click(taskBtn);
+    expect(editorRef!.isActive('taskList')).toBe(true);
+
+    // Step font size + inside H1 (default 29px -> 32px)
+    const incBtn = container.querySelector('[data-testid="word-toolbar-font-size-inc"]') as HTMLElement;
+    editorRef!.chain().focus().setTextSelection({ from: 1, to: 4 }).run();
+    await userEvent.click(incBtn);
+    expect(editorRef!.getAttributes('textStyle')?.fontSize).toBe('32px');
+
+    await unmount();
+  });
+
+  it('switches WordArticleEditor from pageless to standalone landscape pages mode via Page Setup dialog', async () => {
+    window.localStorage.clear();
+    const { container, unmount } = await render(
+      <div style={{ width: 1280, height: 860, display: 'flex', flexDirection: 'column' }}>
+        <WordArticleEditor article={SAMPLE_ARTICLE} />
+      </div>,
+    );
+    await waitForPaint();
+
+    const editorRoot = container.querySelector('[data-testid="word-article-editor"]') as HTMLElement;
+    expect(editorRoot.getAttribute('data-page-mode')).toBe('pageless');
+    expect(container.querySelector('[data-testid="word-toolbar-expand-btn"]')).toBeNull();
+    expect(container.querySelector('[data-testid="article-typography-popover-btn"]')).toBeNull();
+
+    // Open Page Setup dialog
+    const pageSetupBtn = container.querySelector('[data-testid="article-page-setup-btn"]') as HTMLElement;
+    await userEvent.click(pageSetupBtn);
+    await waitForPaint();
+
+    // Switch to 页面 tab, select 横向, pick 暖宣 (#FBF8F1), set left margin 30mm, confirm
+    const pagesTab = document.querySelector('[data-testid="page-setup-tab-pages"]') as HTMLElement;
+    await userEvent.click(pagesTab);
+    const landscapeRadio = document.querySelector('[data-testid="page-setup-orientation-landscape"]') as HTMLElement;
+    await userEvent.click(landscapeRadio);
+
+    const colorTrigger = document.querySelector('[data-testid="page-setup-color-trigger"]') as HTMLElement;
+    await userEvent.click(colorTrigger);
+    const riceSwatch = document.querySelector('[data-testid="page-setup-color-fbf8f1"]') as HTMLElement;
+    await userEvent.click(riceSwatch);
+
+    const marginLeft = document.querySelector('[data-testid="page-setup-margin-left"]') as HTMLInputElement;
+    await userEvent.fill(marginLeft, '30');
+
+    const confirmBtn = document.querySelector('[data-testid="page-setup-confirm-btn"]') as HTMLElement;
+    await userEvent.click(confirmBtn);
+    await waitForPaint();
+
+    expect(editorRoot.getAttribute('data-page-mode')).toBe('pages');
+    const paper = container.querySelector('[data-article-paper="true"]') as HTMLElement;
+    expect(paper).not.toBeNull();
+    expect(paper.getAttribute('data-standalone-paper')).toBe('true');
+    // No book Banxin overlay in standalone article editor
+    expect(container.querySelector('[data-banxin-page]')).toBeNull();
+
+    const prose = container.querySelector('.ProseMirror') as HTMLElement;
+    expect(prose.classList.contains('article-word-prose')).toBe(true);
+    expect(prose.classList.contains('rm-with-pagination')).toBe(true);
+    expect(getComputedStyle(prose).backgroundColor).toBe('rgb(251, 248, 241)');
+
+    const paperRect = paper.getBoundingClientRect();
+    expect(paperRect.width).toBeGreaterThan(
+      DEFAULT_ARTICLE_PAGE_SETUP.paperSize === 'a4' ? 950 : 700,
+    );
+    expect(container.querySelector('[data-testid="article-pages-zoom-pill"]')).not.toBeNull();
+
+    await unmount();
+  });
+
+  it('persists pageless custom background color and width from ArticlePageSetupDialog', async () => {
+    const onConfirm = vi.fn();
+    const { unmount } = await render(
+      <ArticlePageSetupDialog
+        open
+        value={DEFAULT_ARTICLE_PAGE_SETUP}
+        onOpenChange={() => {}}
+        onConfirm={onConfirm}
+        onSetDefault={() => {}}
+      />,
+    );
+    await waitForPaint();
+
+    const bgTrigger = document.querySelector('[data-testid="pageless-bg-trigger"]') as HTMLElement;
+    await userEvent.click(bgTrigger);
+    const bambooSwatch = document.querySelector('[data-testid="pageless-bg-e6f0ea"]') as HTMLElement;
+    await userEvent.click(bambooSwatch);
+
+    const wideBtn = document.querySelector('[data-testid="pageless-width-wide"]') as HTMLElement;
+    await userEvent.click(wideBtn);
+
+    const confirmBtn = document.querySelector('[data-testid="page-setup-confirm-btn"]') as HTMLElement;
+    await userEvent.click(confirmBtn);
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({
+      mode: 'pageless',
+      pagelessBackgroundColor: '#E6F0EA',
+      pagelessWidth: 'wide',
+    });
+
+    await unmount();
+  });
+});

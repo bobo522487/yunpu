@@ -1702,9 +1702,6 @@ export interface OpenApiComponents {
     reviewedAt: OpenApiComponents["IsoDateTime"] | null;
     createdAt: OpenApiComponents["IsoDateTime"];
   };
-  MarkRemindersReadResponseSchema: {
-    lastReadAt: string;
-  };
   LatestUpdateItemSchema: {
     id: string;
     tag: "announcement" | "added" | "updated" | "birthday" | "memorial" | "festival";
@@ -1786,6 +1783,9 @@ export interface OpenApiComponents {
     month?: number | null;
     isLeapMonth?: boolean;
     day?: number | null;
+  };
+  MarkRemindersReadResponseSchema: {
+    lastReadAt: string;
   };
   MediaAssetSchema: {
     id: OpenApiComponents["Uuid"];

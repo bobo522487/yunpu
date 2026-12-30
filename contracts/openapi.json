@@ -1939,9 +1939,7 @@
       "post": {
         "operationId": "post_api_v1_projects_projectId_reminders_read",
         "summary": "推进当前用户在指定家族的最新动态已读游标",
-        "parameters": [
-          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
-        ],
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "200": {
             "description": "推进当前用户在指定家族的最新动态已读游标",
@@ -1958,13 +1956,12 @@
               }
             }
           },
-          "default": {
-            "description": "Error response",
-            "content": {
-              "application/json": {"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}
-            }
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
           }
-        }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
     "/api/v1/projects/{projectId}/reminder-subscriptions": {
@@ -8094,11 +8091,6 @@
         },
         "required": ["id","projectId","inviteId","userId","userName","userEmail","userPhone","role","status","note","reviewedAt","createdAt"]
       },
-      "MarkRemindersReadResponseSchema": {
-        "type": "object",
-        "properties": {"lastReadAt":{"type":"string"}},
-        "required": ["lastReadAt"]
-      },
       "LatestUpdateItemSchema": {
         "type": "object",
         "properties": {
@@ -8221,6 +8213,7 @@
         "required": ["year"],
         "additionalProperties": false
       },
+      "MarkRemindersReadResponseSchema": {"type":"object","properties":{"lastReadAt":{"type":"string"}},"required":["lastReadAt"]},
       "MediaAssetSchema": {
         "type": "object",
         "properties": {

@@ -164,6 +164,7 @@ export function createArticleSync(
   >();
   const pendingByKey = new Map<string, NoteEditInput>();
   const timerByKey = new Map<string, number>();
+  const failedKeys = new Set<string>();
 
   function bump(key: string): number {
     const next = (attemptIdByKey.get(key) ?? 0) + 1;
@@ -213,6 +214,7 @@ export function createArticleSync(
           result = await save(outbound);
         } catch (error) {
           if (attemptIdByKey.get(key) === attemptId) {
+            failedKeys.add(key);
             latest.handlers.onError?.(expectedVersion, error);
           }
           return;
@@ -220,15 +222,18 @@ export function createArticleSync(
         const stillCurrent = attemptIdByKey.get(key) === attemptId;
         if (!stillCurrent) {
           if (result.ok) {
+            failedKeys.delete(key);
             const newest = latestByKey.get(key);
             newest?.handlers.onSupersededSuccess?.(result.article);
           }
           return;
         }
         if (result.ok) {
+          failedKeys.delete(key);
           latest.handlers.onSuccess(result.article);
           return;
         }
+        failedKeys.delete(key);
         const local = latest.readCurrent() ?? latest.fallback;
         latest.handlers.onConflict(result.server, local);
       })
@@ -370,9 +375,45 @@ export function createArticleSync(
       return resolved;
     },
 
+    retry(projectId?: string, articleId?: string): boolean {
+      const keys =
+        projectId !== undefined && articleId !== undefined
+          ? [makeArticleStorageKey(projectId, articleId)]
+          : Array.from(failedKeys);
+      let triggered = false;
+      for (const key of keys) {
+        if (!failedKeys.has(key)) continue;
+        const latest = latestByKey.get(key);
+        if (!latest) {
+          failedKeys.delete(key);
+          continue;
+        }
+        failedKeys.delete(key);
+        const attemptId = bump(key);
+        enqueue(
+          key,
+          attemptId,
+          latest.fallback,
+          latest.readCurrent,
+          latest.handlers,
+          latest.readRequest,
+        );
+        triggered = true;
+      }
+      return triggered;
+    },
+
+    hasFailed(projectId?: string, articleId?: string): boolean {
+      if (projectId !== undefined && articleId !== undefined) {
+        return failedKeys.has(makeArticleStorageKey(projectId, articleId));
+      }
+      return failedKeys.size > 0;
+    },
+
     invalidate(projectId: string, articleId: string) {
       const key = makeArticleStorageKey(projectId, articleId);
       cancelPending(key);
+      failedKeys.delete(key);
       bump(key);
     },
 

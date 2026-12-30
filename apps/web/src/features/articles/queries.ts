@@ -326,6 +326,26 @@ export function useArticleActions(projectId: string) {
     [projectId],
   );
 
+  const retryArticleSave = useCallback(
+    (articleId?: string) => {
+      if (projectId && articleId) {
+        return articleSync.retry(projectId, articleId);
+      }
+      return articleSync.retry();
+    },
+    [projectId],
+  );
+
+  const hasFailedArticleSave = useCallback(
+    (articleId?: string) => {
+      if (projectId && articleId) {
+        return articleSync.hasFailed(projectId, articleId);
+      }
+      return articleSync.hasFailed();
+    },
+    [projectId],
+  );
+
   const updateArticleContent = useCallback(
     (
       articleId: string,
@@ -469,6 +489,20 @@ export function useArticleActions(projectId: string) {
       const isFolder = cached?.folders.some((f) => f.id === id);
       if (isFolder) {
         await deleteFolderRequest(projectId, id);
+        // 同步将夹内谱文在本地缓存中移回根目录，避免刷新前短暂消失 (#691)
+        queryClient.setQueryData<ArticlesDirectoryPayload>(
+          articlesKeys.directory(projectId),
+          (prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              folders: prev.folders.filter((f) => f.id !== id),
+              articles: prev.articles.map((a) =>
+                a.folderId === id ? { ...a, folderId: null } : a,
+              ),
+            };
+          },
+        );
         await invalidateArticlesDirectory(queryClient, projectId);
       } else {
         articleSync.invalidate(projectId, id);
@@ -524,6 +558,8 @@ export function useArticleActions(projectId: string) {
     noteArticleEdit,
     flushArticleEdit,
     hasPendingArticleEdit,
+    retryArticleSave,
+    hasFailedArticleSave,
     updateArticleContent,
     chooseArticleConflictResolution,
     updateArticleMeta,

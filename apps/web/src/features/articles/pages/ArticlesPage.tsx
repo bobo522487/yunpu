@@ -77,7 +77,6 @@ const ArticlesPage: React.FC = () => {
   const selectArticleNode = useArticleStore((s) => s.selectNode);
   const articleConflict = useArticleStore((s) => s.articleConflict);
   const saveError = useArticleStore((s) => s.saveError);
-  const clearSaveError = useArticleStore((s) => s.clearSaveError);
 
   const { articles, foldersById, articleTree, articlesById } =
     useProjectArticlesSnapshot(activeProjectId);
@@ -89,6 +88,9 @@ const ArticlesPage: React.FC = () => {
   const {
     addFolder: addArticleFolder,
     addArticle,
+    hasPendingArticleEdit,
+    retryArticleSave,
+    hasFailedArticleSave,
     updateArticleContent,
     updateArticleMeta,
     duplicateNode,
@@ -98,9 +100,36 @@ const ArticlesPage: React.FC = () => {
 
   useEffect(() => {
     if (!saveError) return;
-    toast.error(`谱文保存失败：${saveError}`);
-    clearSaveError();
-  }, [saveError, clearSaveError]);
+    toast.error(`谱文保存失败：${saveError}`, {
+      action: {
+        label: '重试',
+        onClick: () => {
+          retryArticleSave();
+        },
+      },
+    });
+  }, [saveError, retryArticleSave]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      if (hasFailedArticleSave()) {
+        retryArticleSave();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [hasFailedArticleSave, retryArticleSave]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (saveError || hasPendingArticleEdit() || hasFailedArticleSave()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [saveError, hasPendingArticleEdit, hasFailedArticleSave]);
 
   useEffect(() => {
     if (activeProjectId && routeSearch.articleId) {
@@ -131,6 +160,20 @@ const ArticlesPage: React.FC = () => {
     const id = String(selectedArticleNode.id);
     return articlesById.get(id) ?? null;
   }, [selectedArticleNode, articlesById]);
+
+  useEffect(() => {
+    if (!activeProjectId || !activeArticleDoc?.id) return;
+    if (routeSearch.articleId === activeArticleDoc.id) return;
+    void navigate({
+      to: '/projects/$projectId/articles',
+      params: { projectId: activeProjectId },
+      search: (prev) => ({
+        ...prev,
+        articleId: activeArticleDoc.id,
+      }),
+      replace: true,
+    });
+  }, [activeProjectId, activeArticleDoc?.id, routeSearch.articleId, navigate]);
 
   const referencingBooks = useMemo(
     () =>
@@ -338,6 +381,26 @@ const ArticlesPage: React.FC = () => {
         ]}
         headerActions={
           <div className="flex items-center gap-2">
+            {saveError ? (
+              <div
+                data-testid="article-save-error-banner"
+                className="flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[12px] text-destructive"
+              >
+                <span className="max-w-[200px] truncate">
+                  保存失败：{saveError}
+                </span>
+                <button
+                  type="button"
+                  data-testid="article-save-retry-btn"
+                  onClick={() => {
+                    retryArticleSave();
+                  }}
+                  className="cursor-pointer rounded bg-destructive px-1.5 py-0.5 text-[11px] font-medium text-destructive-foreground hover:opacity-90"
+                >
+                  重试
+                </button>
+              </div>
+            ) : null}
             {routeSearch.fromBook ? (
               <span className="hidden text-[12px] text-muted-foreground lg:inline">
                 修改将自动同步至谱书预览

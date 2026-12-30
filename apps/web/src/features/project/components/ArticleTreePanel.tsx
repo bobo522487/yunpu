@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { FileText } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -97,6 +98,8 @@ export const ArticleTreePanel: React.FC = () => {
     id: string;
     title: string;
     description: string;
+    isFolder?: boolean;
+    articleCount?: number;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const { data: books = [] } = useBooksQuery(canWrite ? activeProjectId : '');
@@ -220,7 +223,21 @@ export const ArticleTreePanel: React.FC = () => {
   const handleRemoveNode = (id: string) => {
     setActionError(null);
     if (foldersById.has(id)) {
-      void removeNode(id).catch((err) => setActionError(errorMessage(err)));
+      const folder = foldersById.get(id);
+      let articleCount = 0;
+      for (const doc of articlesById.values()) {
+        if (doc.folderId === id) articleCount += 1;
+      }
+      setPendingDelete({
+        id,
+        title: folder?.name || '该文件夹',
+        isFolder: true,
+        articleCount,
+        description:
+          articleCount > 0
+            ? `该文件夹内包含 ${articleCount} 篇谱文。删除文件夹后，夹内谱文不会丢失，将自动移至根目录并保留正文。确认删除？`
+            : '确认删除该空文件夹？删除后不可恢复。',
+      });
       return;
     }
     const title = articlesById.get(id)?.title || '该谱文';
@@ -481,7 +498,14 @@ export const ArticleTreePanel: React.FC = () => {
           onConfirm={() => {
             if (!pendingDelete || deleting) return;
             setDeleting(true);
+            const deletingFolder = pendingDelete.isFolder;
+            const movedCount = pendingDelete.articleCount ?? 0;
             void removeNode(pendingDelete.id)
+              .then(() => {
+                if (deletingFolder && movedCount > 0) {
+                  toast.success(`已删除文件夹，${movedCount} 篇谱文已移至根目录`);
+                }
+              })
               .catch((err) => setActionError(errorMessage(err)))
               .finally(() => {
                 setDeleting(false);

@@ -507,3 +507,52 @@ test('invalidate 同时取消待触发防抖与作废进行中的保存；网络
   await sync.whenIdle('p1', 'a2');
   assert.equal(failedVersion, 3);
 });
+
+test('保存失败后记录 hasFailed，调用 retry 可重新提交并恢复成功状态（#694）', async () => {
+  let current = existing;
+  let calls = 0;
+  const sync = createArticleSync(async (request) => {
+    calls += 1;
+    if (calls === 1) {
+      throw new Error('API 不可达');
+    }
+    return {
+      ok: true,
+      article: { ...request.article, version: request.expectedVersion + 1 },
+    };
+  });
+
+  let errorCount = 0;
+  let saved: ArticleDocument | null = null;
+  sync.commitContent({
+    projectId: 'p1',
+    articleId: 'a1',
+    existing,
+    updates: { contentJson: makeDoc('离线编辑内容') },
+    updatedAt: '2026-12-30 07:00',
+    readCurrent: () => current,
+    handlers: {
+      onOptimistic: (doc) => {
+        current = doc;
+      },
+      onSuccess: (article) => {
+        saved = article;
+      },
+      onConflict: () => assert.fail('不应冲突'),
+      onError: () => {
+        errorCount += 1;
+      },
+    },
+  });
+
+  await sync.whenIdle('p1', 'a1');
+  assert.equal(errorCount, 1);
+  assert.equal(sync.hasFailed('p1', 'a1'), true);
+  assert.equal(sync.hasFailed(), true);
+
+  assert.equal(sync.retry(), true);
+  await sync.whenIdle('p1', 'a1');
+  assert.equal(calls, 2);
+  assert.equal(sync.hasFailed('p1', 'a1'), false);
+  assert.equal((saved as ArticleDocument | null)?.version, 4);
+});

@@ -39,3 +39,12 @@
 3. **真浏览器组件测试强制门禁**：凡涉及编辑器分页、排版或 CSS 样式改动，提交 PR 前必须执行并通过 `pnpm --filter @yunpu/web run test:browser`（headless Chromium + `vitest-browser-react`），验证横排/竖排正文几何边界落在 `[data-article-paper="true"]` 内，以及不分页背景色与三档内容宽度在计算样式中真实生效。
 
 4. **纯白纸所见即所得（去掉编辑器画布顶部的标题、作者与日期）**：谱文标题在新建谱文时已落库并在左侧目录树、面包屑及「编辑属性」中管理，最后更新时间位于右上角「⋮ 更多菜单」底部。不分页画布（`FlowArticleStage`）与谱书内实时编辑器（`BookInlineArticleEditor`）均不渲染额外的大标题输入框、自动注入标题头（`ArticleInjectedHeader`）、作者行或日期行——一张白纸，用户输入什么就呈现什么；`isSaving` 保存中状态轻量化置于顶部控制栏按需展示。
+
+## 增补决策（2026-12-29）：谱书侧边栏、装帧页标准组件、预设与目录无目录态收敛
+
+1. **谱书侧边栏选中态高亮**：`BookSidebarTree` 通过 `matchesChecklistItemKey` 将 `activeItemKey`（如 `article:<nodeId>`）稳定映射至真实节点 ID，且切换目标时清理 URL 中残留的 `panel` 查询参数，确保选中谱文/装帧/世系节点即时高亮。
+2. **装帧页标准组件（文本、图片）**：在 `BookPublishingMeta.customPageWidgets`（及家族母版 `FamilyFrontMatterDefaults.customPageWidgets`）扩展 6 个装帧页（`cover`、`cover_inside`、`title_page`、`copyright`、`back_cover_inside`、`back_cover`）的标准组件数组；左侧组件框在装帧页开放 `+` 添加与粘贴按钮，画布层通过 `FrontMatterCustomWidgetsOverlay` 叠加渲染并复用选中/拖拽/缩放、右侧 `BookStandardWidgetInspector` 检查器与 PDF 导出。
+3. **封二/封三预设「无」、封一切换生效与扉页真图缩略图**：`BookPageTemplatesSchema` 增补 `cover_inside` / `back_cover_inside` 的 `'none'` 预设；任意装帧页切换预设时同步重置 `customPageBgModes`、`customPageImages`、`customPageBackgroundColors`（单册范围显式写空串覆盖家族母版自定义色/图）；`BookPageCommonPropertySections` 扉页正面 `palace_dragon` 与 `song_landscape` 缩略图直接展示真实底图。
+4. **目录「无目录」态**：`layout.showToc === false` 时，左侧目录行渲染 `EyeOff` 隐蔽图标并淡化主图标；选中目录时主画布完全清空（不展示引导卡或「选择谱文页/选择世系页」按钮），仅保留右侧「有目录 / 无目录」切换入口。
+5. **谱书内嵌谱文编辑栏去重**：`BookInlineArticleEditor` 锁定分页实时编辑，移除冗余的「分页 / 不分页」切换与重复的「成书预览」按钮。
+6. **真浏览器回归门禁**：新增 `BookSidebarAndFrontMatterPolish.test.tsx` 并更新 `BookInlineArticleEditor.test.tsx`，由 CI `web-browser` 在真实无头 Chromium 中验证。

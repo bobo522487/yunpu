@@ -46,6 +46,7 @@ export interface BookFocusedCanvasStageProps {
     chartCount: number;
     totalCount: number;
   };
+  focusedTargetKind?: string;
   focusedSlice: FocusedCanvasSlice;
   focusedSubIndex: number;
   onChangeSubIndex: (nextIndex: number) => void;
@@ -97,6 +98,7 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
   allPages,
   enabledFixedPages,
   familyAssetCounts,
+  focusedTargetKind,
   focusedSlice,
   focusedSubIndex,
   onChangeSubIndex,
@@ -179,6 +181,16 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
         startPageNo={inlineStartPageNo}
         initialBanxinSide={inlineBanxinSide}
         onOpenLaunchPreview={onOpenLaunchPreview}
+      />
+    );
+  }
+
+  if (focusedTargetKind === 'toc' && layout.showToc === false) {
+    return (
+      <div
+        data-testid="book-toc-hidden-empty-canvas"
+        aria-label="无目录空白画布"
+        className="flex-1 h-full w-full"
       />
     );
   }

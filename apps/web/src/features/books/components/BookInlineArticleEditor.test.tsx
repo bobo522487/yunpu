@@ -216,7 +216,7 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     await unmount();
   });
 
-  it('cleanly toggles between paginated and pageless modes while preserving document content', async () => {
+  it('omits paginated/pageless switcher and duplicate preview button in inline article bar', async () => {
     const horizontalLayout: BookLayoutConfig = {
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'hardcover',
@@ -239,30 +239,12 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     );
     await waitForLayout();
 
-    const pagelessBtn = container.querySelector(
-      '[data-testid="book-article-mode-pageless"]',
-    ) as HTMLButtonElement;
-    pagelessBtn.click();
-    await waitForLayout();
-
-    expect(container.querySelector('[data-testid="article-flow-stage"]')).not.toBeNull();
-    expect(container.querySelector('[data-article-paper="true"]')).toBeNull();
-    const pagelessProse = container.querySelector('.ProseMirror') as HTMLElement;
-    expect(pagelessProse.classList.contains('rm-with-pagination')).toBe(false);
-    expect(pagelessProse.classList.contains('article-word-prose')).toBe(false);
-    expect(pagelessProse.textContent).toContain('桐梓毛台陈氏');
-
-    const paginatedBtn = container.querySelector(
-      '[data-testid="book-article-mode-paginated"]',
-    ) as HTMLButtonElement;
-    paginatedBtn.click();
-    await waitForLayout();
-
+    expect(container.querySelector('[data-testid="book-article-mode-paginated"]')).toBeNull();
+    expect(container.querySelector('[data-testid="book-article-mode-pageless"]')).toBeNull();
+    const topBar = container.querySelector('[data-testid="book-inline-article-bar"]');
+    expect(topBar).not.toBeNull();
+    expect(topBar!.textContent).not.toContain('成书预览');
     expect(container.querySelector('[data-article-paper="true"]')).not.toBeNull();
-    const restoredProse = container.querySelector('.ProseMirror') as HTMLElement;
-    expect(restoredProse.classList.contains('article-word-prose')).toBe(true);
-    expect(restoredProse.classList.contains('rm-with-pagination')).toBe(true);
-    expect(restoredProse.textContent).toContain('桐梓毛台陈氏');
 
     await unmount();
   });

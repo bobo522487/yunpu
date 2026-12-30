@@ -290,4 +290,25 @@ describe('bookInspectorModel: 右侧互斥属性区与组件清单接口契约',
       nodeId: 'node-art-1',
     });
   });
+
+  it('装帧页选中用户添加的标准组件（widget:<id>）时切换至 front_matter_widget 并支持 Esc 清除', () => {
+    const book = makeTestBook();
+    const state = resolveBookInspectorState({
+      projectId: 'proj-1',
+      book,
+      layout: book.layoutConfig,
+      compiledPages: [],
+      target: { kind: 'front_matter', pageKey: 'cover_inside' },
+      articlesByKey: {},
+      selectedComponentId: 'widget:fm-w-1',
+    });
+    expect(state.upperPane).toEqual({
+      kind: 'front_matter_widget',
+      pageKey: 'cover_inside',
+      widgetId: 'fm-w-1',
+    });
+    expect(resolveInspectorEscapeAction(state)).toEqual({
+      type: 'clear_component',
+    });
+  });
 });

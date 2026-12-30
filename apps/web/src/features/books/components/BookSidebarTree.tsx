@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  EyeOff,
   FilePlus,
   FileText,
   FolderPlus,
@@ -34,6 +35,7 @@ import {
   validateBookSidebarParent,
 } from '../domain/bookSidebarTreeModel';
 import type { ClassifiedBookFixedParts } from '../domain/bookStructureBlueprint';
+import { matchesChecklistItemKey } from '../domain/bookWorkspaceSelection';
 import type {
   BookRecord,
   CatalogChapterNode,
@@ -46,6 +48,7 @@ export interface BookSidebarTreeProps {
   volumes: readonly CatalogVolume[];
   fixedParts: ClassifiedBookFixedParts;
   hasTocFixedPage: boolean;
+  tocHidden?: boolean;
   hasIndexFixedPage: boolean;
   collapsedFolders: Record<string, boolean>;
   onToggleFolderCollapse: (folderId: string) => void;
@@ -80,6 +83,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   volumes,
   fixedParts,
   hasTocFixedPage,
+  tocHidden = false,
   hasIndexFixedPage,
   collapsedFolders,
   onToggleFolderCollapse,
@@ -123,6 +127,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
         volumes,
         fixedParts,
         hasTocFixedPage,
+        tocHidden,
         hasIndexFixedPage,
         collapsedFolders,
         pageRanges,
@@ -136,6 +141,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
       volumes,
       fixedParts,
       hasTocFixedPage,
+      tocHidden,
       hasIndexFixedPage,
       collapsedFolders,
       pageRanges,
@@ -146,6 +152,24 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
       lineageIssueByNodeId,
     ],
   );
+
+  const resolvedActiveItemId = useMemo(() => {
+    if (!activeItemKey) return null;
+    const findMatch = (nodes: readonly TreeItem[]): string | null => {
+      for (const node of nodes) {
+        const idStr = String(node.id);
+        if (matchesChecklistItemKey(idStr, activeItemKey)) {
+          return idStr;
+        }
+        if (node.children?.length) {
+          const childMatch = findMatch(node.children);
+          if (childMatch) return childMatch;
+        }
+      }
+      return null;
+    };
+    return findMatch(treeItems) ?? activeItemKey;
+  }, [treeItems, activeItemKey]);
 
   const handleTreeChange = (nextItems: TreeItem[]) => {
     const command = diffBookSidebarTreeMove(treeItems, nextItems);
@@ -222,7 +246,14 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
     }
 
     if (data.kind === 'fixed_page') {
-      if (data.fixedPageKey === 'toc') return <ListOrdered size={15} />;
+      if (data.fixedPageKey === 'toc') {
+        return (
+          <ListOrdered
+            size={15}
+            className={data.isHiddenFixed ? 'opacity-45' : undefined}
+          />
+        );
+      }
       if (data.fixedPageKey === 'index') return <Search size={15} />;
       return <BookOpen size={15} />;
     }
@@ -242,7 +273,9 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
     ) {
       return null;
     }
-    if (!data.hasIssue && !data.pageRangeLabel) return null;
+    const showTocHiddenIcon =
+      data.fixedPageKey === 'toc' && Boolean(data.isHiddenFixed);
+    if (!data.hasIssue && !data.pageRangeLabel && !showTocHiddenIcon) return null;
 
     return (
       <>
@@ -251,7 +284,16 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
             <AlertTriangle size={13} aria-hidden="true" />
           </span>
         )}
-        {data.pageRangeLabel && (
+        {showTocHiddenIcon && (
+          <span
+            title="已设置为无目录"
+            data-testid="book-sidebar-toc-hidden-icon"
+            className="inline-flex items-center text-muted-foreground/75"
+          >
+            <EyeOff size={13} aria-label="无目录" />
+          </span>
+        )}
+        {!showTocHiddenIcon && data.pageRangeLabel && (
           <span className="text-[12px] font-mono tabular-nums text-muted-foreground/75">
             {data.pageRangeLabel}
           </span>
@@ -265,7 +307,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
       <Tree
         items={treeItems}
         onItemsChange={handleTreeChange}
-        activeId={activeItemKey}
+        activeId={resolvedActiveItemId}
         onCollapse={onToggleFolderCollapse}
         onSelect={handleSelect}
         onRename={handleRename}

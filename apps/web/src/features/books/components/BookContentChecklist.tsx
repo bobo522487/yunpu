@@ -100,6 +100,7 @@ export interface BookContentChecklistProps {
   /** 编辑态下锁定的选中清单项 key（优先于翻页联动高亮） */
   selectedTargetKey?: string | null;
   lockHighlightToSelection?: boolean;
+  tocHidden?: boolean;
   lineageTree: TreeItem[];
   personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart: Record<string, LineageGraphIndex>;
@@ -155,6 +156,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   activePreviewPages = [],
   selectedTargetKey = null,
   lockHighlightToSelection = false,
+  tocHidden = false,
   lineageTree,
   personsByChart,
   graphIndexByChart,
@@ -821,6 +823,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             volumes={volumes}
             fixedParts={classifiedFixedParts}
             hasTocFixedPage={hasTocFixedPage}
+            tocHidden={tocHidden}
             hasIndexFixedPage={hasIndexFixedPage}
             collapsedFolders={collapsedSections}
             onToggleFolderCollapse={toggleSection}

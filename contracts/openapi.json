@@ -6159,7 +6159,9 @@
         "type": "object",
         "properties": {
           "cover": {"$ref":"#/components/schemas/BookFrontMatterStyleSchema"},
-          "title": {"$ref":"#/components/schemas/BookFrontMatterStyleSchema"}
+          "title": {"$ref":"#/components/schemas/BookFrontMatterStyleSchema"},
+          "cover_inside": {"type":"string","enum":["none","cover_inside"]},
+          "back_cover_inside": {"type":"string","enum":["none","back_cover_inside"]}
         }
       },
       "BookPdfExportProfileSchema": {"type":"string","enum":["print","digital"]},
@@ -6282,6 +6284,7 @@
           "customPageImages": {"$ref":"#/components/schemas/FrontMatterBgImagesSchema"},
           "customPageBackgroundColors": {"$ref":"#/components/schemas/FrontMatterBgColorsSchema"},
           "customPageDirections": {"$ref":"#/components/schemas/FrontMatterPageDirectionsSchema"},
+          "customPageWidgets": {"$ref":"#/components/schemas/FrontMatterPageWidgetsSchema"},
           "coverInsideText": {"type":"string","maxLength":600},
           "backCoverInsideText": {"type":"string","maxLength":600},
           "bookFormat": {"type":"string","maxLength":60},
@@ -7419,6 +7422,7 @@
           "customPageImages": {"$ref":"#/components/schemas/FrontMatterBgImagesSchema"},
           "customPageBackgroundColors": {"$ref":"#/components/schemas/FrontMatterBgColorsSchema"},
           "customPageDirections": {"$ref":"#/components/schemas/FrontMatterPageDirectionsSchema"},
+          "customPageWidgets": {"$ref":"#/components/schemas/FrontMatterPageWidgetsSchema"},
           "showCopyrightQr": {"type":"boolean"},
           "copyrightQrImageUrl": {"type":"string","maxLength":1000},
           "hiddenFields": {"maxItems":60,"type":"array","items":{"type":"string","maxLength":40}}
@@ -7635,6 +7639,17 @@
           "back_cover": {"type":"string","enum":["vertical","horizontal"]},
           "title_page": {"type":"string","enum":["vertical","horizontal"]},
           "copyright": {"type":"string","enum":["vertical","horizontal"]}
+        }
+      },
+      "FrontMatterPageWidgetsSchema": {
+        "type": "object",
+        "properties": {
+          "cover": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}},
+          "cover_inside": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}},
+          "back_cover_inside": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}},
+          "back_cover": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}},
+          "title_page": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}},
+          "copyright": {"maxItems":24,"type":"array","items":{"$ref":"#/components/schemas/BookWidgetInstanceSchema"}}
         }
       },
       "GedcomDiagnosticCodeSchema": {"type":"string","enum":["EMPTY_FILE","NO_VALID_PERSONS","INVALID_SYNTAX","INVALID_LEVEL","MISSING_HEADER","MISSING_TRAILER","MISSING_INDI_XREF","DUPLICATE_XREF","DANGLING_XREF","SELF_RELATION","CYCLE_DETECTED","DUPLICATE_RELATION","DUPLICATE_SINGLETON_EVENT","DATE_FALLBACK","UNKNOWN_SEX","MISSING_NAME","UNKNOWN_TAG_SUMMARY","UNSUPPORTED_RECORD_SKIPPED","META_DETECTED","ENCODING_DETECTED","POSSIBLE_DUPLICATE","WRITE_FAILED"]},

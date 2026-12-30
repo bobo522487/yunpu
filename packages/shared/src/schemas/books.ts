@@ -443,6 +443,8 @@ export type FrontMatterFieldTypography = z.infer<
 export const BookPageTemplatesSchema = z.object({
   cover: BookFrontMatterStyleSchema.optional(),
   title: BookFrontMatterStyleSchema.optional(),
+  cover_inside: z.enum(["none", "cover_inside"]).optional(),
+  back_cover_inside: z.enum(["none", "back_cover_inside"]).optional(),
 });
 export type BookPageTemplates = z.infer<typeof BookPageTemplatesSchema>;
 
@@ -508,6 +510,17 @@ export const FrontMatterPageDirectionsSchema = z.object({
   title_page: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   copyright: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
 });
+export const FrontMatterPageWidgetsSchema = z.object({
+  cover: z.array(BookWidgetInstanceSchema).max(24).optional(),
+  cover_inside: z.array(BookWidgetInstanceSchema).max(24).optional(),
+  back_cover_inside: z.array(BookWidgetInstanceSchema).max(24).optional(),
+  back_cover: z.array(BookWidgetInstanceSchema).max(24).optional(),
+  title_page: z.array(BookWidgetInstanceSchema).max(24).optional(),
+  copyright: z.array(BookWidgetInstanceSchema).max(24).optional(),
+});
+export type FrontMatterPageWidgets = z.infer<
+  typeof FrontMatterPageWidgetsSchema
+>;
 export type FrontMatterPageDirections = z.infer<
   typeof FrontMatterPageDirectionsSchema
 >;
@@ -687,6 +700,7 @@ export const BookPublishingMetaSchema = z.object({
   customPageImages: FrontMatterBgImagesSchema.optional(),
   customPageBackgroundColors: FrontMatterBgColorsSchema.optional(),
   customPageDirections: FrontMatterPageDirectionsSchema.optional(),
+  customPageWidgets: FrontMatterPageWidgetsSchema.optional(),
   coverInsideText: z.string().max(600).optional(),
   backCoverInsideText: z.string().max(600).optional(),
   bookFormat: z.string().max(60).optional(),
@@ -836,6 +850,7 @@ export const FamilyFrontMatterDefaultsSchema = z.object({
   customPageImages: FrontMatterBgImagesSchema.optional(),
   customPageBackgroundColors: FrontMatterBgColorsSchema.optional(),
   customPageDirections: FrontMatterPageDirectionsSchema.optional(),
+  customPageWidgets: FrontMatterPageWidgetsSchema.optional(),
   showCopyrightQr: z.boolean().optional(),
   copyrightQrImageUrl: z.string().max(1000).optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),

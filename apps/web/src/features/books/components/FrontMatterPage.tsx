@@ -7,6 +7,7 @@ import {
   CoverPageView,
 } from './FrontMatterCoverViews';
 import { TitlePageView } from './FrontMatterTitleViews';
+import { FrontMatterCustomWidgetsOverlay } from './CompiledCanvasPageBody';
 
 export interface FrontMatterPageProps {
   page: CompiledPage;
@@ -30,6 +31,10 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     qrImageDataUrl,
   });
 
+  const customWidgets =
+    book.layoutConfig.publishingMeta?.customPageWidgets?.[scene.kind];
+
+  let content: React.ReactNode;
   switch (scene.kind) {
     case 'cover_inside':
     case 'back_cover_inside': {
@@ -39,7 +44,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
         scene.background.kind === 'solid' || scene.background.kind === 'cloth'
           ? scene.background.color
           : scene.background.fallbackColor;
-      return (
+      content = (
         <div
           data-blank-liner-type={scene.kind}
           aria-label={page.title || '空白内衬页'}
@@ -56,20 +61,36 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
           )}
         </div>
       );
+      break;
     }
     case 'cover':
-      return (
+      content = (
         <CoverPageView scene={scene} highlightedField={highlightedField} />
       );
+      break;
     case 'back_cover':
-      return <BackCoverPageView scene={scene} />;
+      content = <BackCoverPageView scene={scene} />;
+      break;
     case 'title_page':
-      return (
+      content = (
         <TitlePageView scene={scene} highlightedField={highlightedField} />
       );
+      break;
     case 'copyright':
-      return (
+      content = (
         <CopyrightPageView scene={scene} highlightedField={highlightedField} />
       );
+      break;
   }
+
+  if (!customWidgets || customWidgets.length === 0) {
+    return <>{content}</>;
+  }
+
+  return (
+    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+      {content}
+      <FrontMatterCustomWidgetsOverlay widgets={customWidgets} />
+    </div>
+  );
 };

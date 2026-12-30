@@ -8,14 +8,11 @@ import React, {
 } from 'react';
 import { useEditor } from '@tiptap/react';
 import {
-  BookOpen,
   Check,
-  FileText,
   Loader2,
   Minus,
   PanelTop,
   Plus,
-  ScrollText,
 } from 'lucide-react';
 import '../../articles/styles/puwen-prose.css';
 import {
@@ -50,7 +47,6 @@ import { persistableContentJson } from '../../articles/domain/articleContentCode
 import type { MentionCandidate } from '../../articles/domain/personMention';
 import { createPersonMentionView } from '../../articles/components/personMentionViewRegistry';
 import { WordEditorStage } from '../../articles/components/WordEditorStage';
-import { FlowArticleStage } from '../../articles/components/FlowArticleStage';
 import { WordToolbar } from '../../articles/components/WordToolbar';
 import {
   ArticleContextMenu,
@@ -74,7 +70,7 @@ export interface BookInlineArticleEditorProps {
   resolvedHall: string;
   startPageNo: number;
   initialBanxinSide: BanxinSide;
-  onOpenLaunchPreview: () => void;
+  onOpenLaunchPreview?: () => void;
 }
 
 function flattenMentionCandidates(
@@ -122,9 +118,7 @@ export const BookInlineArticleEditor: React.FC<
   resolvedHall,
   startPageNo,
   initialBanxinSide,
-  onOpenLaunchPreview,
 }) => {
-  const [viewMode, setViewMode] = useState<BookArticleViewMode>('paginated');
   const [toolbarOpen, setToolbarOpen] = useState(true);
   const [zoom, setZoom] = useState(0.88);
   const [paginatedPageCount, setPaginatedPageCount] = useState(1);
@@ -165,7 +159,6 @@ export const BookInlineArticleEditor: React.FC<
     noteArticleEdit,
     flushArticleEdit,
     hasPendingArticleEdit,
-    updateArticleContent,
   } = useArticleActions(projectId);
   const noteArticleEditRef = useRef(noteArticleEdit);
   noteArticleEditRef.current = noteArticleEdit;
@@ -199,9 +192,7 @@ export const BookInlineArticleEditor: React.FC<
     [book.bookName, book.volumeNo, resolvedHall],
   );
 
-  // Reset to default paginated mode whenever user switches to another article
   useEffect(() => {
-    setViewMode('paginated');
     setCurrentPage(1);
     setWritingModeOverride(
       extractArticleWritingModeOverride(article.contentJson),
@@ -215,7 +206,7 @@ export const BookInlineArticleEditor: React.FC<
   const extensions = useMemo(() => {
     return createArticleExtensions({
       withFigureView: true,
-      withPagination: viewMode === 'paginated',
+      withPagination: true,
       sheetSpec,
       getProjectId: () => activeProjectIdRef.current,
       getPeople: () => mentionPeopleRef.current,
@@ -229,7 +220,7 @@ export const BookInlineArticleEditor: React.FC<
     });
     // Rebuild extensions cleanly when physical sheet geometry or paginated/pageless mode changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetSpecKey, viewMode]);
+  }, [sheetSpecKey]);
 
   const initialEditorContent =
     editorInstanceRef.current &&
@@ -248,10 +239,7 @@ export const BookInlineArticleEditor: React.FC<
       editable: true,
       editorProps: {
         attributes: {
-          class:
-            viewMode === 'paginated'
-              ? 'article-word-prose min-h-[820px]'
-              : 'min-h-[52vh] outline-none',
+          class: 'article-word-prose min-h-[820px]',
         },
         transformPastedHTML: (html) => stripInlineTypographyStyles(html),
         handleDOMEvents: {
@@ -355,19 +343,13 @@ export const BookInlineArticleEditor: React.FC<
     isSyncingContentRef.current = false;
   }, [article.id, article.contentJson, activeScopeKey, editor]);
 
-  // Ensure .article-word-prose class tracks paginated vs pageless mode cleanly
-  // (PaginationPlus enable/disable & .is-vertical are owned by useWordPaginationSync in paginated mode)
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    if (viewMode === 'pageless') {
-      editor.view.dom.classList.remove('article-word-prose', 'is-vertical');
-    } else {
-      editor.view.dom.classList.add('article-word-prose');
-    }
-  }, [editor, viewMode]);
+    editor.view.dom.classList.add('article-word-prose');
+  }, [editor]);
 
   useWordPaginationSync({
-    editor: viewMode === 'paginated' ? editor : null,
+    editor,
     articleId: article.id,
     writingMode: effectiveWritingMode,
     setPaginatedPageCount,
@@ -376,7 +358,6 @@ export const BookInlineArticleEditor: React.FC<
   });
 
   const handleCanvasScroll = useCallback(() => {
-    if (viewMode !== 'paginated') return;
     const container = scrollContainerRef.current;
     if (!container) return;
     const stride = (sheetSpec.pageHeight + sheetSpec.pageGap) * zoom;
@@ -389,7 +370,7 @@ export const BookInlineArticleEditor: React.FC<
       ),
     );
     setCurrentPage(nextPage);
-  }, [viewMode, sheetSpec.pageHeight, sheetSpec.pageGap, zoom, paginatedPageCount]);
+  }, [sheetSpec.pageHeight, sheetSpec.pageGap, zoom, paginatedPageCount]);
 
   const handleChangeWritingModeOverride = useCallback(
     (nextOverride: ArticleWritingModeOverride) => {
@@ -439,15 +420,6 @@ export const BookInlineArticleEditor: React.FC<
     [projectId, editor],
   );
 
-  const handleCommitTitle = useCallback(
-    (updates: { title?: string }) => {
-      if (updates.title) {
-        updateArticleContent(article.id, { title: updates.title });
-      }
-    },
-    [article.id, updateArticleContent],
-  );
-
   const defaultLineHeight = resolveBookProseTypography(
     sheetSpec.layoutConfig,
   ).lineHeight;
@@ -455,7 +427,7 @@ export const BookInlineArticleEditor: React.FC<
   return (
     <div
       data-testid="book-inline-article-editor"
-      data-view-mode={viewMode}
+      data-view-mode="paginated"
       className="flex flex-1 flex-col h-full min-h-0 min-w-0 overflow-hidden bg-card"
     >
       {/* Compact top control bar: Paginated/Pageless toggle, page info, zoom, toolbar toggle, save state */}
@@ -464,60 +436,20 @@ export const BookInlineArticleEditor: React.FC<
         className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card px-3 text-[12px] select-none"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <div
-            role="tablist"
-            aria-label="谱文编辑视图模式"
-            className="inline-flex items-center rounded-md bg-[var(--surface-subtle)] p-0.5"
+          <span
+            data-testid="book-article-page-indicator"
+            className="hidden sm:inline-flex items-center gap-1 text-[11.5px] text-muted-foreground tabular-nums truncate"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'paginated'}
-              data-testid="book-article-mode-paginated"
-              onClick={() => setViewMode('paginated')}
-              className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-[11.5px] font-medium transition-colors ${
-                viewMode === 'paginated'
-                  ? 'bg-card text-primary shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <FileText size={12.5} />
-              <span>分页</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'pageless'}
-              data-testid="book-article-mode-pageless"
-              onClick={() => setViewMode('pageless')}
-              className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-[11.5px] font-medium transition-colors ${
-                viewMode === 'pageless'
-                  ? 'bg-card text-primary shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <ScrollText size={12.5} />
-              <span>不分页</span>
-            </button>
-          </div>
-
-          {viewMode === 'paginated' && (
-            <span
-              data-testid="book-article-page-indicator"
-              className="hidden sm:inline-flex items-center gap-1 text-[11.5px] text-muted-foreground tabular-nums truncate"
-            >
-              <span>
-                第 {currentPage} / {paginatedPageCount} 页
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>整书 P.{startPageNo} 起</span>
+            <span>
+              第 {currentPage} / {paginatedPageCount} 页
             </span>
-          )}
+            <span aria-hidden="true">·</span>
+            <span>整书 P.{startPageNo} 起</span>
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {viewMode === 'paginated' && (
-            <div className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-background px-1 py-0.5">
+          <div className="hidden md:inline-flex items-center gap-0.5 rounded-md border border-border/70 bg-background px-1 py-0.5">
               <button
                 type="button"
                 aria-label="缩小"
@@ -548,8 +480,7 @@ export const BookInlineArticleEditor: React.FC<
               >
                 <Plus size={12} />
               </button>
-            </div>
-          )}
+          </div>
 
           <button
             type="button"
@@ -584,15 +515,6 @@ export const BookInlineArticleEditor: React.FC<
             )}
           </span>
 
-          <button
-            type="button"
-            title="成书预览"
-            onClick={onOpenLaunchPreview}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[11.5px] font-medium text-foreground transition-colors hover:bg-[var(--surface-hover)]"
-          >
-            <BookOpen size={12.5} />
-            <span className="hidden sm:inline">成书预览</span>
-          </button>
         </div>
       </div>
 
@@ -611,8 +533,7 @@ export const BookInlineArticleEditor: React.FC<
         />
       )}
 
-      {/* Stage: Paginated (default) or Pageless quick-edit */}
-      {viewMode === 'paginated' ? (
+      {/* Stage: Paginated live editing */}
         <WordEditorStage
           editor={editor}
           scrollContainerRef={scrollContainerRef}
@@ -634,23 +555,6 @@ export const BookInlineArticleEditor: React.FC<
           onOpenContextMenu={setContextMenu}
           onCanvasScroll={handleCanvasScroll}
         />
-      ) : (
-        <FlowArticleStage
-          editor={editor}
-          title={article.title}
-          isSaving={isSaving}
-          readOnly={false}
-          isPreview={false}
-          fullWidth={false}
-          pagelessWidth="wide"
-          pagelessBackground="white"
-          fontPreset="default"
-          contextMenu={contextMenu}
-          onDismissContextMenu={() => setContextMenu(null)}
-          onOpenContextMenu={setContextMenu}
-          onCommitMeta={handleCommitTitle}
-        />
-      )}
 
       <ArticleContextMenu
         editor={editor}

@@ -44,6 +44,7 @@ export interface BuildBookSidebarTreeParams {
   volumes: readonly CatalogVolume[];
   fixedParts: ClassifiedBookFixedParts;
   hasTocFixedPage: boolean;
+  tocHidden?: boolean;
   hasIndexFixedPage: boolean;
   collapsedFolders: Record<string, boolean>;
   pageRanges: Record<string, { start: number; end: number }>;
@@ -184,6 +185,7 @@ function buildLeafTreeItem(
       hasIssue,
       issueTooltip,
       inToc: 'inToc' in leaf ? leaf.inToc : true,
+      testId: `book-checklist-item-${leaf.id}`,
     } satisfies BookSidebarTreeNodeData,
     children: [],
   };
@@ -262,7 +264,7 @@ export function buildBookSidebarTreeItems(
         fixedPageKey: 'toc',
         physicalPage: fixedParts.tocInfo?.startPhysicalPage,
         pageRangeLabel: tocRange,
-        isHiddenFixed: !fixedParts.tocInfo,
+        isHiddenFixed: Boolean(params.tocHidden),
         testId: 'book-checklist-toc',
       } satisfies BookSidebarTreeNodeData,
       children: [],

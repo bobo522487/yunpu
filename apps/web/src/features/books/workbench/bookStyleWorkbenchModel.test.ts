@@ -412,4 +412,50 @@ describe('createWorkbenchScopeAdapter (family & book dual adapters)', () => {
     );
     expect(b2.publishingMeta.customPageDirections?.title_page).toBe('vertical');
   });
+
+  it('persists cover_inside/back_cover_inside none preset and clears stale custom bg overrides when switching cover preset', () => {
+    const bookDraft: BookWorkbenchDraft = {
+      bookName: '毛台陈氏宗谱',
+      volumeNo: '卷一',
+      editor: '编委会',
+      compilationDate: '2026年',
+      startPageNo: 1,
+      publishingMeta: {
+        customPageBgModes: { cover: 'custom' },
+        customPageImages: { cover: 'https://cdn/stale-cover.jpg' },
+        customPageBackgroundColors: { cover: '#123456' },
+      },
+    };
+    const adapter = createWorkbenchScopeAdapter({
+      scope: 'book',
+      entityKey: 'book:1',
+      projectId: 'proj-1',
+      bookId: 'book-1',
+      familyName: '陈氏',
+      hallName: '颍川堂',
+      initialDraft: bookDraft,
+      familyLayout: DEFAULT_FAMILY_LAYOUT,
+      persist: async () => true,
+    });
+    const snap0 = adapter.getInitialSnapshot();
+    const res1 = adapter.changeFrontMatterStyle(snap0, {
+      coverInsidePreset: 'none',
+      backCoverInsidePreset: 'none',
+    });
+    const layout1 = adapter.composeLayout(res1.snapshot, 2026);
+    const form1 = adapter.resolveFrontMatterValues(res1.snapshot, layout1, 2026);
+    expect(form1.coverInsidePreset).toBe('none');
+    expect(form1.backCoverInsidePreset).toBe('none');
+
+    const res2 = adapter.changeFrontMatterStyle(res1.snapshot, {
+      coverStyle: 'cinnabar_gold',
+      resetBgModeToDefault: 'cover',
+    });
+    const layout2 = adapter.composeLayout(res2.snapshot, 2026);
+    const form2 = adapter.resolveFrontMatterValues(res2.snapshot, layout2, 2026);
+    expect(form2.coverStyle).toBe('cinnabar_gold');
+    expect(layout2.publishingMeta?.customPageBgModes?.cover).toBe('default');
+    expect(layout2.publishingMeta?.customPageImages?.cover).toBe('');
+    expect(layout2.publishingMeta?.customPageBackgroundColors?.cover).toBe('');
+  });
 });

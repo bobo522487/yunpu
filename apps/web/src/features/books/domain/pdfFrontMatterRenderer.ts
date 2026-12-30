@@ -1,5 +1,6 @@
 import type { WebBookDrawContext } from './recordingDrawContext';
-import type { BookRecord, CompiledPage } from '../types';
+import type { BookRecord, BookWidgetInstance, CompiledPage } from '../types';
+import { isCoverBgPresetToken, resolveCoverBgImageUrl } from './bookCoverBgPresets';
 import {
   getFrontMatterFontStack,
   resolveFieldTypography,
@@ -662,18 +663,118 @@ export async function renderFrontMatterPageToCanvas(
         scale,
         imageLoader,
       );
-      return;
+      break;
     case 'cover':
       await drawCoverScene(ctx, w, h, scene, mode, imageLoader);
-      return;
+      break;
     case 'title_page':
       await drawTitleScene(ctx, w, h, scene, imageLoader);
-      return;
+      break;
     case 'copyright':
       await drawCopyrightScene(ctx, w, h, scene, imageLoader);
-      return;
+      break;
     case 'back_cover':
       await drawBackCoverScene(ctx, w, h, scene, imageLoader);
-      return;
+      break;
+  }
+
+  if (scene.customWidgets && scene.customWidgets.length > 0) {
+    await drawFrontMatterCustomWidgets(
+      ctx,
+      w,
+      h,
+      scene.customWidgets,
+      scale,
+      imageLoader,
+    );
+  }
+}
+
+async function drawFrontMatterCustomWidgets(
+  ctx: WebBookDrawContext,
+  w: number,
+  h: number,
+  widgets: readonly BookWidgetInstance[],
+  scale: number,
+  imageLoader: FrontMatterImageLoader,
+): Promise<void> {
+  const mmToPxX = w / 185;
+  const mmToPxY = h / 290;
+  for (const widget of widgets) {
+    if (widget.hidden) continue;
+    const x = (widget.x ?? 24) * mmToPxX;
+    const y = (widget.y ?? 24) * mmToPxY;
+    const boxW = (widget.width ?? 68) * mmToPxX;
+    const boxH = (widget.height ?? (widget.type === 'image' ? 60 : 32)) * mmToPxY;
+
+    ctx.save();
+    if (widget.opacity !== undefined) {
+      ctx.globalAlpha = Math.min(100, Math.max(0, widget.opacity)) / 100;
+    }
+    if (widget.backgroundColor) {
+      ctx.fillStyle = widget.backgroundColor;
+      ctx.fillRect(x, y, boxW, boxH);
+    }
+
+    if (widget.type === 'image') {
+      const raw = widget.imageUrl?.trim();
+      const src = raw
+        ? isCoverBgPresetToken(raw)
+          ? resolveCoverBgImageUrl(raw)
+          : raw
+        : undefined;
+      if (src) {
+        try {
+          const img = await imageLoader(src);
+          if (img) {
+            ctx.drawImage(img, x, y, boxW, boxH);
+          }
+        } catch {
+          // ignore broken image in PDF export
+        }
+      }
+    } else if (widget.type === 'text' || widget.type === 'rich_text') {
+      const text = (widget.body ?? '').trim();
+      if (text) {
+        const fontSize = Math.round((widget.fontSize ?? 16) * scale);
+        const fontWeight = widget.fontWeight === 'bold' ? '700' : '400';
+        const fontStyle = widget.fontStyle === 'italic' ? 'italic ' : '';
+        const fontStack = getFrontMatterFontStack(widget.fontFamily ?? 'song');
+        ctx.fillStyle = widget.color ?? '#1c1815';
+        ctx.font = `${fontStyle}${fontWeight} ${fontSize}px ${fontStack}`;
+        ctx.textBaseline = 'top';
+        const pad = 6 * scale;
+        if (widget.writingMode === 'vertical') {
+          ctx.textAlign = 'center';
+          const stepY = fontSize * 1.15;
+          drawVerticalColumn(
+            ctx,
+            text,
+            x + boxW - pad - fontSize / 2,
+            y + pad + fontSize * 0.85,
+            stepY,
+            y + boxH - pad,
+          );
+        } else {
+          const align = widget.textAlign ?? widget.align ?? 'left';
+          ctx.textAlign = align;
+          const lines = wrapHorizontalLines(ctx, text, Math.max(20, boxW - pad * 2));
+          const textX =
+            align === 'center'
+              ? x + boxW / 2
+              : align === 'right'
+                ? x + boxW - pad
+                : x + pad;
+          let curY = y + pad;
+          const lineStep = fontSize * 1.6;
+          for (const line of lines) {
+            if (curY + fontSize > y + boxH) break;
+            ctx.fillText(line, textX, curY);
+            curY += lineStep;
+          }
+        }
+      }
+    }
+    ctx.restore();
   }
 }

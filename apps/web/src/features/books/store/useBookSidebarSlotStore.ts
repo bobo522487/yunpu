@@ -31,6 +31,9 @@ interface BookSidebarSlotState {
   /** 当前页面是否存在可展示的组件树（为 false 时左侧下半区与分隔条自动隐藏，页面树占满 100% 高度） */
   hasComponents: boolean;
   hasComponentsBookId: string | null;
+  /** 当前谱书内已选中的子节点 key（用于避免父级谱书行与子级谱文/装帧页行双高亮） */
+  activeItemKey: string | null;
+  activeItemBookId: string | null;
   statusByBookId: Record<string, BookSidebarPublishStatus>;
   pendingAction: BookSidebarPendingAction | null;
   copiedWidget: BookWidgetInstance | null;
@@ -39,6 +42,7 @@ interface BookSidebarSlotState {
   setPortalHost: (bookId: string | null, host: HTMLElement | null) => void;
   setComponentPortalHost: (bookId: string | null, host: HTMLElement | null) => void;
   setHasComponents: (bookId: string | null, hasComponents: boolean) => void;
+  setActiveItemKey: (bookId: string | null, itemKey: string | null) => void;
   setBookStatus: (bookId: string, status: BookSidebarPublishStatus) => void;
   dispatchBookAction: (bookId: string, type: BookSidebarActionType) => void;
   clearPendingAction: (actionId: number) => void;
@@ -59,6 +63,8 @@ export const useBookSidebarSlotStore = create<BookSidebarSlotState>((set) => ({
   componentPortalBookId: null,
   hasComponents: false,
   hasComponentsBookId: null,
+  activeItemKey: null,
+  activeItemBookId: null,
   statusByBookId: {},
   pendingAction: null,
   copiedWidget: null,
@@ -91,6 +97,16 @@ export const useBookSidebarSlotStore = create<BookSidebarSlotState>((set) => ({
         return state;
       }
       return { hasComponentsBookId: bookId, hasComponents };
+    }),
+  setActiveItemKey: (bookId, itemKey) =>
+    set((state) => {
+      if (
+        state.activeItemBookId === bookId &&
+        state.activeItemKey === itemKey
+      ) {
+        return state;
+      }
+      return { activeItemBookId: bookId, activeItemKey: itemKey };
     }),
   setBookStatus: (bookId, status) =>
     set((state) => {

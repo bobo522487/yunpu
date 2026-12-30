@@ -116,6 +116,8 @@ export const BookListPanel: React.FC = () => {
   const hasComponentsBookId = useBookSidebarSlotStore(
     (s) => s.hasComponentsBookId,
   );
+  const activeItemKey = useBookSidebarSlotStore((s) => s.activeItemKey);
+  const activeItemBookId = useBookSidebarSlotStore((s) => s.activeItemBookId);
   const statusByBookId = useBookSidebarSlotStore((s) => s.statusByBookId);
   const dispatchBookAction = useBookSidebarSlotStore(
     (s) => s.dispatchBookAction,
@@ -233,6 +235,9 @@ export const BookListPanel: React.FC = () => {
 
   const showComponentPane = Boolean(
     activeBookId && hasComponents && hasComponentsBookId === activeBookId,
+  );
+  const hasSelectedChildItem = Boolean(
+    activeBookId && activeItemBookId === activeBookId && activeItemKey,
   );
 
   const isOnBookSettingsRoute = /\/books\/[^/]+\/settings\/?$/.test(pathname);
@@ -487,8 +492,8 @@ export const BookListPanel: React.FC = () => {
           <Tree
             items={bookTreeItems}
             onItemsChange={(next) => void handleReorderBooksFromTree(next)}
-            activeId={activeBookId}
-            allowFolderActive
+            activeId={hasSelectedChildItem ? null : activeBookId}
+            allowFolderActive={!hasSelectedChildItem}
             collapsible
             draggable={canWrite}
             canHaveChildren={() => true}
@@ -499,7 +504,7 @@ export const BookListPanel: React.FC = () => {
               <BookOpen
                 size={15}
                 className={
-                  item.id === activeBookId
+                  item.id === activeBookId && !hasSelectedChildItem
                     ? 'text-primary'
                     : 'text-muted-foreground'
                 }

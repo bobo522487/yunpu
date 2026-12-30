@@ -1,0 +1,372 @@
+/* NocoDB 风格认证页样式（ADR-0213）。
+ * 仅作用于登录 / 注册 / 找回密码页面，不改动全局设计令牌。 */
+
+.yp-auth-shell {
+  --auth-bg: oklch(98.5% 0.001 270);
+  --auth-surface: oklch(100% 0 0);
+  --auth-ink: oklch(17% 0.006 270);
+  --auth-ink-2: oklch(41% 0.008 270);
+  --auth-ink-3: oklch(58% 0.008 270);
+  --auth-blue: oklch(49% 0.25 267);
+  --auth-blue-ink: oklch(45% 0.23 267);
+  --auth-cta: var(--auth-blue);
+  --auth-cta-hover: oklch(44% 0.23 267);
+  --auth-on-cta: oklch(100% 0 0);
+  --auth-shadow-border:
+    0 0 0 1px oklch(0% 0 0 / 0.06), 0 1px 2px -1px oklch(0% 0 0 / 0.06),
+    0 2px 4px 0 oklch(0% 0 0 / 0.04);
+  --auth-shadow-border-hover:
+    0 0 0 1px oklch(0% 0 0 / 0.08), 0 1px 2px -1px oklch(0% 0 0 / 0.08),
+    0 2px 4px 0 oklch(0% 0 0 / 0.06);
+  --auth-shadow-button:
+    inset 0 1px 0 oklch(100% 0 0 / 0.16), 0 0 0 1px var(--auth-cta),
+    0 1px 2px oklch(30% 0.2 267 / 0.3), 0 2px 4px oklch(30% 0.2 267 / 0.12);
+  --auth-danger: oklch(50% 0.19 22);
+}
+
+.dark .yp-auth-shell {
+  --auth-bg: oklch(16% 0.006 270);
+  --auth-surface: oklch(20.5% 0.007 270);
+  --auth-ink: oklch(96% 0.003 270);
+  --auth-ink-2: oklch(76% 0.008 270);
+  --auth-ink-3: oklch(60% 0.01 270);
+  --auth-blue: oklch(52% 0.24 267);
+  --auth-blue-ink: oklch(78% 0.13 267);
+  --auth-shadow-border: 0 0 0 1px oklch(100% 0 0 / 0.08);
+  --auth-shadow-border-hover: 0 0 0 1px oklch(100% 0 0 / 0.13);
+  --auth-cta-hover: oklch(57% 0.22 267);
+  --auth-shadow-button:
+    inset 0 1px 0 oklch(100% 0 0 / 0.2), 0 1px 2px oklch(0% 0 0 / 0.4);
+  --auth-danger: oklch(70% 0.16 22);
+}
+
+/* 左侧品牌蓝舞台 */
+.yp-auth-stage {
+  isolation: isolate;
+  background: oklch(0.49 0.25 267);
+}
+
+.dark .yp-auth-stage {
+  background: oklch(0.36 0.17 267);
+  box-shadow: oklch(1 0 0 / 0.08) -1px 0 0 inset;
+}
+
+.yp-auth-stage::before,
+.yp-auth-stage::after {
+  content: '';
+  pointer-events: none;
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+}
+
+.yp-auth-stage::before {
+  background-image: radial-gradient(
+    oklch(1 0 0 / 0.5) 1px,
+    rgba(0, 0, 0, 0) 1.2px
+  );
+  background-size: 5px 5px;
+  mask-image: linear-gradient(rgba(0, 0, 0, 0) 30%, rgb(0, 0, 0) 75%);
+}
+
+.yp-auth-stage::after {
+  background-image: radial-gradient(
+    oklch(0.3 0.2 267 / 0.55) 1px,
+    rgba(0, 0, 0, 0) 1.4px
+  );
+  background-position: 3px 2px;
+  background-size: 7px 7px;
+  mask-image: radial-gradient(
+    90% 60% at 0 0,
+    rgb(0, 0, 0),
+    rgba(0, 0, 0, 0) 70%
+  );
+}
+
+.dark .yp-auth-stage::before {
+  opacity: 0.6;
+}
+
+/* 预览胶囊标签组 */
+.yp-auth-tabs {
+  box-shadow: oklch(1 0 0 / 0.2) 0 0 0 1px inset;
+}
+
+/* 迷你应用预览窗口 */
+.yp-auth-window {
+  box-shadow:
+    oklch(0 0 0 / 0.08) 0 0 0 1px,
+    oklch(0 0 0 / 0.08) 0 2px 4px -1px,
+    oklch(0.2 0.15 267 / 0.35) 0 24px 48px -16px;
+}
+
+.dark .yp-auth-window {
+  box-shadow:
+    oklch(1 0 0 / 0.1) 0 0 0 1px,
+    oklch(0 0 0 / 0.6) 0 24px 48px -16px;
+}
+
+/* 预览场景淡入 */
+.yp-auth-scene {
+  animation: yp-auth-scene-in 220ms ease-out both;
+}
+
+@keyframes yp-auth-scene-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 右侧表单侧 */
+.yp-auth-form-side {
+  background: var(--auth-bg);
+}
+
+/* 字体阶梯 */
+.yp-auth-heading {
+  color: var(--auth-ink);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 36px;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.yp-auth-stage-heading {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 46px;
+  letter-spacing: -0.03em;
+  margin: 0;
+  color: #fff;
+}
+
+/* 字段标签 */
+.yp-auth-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--auth-ink);
+}
+
+/* 输入框 */
+.yp-auth-input,
+.yp-auth-input-group {
+  height: 2.5rem;
+  width: 100%;
+  border-radius: 0.5rem;
+  background: var(--auth-surface);
+  color: var(--auth-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  border: none;
+  outline: none;
+  transition: box-shadow 0.15s ease-out;
+  box-shadow: var(--auth-shadow-border);
+}
+
+.yp-auth-input:hover,
+.yp-auth-input-group:hover {
+  box-shadow: var(--auth-shadow-border-hover);
+}
+
+.yp-auth-input:focus,
+.yp-auth-input:focus-visible,
+.yp-auth-input-group:focus-within {
+  box-shadow: 0 0 0 2px var(--auth-blue);
+}
+
+.yp-auth-input::placeholder {
+  color: var(--auth-ink-3);
+}
+
+.yp-auth-input[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 带后缀按钮的输入框外壳 */
+.yp-auth-input-group {
+  display: flex;
+  align-items: center;
+  padding-right: 0.5rem;
+}
+
+.yp-auth-input-group > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  color: var(--auth-ink);
+  font: inherit;
+  padding: 0;
+}
+
+.yp-auth-input-group > input::placeholder {
+  color: var(--auth-ink-3);
+}
+
+.yp-auth-input-group--error,
+.yp-auth-input-group--error:hover,
+.yp-auth-input--error,
+.yp-auth-input--error:hover {
+  box-shadow: 0 0 0 1px var(--auth-danger);
+}
+
+/* 6 格验证码单元格 */
+.yp-auth-otp-cell {
+  height: 2.5rem;
+  width: 100%;
+  min-width: 0;
+  border-radius: 0.5rem;
+  background: var(--auth-surface);
+  color: var(--auth-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  border: none;
+  outline: none;
+  transition: box-shadow 0.15s ease-out;
+  box-shadow: var(--auth-shadow-border);
+}
+
+.yp-auth-otp-cell:hover {
+  box-shadow: var(--auth-shadow-border-hover);
+}
+
+.yp-auth-otp-cell:focus,
+.yp-auth-otp-cell:focus-visible {
+  box-shadow: 0 0 0 2px var(--auth-blue);
+}
+
+.yp-auth-otp-cell--error,
+.yp-auth-otp-cell--error:hover {
+  box-shadow: 0 0 0 1px var(--auth-danger);
+}
+
+/* 文本链接 / 内联文本按钮 */
+.yp-auth-link {
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--auth-blue-ink);
+  text-decoration: none;
+}
+
+.yp-auth-link:hover {
+  text-decoration: underline;
+}
+
+.yp-auth-link:focus-visible {
+  outline: 2px solid var(--auth-blue);
+  outline-offset: 2px;
+  border-radius: 0.125rem;
+}
+
+.yp-auth-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* 服务商按钮（微信登录等） */
+.yp-auth-provider-btn {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--auth-surface);
+  color: var(--auth-ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
+  outline: none;
+  box-shadow: var(--auth-shadow-border);
+  transition:
+    box-shadow 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.yp-auth-provider-btn:hover {
+  box-shadow: var(--auth-shadow-border-hover);
+}
+
+.yp-auth-provider-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--auth-blue);
+}
+
+.yp-auth-provider-btn[aria-expanded='true'] {
+  box-shadow: 0 0 0 2px var(--auth-blue);
+}
+
+/* 主按钮 */
+.yp-auth-primary {
+  border-radius: 0.5rem;
+  height: 2.75rem;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  border: none;
+  background: var(--auth-cta);
+  color: var(--auth-on-cta);
+  box-shadow: var(--auth-shadow-button);
+  transition:
+    scale 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+
+.yp-auth-primary:hover {
+  background: var(--auth-cta-hover);
+}
+
+.yp-auth-primary:active {
+  scale: 0.96;
+}
+
+.yp-auth-primary:focus-visible {
+  outline: 2px solid var(--auth-blue);
+  outline-offset: 2px;
+}
+
+.yp-auth-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  scale: 1;
+}
+
+/* 错误反馈 */
+.yp-auth-error {
+  color: var(--auth-danger);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* 顶栏图标按钮（深浅模式切换位） */
+.yp-auth-utility-btn {
+  height: 2rem;
+  border-radius: 0.5rem;
+  background: var(--auth-surface);
+  color: var(--auth-ink-2);
+  border: none;
+  box-shadow: var(--auth-shadow-border);
+  transition: box-shadow 0.15s ease-out;
+}
+
+.yp-auth-utility-btn:hover {
+  box-shadow: var(--auth-shadow-border-hover);
+}

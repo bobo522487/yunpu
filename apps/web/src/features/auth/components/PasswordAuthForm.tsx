@@ -1,22 +1,19 @@
 import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Eye, EyeOff } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { errorMessage } from '../../../lib/api';
 import type { SignInPayload, SignUpPayload } from '../api';
 import { useAuthStore } from '../useAuthStore';
 
 interface PasswordAuthFormProps {
-  initialMode?: 'login' | 'register';
+  mode: 'login' | 'register';
   inviteToken?: string;
   onLoginSuccess: (payload: SignInPayload) => void;
   onRegisterSuccess: (payload: SignUpPayload) => void;
 }
 
 export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
-  initialMode = 'login',
+  mode,
   inviteToken,
   onLoginSuccess,
   onRegisterSuccess,
@@ -25,20 +22,11 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
   const signUp = useAuthStore((s) => s.signUp);
   const clearStoreError = useAuthStore((s) => s.clearError);
 
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-
-  const switchMode = (next: 'login' | 'register') => {
-    setMode(next);
-    setLocalError(null);
-    clearStoreError();
-    setConfirmPassword('');
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,16 +38,9 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
       setLocalError(mode === 'login' ? '请输入邮箱或手机号' : '请输入邮箱地址');
       return;
     }
-
-    if (mode === 'register') {
-      if (password.length < 8) {
-        setLocalError('密码至少需要 8 位字符');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setLocalError('两次输入的密码不一致');
-        return;
-      }
+    if (mode === 'register' && password.length < 8) {
+      setLocalError('密码至少需要 8 位字符');
+      return;
     }
 
     setSubmitting(true);
@@ -79,21 +60,18 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
       {localError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive"
-        >
+        <div role="alert" className="yp-auth-error">
           {localError}
         </div>
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor="password-identifier">
-          {mode === 'login' ? '邮箱或手机号' : '邮箱地址'}
-        </Label>
-        <Input
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="password-identifier" className="yp-auth-label">
+          {mode === 'login' ? '邮箱或手机号' : '电子邮件'}
+        </label>
+        <input
           id="password-identifier"
           type={mode === 'register' ? 'email' : 'text'}
           value={identifier}
@@ -102,25 +80,27 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
             if (localError) setLocalError(null);
           }}
           autoComplete={mode === 'login' ? 'username' : 'email'}
-          className="h-11"
+          className={`yp-auth-input ${localError ? 'yp-auth-input--error' : ''}`}
           required
         />
       </div>
 
-      <div className="space-y-2">
+      <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
-          <Label htmlFor="password-secret">密码</Label>
+          <label htmlFor="password-secret" className="yp-auth-label">
+            密码
+          </label>
           {mode === 'login' && (
             <Link
               to="/forgot-password"
-              className="text-[12px] text-primary hover:underline font-medium"
+              className="yp-auth-link text-[12px] font-medium"
             >
               忘记密码？
             </Link>
           )}
         </div>
         <div className="relative">
-          <Input
+          <input
             id="password-secret"
             type={showPassword ? 'text' : 'password'}
             value={password}
@@ -132,14 +112,16 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
               mode === 'login' ? 'current-password' : 'new-password'
             }
             minLength={mode === 'register' ? 8 : undefined}
-            className="h-11 pr-10"
+            className={`yp-auth-input ${localError ? 'yp-auth-input--error' : ''}`}
+            style={{ paddingRight: 40 }}
             required
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? '隐藏密码' : '显示密码'}
-            className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md transition-colors cursor-pointer hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--auth-blue)]"
+            style={{ color: 'var(--auth-ink-3)' }}
           >
             {showPassword ? (
               <EyeOff size={15} aria-hidden="true" />
@@ -150,28 +132,9 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
         </div>
       </div>
 
-      {mode === 'register' && (
-        <div className="space-y-2">
-          <Label htmlFor="password-confirm">确认密码</Label>
-          <Input
-            id="password-confirm"
-            type={showPassword ? 'text' : 'password'}
-            value={confirmPassword}
-            onChange={(e) => {
-              setConfirmPassword(e.target.value);
-              if (localError) setLocalError(null);
-            }}
-            autoComplete="new-password"
-            minLength={8}
-            className="h-11"
-            required
-          />
-        </div>
-      )}
-
-      <Button
+      <button
         type="submit"
-        className="w-full h-11 cursor-pointer"
+        className="yp-auth-primary mt-2 cursor-pointer"
         disabled={submitting}
       >
         {submitting
@@ -181,33 +144,7 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
           : mode === 'login'
             ? '登录'
             : '注册'}
-      </Button>
-
-      <div className="text-center text-[13px] pt-1">
-        {mode === 'login' ? (
-          <>
-            <span className="text-muted-foreground">希望使用邮箱注册？</span>
-            <button
-              type="button"
-              onClick={() => switchMode('register')}
-              className="ml-1 font-medium text-primary hover:underline cursor-pointer"
-            >
-              邮箱注册
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="text-muted-foreground">已有账号？</span>
-            <button
-              type="button"
-              onClick={() => switchMode('login')}
-              className="ml-1 font-medium text-primary hover:underline cursor-pointer"
-            >
-              返回密码登录
-            </button>
-          </>
-        )}
-      </div>
+      </button>
     </form>
   );
 };

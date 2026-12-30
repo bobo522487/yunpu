@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { errorMessage } from '../../../lib/api';
 import { resetPasswordBySmsRequest, sendSmsCodeRequest } from '../api';
 import { OtpCodeInput } from '../components/OtpCodeInput';
@@ -91,93 +88,85 @@ const ForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <AuthLayout
-      title="重置密码"
-    >
+    <AuthLayout title="重置密码">
       {done ? (
-        <div className="space-y-5 text-center py-2">
-          <div className="flex flex-col items-center gap-2">
-            <CheckCircle2
-              size={34}
-              className="text-emerald-600 dark:text-emerald-400"
-              aria-hidden="true"
-            />
-            <h2 className="text-[16px] font-semibold text-foreground">
-              密码已更新
-            </h2>
-          </div>
-          <Button asChild className="w-full h-11">
-            <Link to="/login" search={{ tab: 'password' }}>
-              返回登录
-            </Link>
-          </Button>
+        <div className="flex flex-col items-center gap-4 py-2 text-center">
+          <CheckCircle2
+            size={34}
+            className="text-emerald-600 dark:text-emerald-400"
+            aria-hidden="true"
+          />
+          <p className="m-0 text-[16px] font-semibold text-foreground">
+            密码已更新
+          </p>
+          <Link
+            to="/login"
+            search={{ tab: 'password' }}
+            className="yp-auth-primary flex cursor-pointer items-center justify-center"
+          >
+            返回登录
+          </Link>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
           {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive"
-            >
+            <div role="alert" className="yp-auth-error">
               {error}
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="reset-phone">手机号</Label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-muted-foreground select-none"
-                >
-                  +86
-                </span>
-                <Input
-                  id="reset-phone"
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(normalizePhoneInput(e.target.value));
-                    if (error) setError(null);
-                  }}
-                  className="pl-11 h-11 tabular-nums"
-                  required
-                />
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!isPhoneValid || cooldown > 0 || sending}
-                onClick={() => void handleSendCode()}
-                className="h-11 px-3.5 shrink-0 min-w-[104px] tabular-nums cursor-pointer"
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="reset-phone" className="yp-auth-label">
+              手机号
+            </label>
+            <div className="relative">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 select-none text-[14px] font-medium"
+                style={{ color: 'var(--auth-ink-3)' }}
               >
-                {sending
-                  ? '发送中...'
-                  : cooldown > 0
-                    ? `${cooldown}s 后重发`
-                    : '获取验证码'}
-              </Button>
+                +86
+              </span>
+              <input
+                id="reset-phone"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(normalizePhoneInput(e.target.value));
+                  if (error) setError(null);
+                }}
+                className={`yp-auth-input tabular-nums ${
+                  error && !isPhoneValid ? 'yp-auth-input--error' : ''
+                }`}
+                style={{ paddingLeft: 44 }}
+                required
+              />
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <Label htmlFor="reset-otp-0">短信验证码</Label>
-              {devCode && (
-                <button
-                  type="button"
-                  onClick={() => setCode(devCode)}
-                  className="text-[12px] text-primary hover:underline font-medium tabular-nums cursor-pointer"
-                >
-                  开发测试码 {devCode}（填入）
-                </button>
-              )}
+              <label htmlFor="reset-otp-0" className="yp-auth-label">
+                短信验证码
+              </label>
+              <button
+                type="button"
+                disabled={!isPhoneValid || cooldown > 0 || sending}
+                onClick={() => void handleSendCode()}
+                className="yp-auth-link text-[12px] font-medium tabular-nums"
+              >
+                {sending
+                  ? '发送中…'
+                  : cooldown > 0
+                    ? `${cooldown}s`
+                    : '获取验证码'}
+              </button>
             </div>
             <OtpCodeInput
               idPrefix="reset-otp"
+              tone="auth"
               value={code}
               onChange={(next) => {
                 setCode(next);
@@ -186,25 +175,38 @@ const ForgotPasswordPage: React.FC = () => {
               disabled={submitting}
               hasError={Boolean(error)}
             />
+            {devCode && (
+              <button
+                type="button"
+                onClick={() => setCode(devCode)}
+                className="yp-auth-link self-start text-[12px] font-medium tabular-nums"
+              >
+                开发测试码 {devCode}（填入）
+              </button>
+            )}
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="reset-password">新密码</Label>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="reset-password" className="yp-auth-label">
+              新密码
+            </label>
             <div className="relative">
-              <Input
+              <input
                 id="reset-password"
                 type={showPassword ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 autoComplete="new-password"
-                className="h-11 pr-10"
+                className="yp-auth-input"
+                style={{ paddingRight: 40 }}
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md transition-colors cursor-pointer hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--auth-blue)]"
+                style={{ color: 'var(--auth-ink-3)' }}
               >
                 {showPassword ? (
                   <EyeOff size={15} aria-hidden="true" />
@@ -215,30 +217,31 @@ const ForgotPasswordPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="reset-password-confirm">确认新密码</Label>
-            <Input
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="reset-password-confirm" className="yp-auth-label">
+              确认新密码
+            </label>
+            <input
               id="reset-password-confirm"
               type={showPassword ? 'text' : 'password'}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               autoComplete="new-password"
-              className="h-11"
+              className="yp-auth-input"
               required
             />
           </div>
 
-          <Button
+          <button
             type="submit"
-            className="w-full h-11 cursor-pointer"
+            className="yp-auth-primary mt-2 cursor-pointer"
             disabled={submitting}
           >
             {submitting ? '重置中…' : '重置密码'}
-          </Button>
+          </button>
 
-          <div className="flex items-center justify-between text-[12px] text-muted-foreground pt-1">
-            <span>纯邮箱账号请联系管理员协助重置</span>
-            <Link to="/login" className="text-primary hover:underline font-medium">
+          <div className="text-center text-[14px] lg:text-left">
+            <Link to="/login" className="yp-auth-link">
               返回登录
             </Link>
           </div>

@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { errorMessage } from '../../../lib/api';
 import { sendSmsCodeRequest, type SignInPayload } from '../api';
 import { useAuthStore } from '../useAuthStore';
 import { OtpCodeInput } from './OtpCodeInput';
 
 interface SmsLoginFormProps {
+  /** 登录态 / 注册态（手机号未注册时均自动建号）。 */
+  mode?: 'login' | 'register';
   inviteToken?: string;
   onSuccess: (payload: SignInPayload) => void;
 }
@@ -19,6 +18,7 @@ function normalizePhoneInput(raw: string): string {
 }
 
 export const SmsLoginForm: React.FC<SmsLoginFormProps> = ({
+  mode = 'login',
   inviteToken,
   onSuccess,
 }) => {
@@ -98,77 +98,70 @@ export const SmsLoginForm: React.FC<SmsLoginFormProps> = ({
     void submitCode(code);
   };
 
+  const sendLabel = sending
+    ? '发送中…'
+    : cooldown > 0
+      ? `${cooldown}s`
+      : codeSent
+        ? '重新发送'
+        : '获取验证码';
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
       {localError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive"
-        >
+        <div role="alert" className="yp-auth-error">
           {localError}
         </div>
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor="sms-phone">手机号</Label>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-muted-foreground select-none"
-            >
-              +86
-            </span>
-            <Input
-              id="sms-phone"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel-national"
-              value={phone}
-              onChange={(e) => {
-                setPhone(normalizePhoneInput(e.target.value));
-                if (localError) setLocalError(null);
-              }}
-              className="pl-11 h-11 tabular-nums"
-              required
-            />
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!isPhoneValid || cooldown > 0 || sending}
-            onClick={() => void handleSendCode()}
-            className="h-11 px-3.5 shrink-0 min-w-[104px] tabular-nums cursor-pointer"
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="sms-phone" className="yp-auth-label">
+          手机号
+        </label>
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 select-none text-[14px] font-medium"
+            style={{ color: 'var(--auth-ink-3)' }}
           >
-            {sending
-              ? '发送中...'
-              : cooldown > 0
-                ? `${cooldown}s 后重发`
-                : codeSent
-                  ? '重新发送'
-                  : '获取验证码'}
-          </Button>
+            +86
+          </span>
+          <input
+            id="sms-phone"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            value={phone}
+            onChange={(e) => {
+              setPhone(normalizePhoneInput(e.target.value));
+              if (localError) setLocalError(null);
+            }}
+            className={`yp-auth-input tabular-nums ${
+              localError && !isPhoneValid ? 'yp-auth-input--error' : ''
+            }`}
+            style={{ paddingLeft: 44 }}
+            required
+          />
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between">
-          <Label htmlFor="sms-otp-0">短信验证码</Label>
-          {devCode && (
-            <button
-              type="button"
-              onClick={() => {
-                setCode(devCode);
-                void submitCode(devCode);
-              }}
-              className="text-[12px] text-primary hover:underline font-medium tabular-nums cursor-pointer"
-            >
-              开发测试码 {devCode}（点击填入）
-            </button>
-          )}
+          <label htmlFor="sms-otp-0" className="yp-auth-label">
+            短信验证码
+          </label>
+          <button
+            type="button"
+            disabled={!isPhoneValid || cooldown > 0 || sending}
+            onClick={() => void handleSendCode()}
+            className="yp-auth-link text-[12px] font-medium tabular-nums"
+          >
+            {sendLabel}
+          </button>
         </div>
         <OtpCodeInput
           idPrefix="sms-otp"
+          tone="auth"
           value={code}
           onChange={(next) => {
             setCode(next);
@@ -182,16 +175,33 @@ export const SmsLoginForm: React.FC<SmsLoginFormProps> = ({
           disabled={submitting}
           hasError={Boolean(localError)}
         />
+        {devCode && (
+          <button
+            type="button"
+            onClick={() => {
+              setCode(devCode);
+              void submitCode(devCode);
+            }}
+            className="yp-auth-link self-start text-[12px] font-medium tabular-nums"
+          >
+            开发测试码 {devCode}（点击填入）
+          </button>
+        )}
       </div>
 
-      <Button
+      <button
         type="submit"
-        className="w-full h-11 cursor-pointer"
+        className="yp-auth-primary mt-2 cursor-pointer"
         disabled={submitting || !isPhoneValid || code.length !== 6}
       >
-        {submitting ? '登录中…' : '登录'}
-      </Button>
-
+        {submitting
+          ? mode === 'login'
+            ? '登录中…'
+            : '注册中…'
+          : mode === 'login'
+            ? '登录'
+            : '注册'}
+      </button>
     </form>
   );
 };

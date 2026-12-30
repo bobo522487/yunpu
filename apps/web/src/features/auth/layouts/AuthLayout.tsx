@@ -1,8 +1,15 @@
 import React from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react';
 import { WorkspaceLogoIcon } from '../../../components/common/YunpuIcons';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../components/ui/dropdown-menu';
 import { usePreferencesStore } from '../../../store/usePreferencesStore';
 import { type ThemeMode } from '../../../types';
+import AuthPreviewStage from '../components/AuthPreviewStage';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -10,209 +17,100 @@ interface AuthLayoutProps {
   subtitle?: string;
 }
 
+const THEME_OPTIONS: {
+  id: ThemeMode;
+  label: string;
+  icon: React.ElementType;
+}[] = [
+  { id: 'system', label: '跟随系统', icon: Monitor },
+  { id: 'light', label: '浅色', icon: Sun },
+  { id: 'dark', label: '深色', icon: Moon },
+];
+
+/** 右上角深浅模式切换（承接 NocoDB 认证页右上角语言切换位的视觉位置）。 */
+const AuthThemeMenu: React.FC = () => {
+  const themeMode = usePreferencesStore((s) => s.themeMode);
+  const setThemeMode = usePreferencesStore((s) => s.setThemeMode);
+  const current =
+    THEME_OPTIONS.find((m) => m.id === themeMode) ?? THEME_OPTIONS[0];
+  const CurrentIcon = current.icon;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`切换深浅模式：${current.label}`}
+          className="yp-auth-utility-btn flex items-center gap-2 px-3 text-[13px] font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--auth-blue)]"
+        >
+          <CurrentIcon size={15} aria-hidden="true" />
+          <span>{current.label}</span>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-[140px]">
+        {THEME_OPTIONS.map((m) => {
+          const Icon = m.icon;
+          const active = themeMode === m.id;
+          return (
+            <DropdownMenuItem
+              key={m.id}
+              onSelect={() => setThemeMode(m.id)}
+              className="flex items-center gap-2 text-[13px]"
+            >
+              <Icon size={14} aria-hidden="true" />
+              <span>{m.label}</span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--auth-blue)]"
+                />
+              )}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
+/**
+ * NocoDB 认证页复刻骨架（ADR-0213）：
+ * 左侧品牌蓝预览舞台（lg 以上显示）+ 右侧浅灰画布居中 380px 认证列。
+ */
 const AuthLayout: React.FC<AuthLayoutProps> = ({
   children,
   title,
   subtitle,
 }) => {
-  const themeMode = usePreferencesStore((s) => s.themeMode);
-  const setThemeMode = usePreferencesStore((s) => s.setThemeMode);
-
-  const modes: { id: ThemeMode; label: string; icon: React.ElementType }[] = [
-    { id: 'system', label: '跟随系统', icon: Monitor },
-    { id: 'light', label: '宣纸明韵', icon: Sun },
-    { id: 'dark', label: '墨石夜览', icon: Moon },
-  ];
-
   return (
-    <div className="min-h-screen bg-background text-foreground grid lg:grid-cols-[minmax(380px,44%)_1fr] relative">
-      {/* 左侧典籍品牌叙事栏（桌面端展示） */}
-      <aside className="hidden lg:flex flex-col justify-between bg-[var(--surface-rail)] border-r border-border p-10 xl:p-14 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 nc-dot-grid opacity-45 pointer-events-none"
-        />
+    <div className="yp-auth-shell flex min-h-screen w-full overflow-x-hidden">
+      <AuthPreviewStage />
 
-        {/* 顶部品牌印记 */}
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-card border border-border shadow-[var(--shadow-card)] flex items-center justify-center shrink-0">
-            <WorkspaceLogoIcon size={28} className="w-7 h-7" />
-          </div>
-          <div className="leading-tight">
-            <div className="text-[16px] font-semibold tracking-tight text-foreground">
-              天天族谱
-            </div>
-            <div className="text-[12px] text-muted-foreground">
-              家族世系与典籍协作台
-            </div>
-          </div>
+      <main className="yp-auth-form-side relative flex min-h-screen min-w-0 flex-1 flex-col overflow-y-auto">
+        {/* 右上角工具位 */}
+        <div className="absolute right-6 top-6 z-10">
+          <AuthThemeMenu />
         </div>
 
-        {/* 中央极简世系脉络母题与宣言 */}
-        <div className="relative z-10 max-w-[360px] space-y-8 my-auto py-8">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 320 132"
-            fill="none"
-            className="w-full max-w-[300px] h-auto text-border"
-          >
-            {/* 世系连线 */}
-            <path
-              d="M44 26 H112 M112 26 V88 M112 56 H178 M112 88 H178 M236 56 H266"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-            {/* 第一世始祖印记 */}
-            <rect
-              x="8"
-              y="10"
-              width="36"
-              height="32"
-              rx="8"
-              className="fill-primary/12 stroke-primary"
-              strokeWidth="1.5"
-            />
-            <circle cx="26" cy="26" r="4.5" className="fill-primary" />
-            {/* 第二世长房 */}
-            <rect
-              x="178"
-              y="40"
-              width="58"
-              height="32"
-              rx="8"
-              className="fill-card stroke-border"
-              strokeWidth="1.25"
-            />
-            <line
-              x1="190"
-              y1="52"
-              x2="224"
-              y2="52"
-              className="stroke-foreground/65"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-            <line
-              x1="190"
-              y1="61"
-              x2="212"
-              y2="61"
-              className="stroke-muted-foreground/45"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-            {/* 第二世次房 */}
-            <rect
-              x="178"
-              y="72"
-              width="58"
-              height="32"
-              rx="8"
-              className="fill-card stroke-border"
-              strokeWidth="1.25"
-            />
-            <line
-              x1="190"
-              y1="84"
-              x2="220"
-              y2="84"
-              className="stroke-foreground/55"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-            <line
-              x1="190"
-              y1="93"
-              x2="208"
-              y2="93"
-              className="stroke-muted-foreground/40"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-            {/* 第三世延展节点 */}
-            <circle
-              cx="278"
-              cy="56"
-              r="11"
-              className="fill-card stroke-primary/50"
-              strokeWidth="1.5"
-            />
-            <circle cx="278" cy="56" r="3.5" className="fill-primary/70" />
-          </svg>
-
-          <div className="space-y-3">
-            <h2 className="text-[28px] font-semibold leading-[1.28] tracking-tight text-foreground">
-              修谱有据，脉络长存
-            </h2>
-            <p className="text-[14px] leading-relaxed text-muted-foreground">
-              以结构化世系图、人物纪事与典籍编排，陪伴宗亲共同整理、考证与传承每一代家族记忆。
-            </p>
-          </div>
-        </div>
-
-        {/* 底部克制落款 */}
-        <div className="relative z-10 flex items-center justify-between text-[12px] text-muted-foreground">
-          <span>天天族谱</span>
-          <span>GEDCOM 7.0 兼容</span>
-        </div>
-      </aside>
-
-      {/* 右侧主认证工作区 */}
-      <main className="relative flex flex-col min-h-screen px-5 py-6 sm:px-8">
-        {/* 顶栏：移动端品牌 + 主题切换器 */}
-        <header className="flex items-center justify-between lg:justify-end">
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <div className="w-9 h-9 rounded-lg bg-card border border-border shadow-[var(--shadow-card)] flex items-center justify-center">
-              <WorkspaceLogoIcon size={24} className="w-6 h-6" />
-            </div>
-            <span className="text-[15px] font-semibold tracking-tight">天天族谱</span>
-          </div>
-
-          <div
-            role="group"
-            aria-label="切换界面主题"
-            className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-[var(--shadow-card)]"
-          >
-            {modes.map((m) => {
-              const Icon = m.icon;
-              const active = themeMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setThemeMode(m.id)}
-                  title={m.label}
-                  aria-label={m.label}
-                  aria-pressed={active}
-                  className={`h-8 w-8 rounded-md flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]'
-                  }`}
-                >
-                  <Icon size={14} aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-        </header>
-
-        {/* 中央认证表单容器 */}
-        <div className="flex-1 flex items-center justify-center py-8">
-          <div className="w-full max-w-[404px] space-y-6">
-            <div className="space-y-1.5">
-              <h1 className="yp-h1 text-foreground">{title}</h1>
+        <div className="flex min-h-full flex-1 flex-col items-center justify-center px-4 py-12">
+          <div className="flex w-full max-w-[380px] flex-col">
+            <div className="mb-8 flex flex-col items-center text-center lg:items-start lg:text-left">
+              <span className="mb-6 inline-flex [--primary:#3366ff] [--primary-foreground:#ffffff] lg:hidden">
+                <WorkspaceLogoIcon size={44} />
+              </span>
+              <h1 className="yp-auth-heading">{title}</h1>
               {subtitle && (
-                <p className="text-[14px] text-muted-foreground leading-relaxed">
+                <p
+                  className="mb-0 mt-2 text-[14px] leading-[24px]"
+                  style={{ color: 'var(--auth-ink-2)' }}
+                >
                   {subtitle}
                 </p>
               )}
             </div>
 
-            <div className="bg-card text-card-foreground border border-border rounded-xl shadow-[var(--shadow-card)] p-6 sm:p-7">
-              {children}
-            </div>
+            {children}
           </div>
         </div>
       </main>

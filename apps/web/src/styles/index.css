@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 @import './theme.css';
 @import './domain.css';
+@import './auth.css';
 
 @custom-variant dark (&:is(.dark *));
 

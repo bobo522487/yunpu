@@ -9,6 +9,8 @@ interface OtpCodeInputProps {
   hasError?: boolean;
   length?: number;
   idPrefix?: string;
+  /** `auth` 采用 NocoDB 认证页字段样式（ADR-0213）。 */
+  tone?: 'default' | 'auth';
 }
 
 /**
@@ -25,6 +27,7 @@ export const OtpCodeInput: React.FC<OtpCodeInputProps> = ({
   hasError = false,
   length = 6,
   idPrefix = 'otp',
+  tone = 'default',
 }) => {
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const digits = Array.from({ length }, (_, idx) => value[idx] ?? '');
@@ -130,14 +133,21 @@ export const OtpCodeInput: React.FC<OtpCodeInputProps> = ({
           onPaste={handlePaste}
           onFocus={(e) => e.currentTarget.select()}
           className={cn(
-            'h-12 w-full min-w-[44px] rounded-lg border bg-background text-center text-[18px] font-semibold tabular-nums text-foreground transition-all',
-            'focus-visible:outline-none focus-visible:border-ring focus-visible:shadow-[var(--shadow-field-focus)]',
-            'disabled:opacity-50 disabled:cursor-not-allowed',
-            hasError
-              ? 'border-destructive focus-visible:border-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]'
-              : digit
-                ? 'border-primary/60'
-                : 'border-input',
+            tone === 'auth'
+              ? cn(
+                  'yp-auth-otp-cell',
+                  hasError && 'yp-auth-otp-cell--error',
+                )
+              : cn(
+                  'h-12 w-full min-w-[44px] rounded-lg border bg-background text-center text-[18px] font-semibold tabular-nums text-foreground transition-all',
+                  'focus-visible:outline-none focus-visible:border-ring focus-visible:shadow-[var(--shadow-field-focus)]',
+                  'disabled:opacity-50 disabled:cursor-not-allowed',
+                  hasError
+                    ? 'border-destructive focus-visible:border-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]'
+                    : digit
+                      ? 'border-primary/60'
+                      : 'border-input',
+                ),
           )}
         />
       ))}

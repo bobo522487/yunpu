@@ -1,36 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { KeyRound, Mail, MessageSquare, QrCode } from 'lucide-react';
-import { cn } from '../../../lib/utils';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import type { SignInPayload, SignUpPayload } from '../api';
 import { PasswordAuthForm } from '../components/PasswordAuthForm';
 import { SmsLoginForm } from '../components/SmsLoginForm';
+import { WechatGlyph } from '../components/WechatGlyph';
 import { WechatQrPanel } from '../components/WechatQrPanel';
 import AuthLayout from '../layouts/AuthLayout';
 import { useAuthStore } from '../useAuthStore';
 
-export type AuthTabKey = 'sms' | 'wechat' | 'password';
+export type AuthMode = 'login' | 'register';
+export type AuthMethod = 'sms' | 'password';
 
 interface UnifiedAuthViewProps {
-  initialTab?: AuthTabKey;
-  initialPasswordMode?: 'login' | 'register';
+  mode: AuthMode;
+  initialMethod?: AuthMethod;
+  initialWechatOpen?: boolean;
   redirectTarget?: string;
   inviteToken?: string;
 }
 
-const AUTH_TABS: {
-  key: AuthTabKey;
-  label: string;
-  icon: React.ElementType;
-}[] = [
-  { key: 'sms', label: '短信登录', icon: MessageSquare },
-  { key: 'wechat', label: '微信扫码', icon: QrCode },
-  { key: 'password', label: '密码登录', icon: KeyRound },
-];
-
+/**
+ * NocoDB 认证页复刻视图（ADR-0213）：
+ * 顶部微信服务商按钮（点击展开内联扫码面板）+「或」+ 手机号验证码表单（默认）
+ * 或密码表单（次级链接切换）；/login 与 /register 通过 mode 区分登录 / 注册双态。
+ */
 export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
-  initialTab = 'sms',
-  initialPasswordMode = 'login',
+  mode,
+  initialMethod = 'sms',
+  initialWechatOpen = false,
   redirectTarget,
   inviteToken,
 }) => {
@@ -40,15 +37,16 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
   const completeExternalAuth = useAuthStore((s) => s.completeExternalAuth);
   const clearError = useAuthStore((s) => s.clearError);
 
-  const [activeTab, setActiveTab] = useState<AuthTabKey>(initialTab);
-  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
+  const [method, setMethod] = useState<AuthMethod>(initialMethod);
+  const [wechatOpen, setWechatOpen] = useState(initialWechatOpen);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   const navigateAfterAuth = useCallback(() => {
     if (redirectTarget) {
       void navigate({ href: redirectTarget, replace: true });
       return;
     }
-    void navigate({ to: '/', replace: true });
+    void navigate({ to: '/projects', replace: true });
   }, [navigate, redirectTarget]);
 
   useEffect(() => {
@@ -61,42 +59,16 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     return null;
   }
 
-  const handleTabSelect = (next: AuthTabKey) => {
-    setActiveTab(next);
-    clearError();
+  const switchSearch = {
+    ...(redirectTarget ? { redirect: redirectTarget } : {}),
+    ...(inviteToken ? { invite: inviteToken } : {}),
   };
 
-  const handleTabKeyDown = (
-    e: React.KeyboardEvent<HTMLButtonElement>,
-    idx: number,
-  ) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      handleTabSelect(AUTH_TABS[(idx + 1) % AUTH_TABS.length].key);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      handleTabSelect(
-        AUTH_TABS[(idx - 1 + AUTH_TABS.length) % AUTH_TABS.length].key,
-      );
-    }
-  };
-
-  const formatInviteReasonNotice = (reason: string) =>
-    reason === 'pending_approval'
-      ? '加入申请已提交，等待管理员审批通过后即可进入该组织；已先为你准备好个人工作区。'
-      : '邀请链接未能自动生效（可能已过期或绑定手机号/邮箱不匹配），已为你创建个人工作区。';
-
-  const handleSignInSuccess = (payload: SignInPayload) => {
-    if (payload.invite && !payload.invite.accepted && payload.invite.reason) {
-      setInviteNotice(formatInviteReasonNotice(payload.invite.reason));
-    }
+  const handleSignInSuccess = (_payload: SignInPayload) => {
     navigateAfterAuth();
   };
 
-  const handleRegisterSuccess = (payload: SignUpPayload) => {
-    if (payload.invite && !payload.invite.accepted && payload.invite.reason) {
-      setInviteNotice(formatInviteReasonNotice(payload.invite.reason));
-    }
+  const handleRegisterSuccess = (_payload: SignUpPayload) => {
     navigateAfterAuth();
   };
 
@@ -105,100 +77,135 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     navigateAfterAuth();
   };
 
+  const handleToggleWechat = () => {
+    setWechatOpen((prev) => !prev);
+    setLocalError(null);
+    clearError();
+  };
+
+  const handleToggleMethod = () => {
+    setMethod((prev) => (prev === 'sms' ? 'password' : 'sms'));
+    setLocalError(null);
+    clearError();
+  };
+
+  const errorText = localError || storeError;
+  const isLogin = mode === 'login';
+
   return (
-    <AuthLayout
-      title={inviteToken ? '登录并加入家族工作区' : '登录或注册天天族谱'}
-      subtitle="支持短信免密、微信扫码与账号密码登录，未注册将自动建号"
-    >
-      <div className="space-y-5">
+    <AuthLayout title={isLogin ? '登录天天族谱' : '注册天天族谱'}>
+      <div className="flex flex-col">
         {inviteToken && (
-          <div className="rounded-lg border border-primary/25 bg-primary/8 px-3.5 py-2.5 text-[13px] text-foreground flex items-start gap-2">
-            <Mail
-              size={15}
-              className="text-primary shrink-0 mt-0.5"
-              aria-hidden="true"
-            />
-            <span>受邀加入家族工作区，完成登录后将自动生效。</span>
-          </div>
-        )}
-
-        {inviteNotice && (
-          <div className="rounded-lg border border-border bg-[var(--surface-subtle)] px-3.5 py-2.5 text-[13px] text-muted-foreground">
-            {inviteNotice}
-          </div>
-        )}
-
-        {storeError && (
           <div
-            role="alert"
-            className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive"
+            className="mb-5 rounded-lg px-3 py-2 text-[13px]"
+            style={{
+              background: 'var(--auth-surface)',
+              color: 'var(--auth-ink-2)',
+              boxShadow: 'var(--auth-shadow-border)',
+            }}
           >
-            {storeError}
+            受邀加入家族
           </div>
         )}
 
-        {/* 三通道无障碍分段切换 */}
-        <div
-          role="tablist"
-          aria-label="选择登录方式"
-          className="grid grid-cols-3 gap-1 rounded-lg bg-[var(--surface-subtle)] p-1 border border-border"
-        >
-          {AUTH_TABS.map((tab, idx) => {
-            const Icon = tab.icon;
-            const selected = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                id={`auth-tab-${tab.key}`}
-                aria-selected={selected}
-                aria-controls={`auth-panel-${tab.key}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => handleTabSelect(tab.key)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={cn(
-                  'h-10 rounded-md text-[13px] font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  selected
-                    ? 'bg-card text-foreground shadow-[var(--shadow-control)]'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <Icon size={14} aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {errorText && (
+          <div role="alert" className="yp-auth-error mb-4">
+            {errorText}
+          </div>
+        )}
 
-        {/* 对应通道面板 */}
-        <div
-          role="tabpanel"
-          id={`auth-panel-${activeTab}`}
-          aria-labelledby={`auth-tab-${activeTab}`}
-        >
-          {activeTab === 'sms' && (
-            <SmsLoginForm
-              inviteToken={inviteToken}
-              onSuccess={handleSignInSuccess}
-            />
-          )}
-
-          {activeTab === 'wechat' && (
+        {/* 微信服务商按钮（点击展开内联扫码面板） */}
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            aria-expanded={wechatOpen}
+            onClick={handleToggleWechat}
+            className="yp-auth-provider-btn cursor-pointer"
+          >
+            <WechatGlyph size={18} className="text-[#07c160]" />
+            {isLogin ? '微信登录' : '微信注册'}
+          </button>
+          {wechatOpen && (
             <WechatQrPanel
               inviteToken={inviteToken}
               onAuthenticated={handleWechatAuthenticated}
             />
           )}
+        </div>
 
-          {activeTab === 'password' && (
-            <PasswordAuthForm
-              initialMode={initialPasswordMode}
-              inviteToken={inviteToken}
-              onLoginSuccess={handleSignInSuccess}
-              onRegisterSuccess={handleRegisterSuccess}
-            />
+        {/* 分隔线 */}
+        <div
+          className="my-6 flex items-center gap-3 text-[12px]"
+          style={{ color: 'var(--auth-ink-3)' }}
+        >
+          <span
+            className="h-px flex-1"
+            style={{
+              background: 'color-mix(in oklab, var(--auth-ink) 10%, transparent)',
+            }}
+          />
+          或
+          <span
+            className="h-px flex-1"
+            style={{
+              background: 'color-mix(in oklab, var(--auth-ink) 10%, transparent)',
+            }}
+          />
+        </div>
+
+        {method === 'sms' ? (
+          <SmsLoginForm
+            mode={mode}
+            inviteToken={inviteToken}
+            onSuccess={handleSignInSuccess}
+          />
+        ) : (
+          <PasswordAuthForm
+            mode={mode}
+            inviteToken={inviteToken}
+            onLoginSuccess={handleSignInSuccess}
+            onRegisterSuccess={handleRegisterSuccess}
+          />
+        )}
+
+        {/* 密码 / 验证码次级通道切换 */}
+        <div className="mt-4 flex justify-center lg:justify-start">
+          <button
+            type="button"
+            onClick={handleToggleMethod}
+            className="yp-auth-link text-[13px] font-medium"
+          >
+            {method === 'sms'
+              ? isLogin
+                ? '密码登录'
+                : '密码注册'
+              : '验证码登录'}
+          </button>
+        </div>
+
+        {/* 登录 / 注册双态切换 */}
+        <div
+          className="mt-4 text-center text-[14px] lg:text-left"
+          style={{ color: 'var(--auth-ink-2)' }}
+        >
+          {isLogin ? (
+            <>
+              还没有账号？{' '}
+              <Link to="/register" search={switchSearch} className="yp-auth-link">
+                注册
+              </Link>
+            </>
+          ) : (
+            <>
+              已有账号？{' '}
+              <Link
+                to="/login"
+                search={{ ...switchSearch, ...(method === 'password' ? { tab: 'password' } : {}) }}
+                className="yp-auth-link"
+              >
+                登录
+              </Link>
+            </>
           )}
         </div>
       </div>
@@ -208,9 +215,13 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
 
 const LoginPage: React.FC = () => {
   const search = useSearch({ from: '/login' });
+  const initialMethod: AuthMethod =
+    search.tab === 'password' ? 'password' : 'sms';
   return (
     <UnifiedAuthView
-      initialTab={search.tab ?? 'sms'}
+      mode="login"
+      initialMethod={initialMethod}
+      initialWechatOpen={search.tab === 'wechat'}
       redirectTarget={search.redirect}
       inviteToken={search.invite}
     />

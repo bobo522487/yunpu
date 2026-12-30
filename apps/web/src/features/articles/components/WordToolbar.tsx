@@ -177,8 +177,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
     };
 
     const handleMouseUp = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      const endedInEditor = Boolean(target && dom.contains(target));
+      const target = event.target;
+      const endedInEditor = target instanceof Node && dom.contains(target);
       if (!pointerDownInEditor && !endedInEditor) return;
       pointerDownInEditor = false;
 

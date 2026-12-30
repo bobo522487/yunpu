@@ -1,6 +1,5 @@
 import React, { type CSSProperties, type RefObject } from 'react';
 import { EditorContent, type Editor } from '@tiptap/react';
-import { ArticleBubbleMenu } from './ArticleBubbleMenu';
 import type { ArticleContextMenuState } from './ArticleContextMenu';
 import type { FlowEditorFontPreset } from './ArticleHeaderControls';
 import type {
@@ -116,7 +115,6 @@ export const FlowArticleStage: React.FC<FlowArticleStageProps> = ({
           className="article-flow-prose"
         >
           <EditorContent editor={editor} />
-          <ArticleBubbleMenu editor={editor} isPreview={isPreview} />
         </div>
       </div>
     </div>

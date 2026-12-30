@@ -42,6 +42,7 @@ describe('formatPainter', () => {
       strike: false,
       color: '#991B1B',
       fontSize: '24px',
+      headingLevel: null,
     });
 
     // Apply to 丙丁
@@ -60,7 +61,25 @@ describe('formatPainter', () => {
     editor.destroy();
   });
 
-  it('returns false when applying to an empty selection', () => {
+  it('copies heading level when brushing from a heading onto a paragraph', () => {
+    const editor = new Editor({
+      extensions: createArticleExtensions({ withPagination: false }),
+      content: '<h1>第一章</h1><p>第二章</p>',
+    });
+
+    editor.chain().setTextSelection(2).run();
+    const captured = captureTextFormat(editor);
+    expect(captured?.headingLevel).toBe(1);
+
+    // Click inside paragraph "第二章"
+    editor.chain().setTextSelection(7).run();
+    expect(applyTextFormat(editor, captured!)).toBe(true);
+    expect(editor.isActive('heading', { level: 1 })).toBe(true);
+
+    editor.destroy();
+  });
+
+  it('returns false when applying identical paragraph format to an empty selection', () => {
     const editor = new Editor({
       extensions: createArticleExtensions({ withPagination: false }),
       content: '<p>测试文本</p>',

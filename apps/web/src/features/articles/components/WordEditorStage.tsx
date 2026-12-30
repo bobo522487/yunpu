@@ -1,6 +1,5 @@
 import React, { type CSSProperties, type RefObject } from 'react';
 import { EditorContent, type Editor } from '@tiptap/react';
-import { ArticleBubbleMenu } from './ArticleBubbleMenu';
 import type { ArticleContextMenuState } from './ArticleContextMenu';
 import { BanxinPageOverlay } from './BanxinPageOverlay';
 import type { BanxinSide } from '@/lib/banxinTypography';
@@ -116,7 +115,7 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
     <div
       ref={scrollContainerRef}
       onScroll={onCanvasScroll}
-      className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--article-stage-bg)] py-7 px-4 sm:px-8 flex flex-col"
+      className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--lineage-canvas-bg)] py-7 px-4 sm:px-8 flex flex-col"
     >
       {/* Unified Top-to-Bottom Paginated Book Sheets synced with active book margins & header (ADR-0128) */}
       <div
@@ -196,7 +195,6 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
               initialBanxinSide={initialBanxinSide}
             />
           )}
-          {!readOnly && <ArticleBubbleMenu editor={editor} isPreview={isPreview} defaultLineHeight={proseTypo.lineHeight} />}
           <div
             className="relative z-10"
             style={

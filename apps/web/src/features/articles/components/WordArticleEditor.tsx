@@ -905,17 +905,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         />
       )}
 
-      {/* Main Editor Body: optional left Document Outline + Pages/Pageless stage */}
+      {/* Main Editor Body: Pages/Pageless stage + optional right drawer Document Outline */}
       <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
-        {outlineOpen && (
-          <ArticleOutlineSidebar
-            editor={editor}
-            revisionTick={selectionTick}
-            scrollContainerRef={scrollContainerRef}
-            onClose={handleToggleOutline}
-          />
-        )}
-
         {isPagesMode ? (
           <div className="relative flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden">
             <WordEditorStage
@@ -944,7 +935,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             <div
               data-no-print="true"
               data-testid="article-pages-zoom-pill"
-              className="absolute right-4 bottom-4 z-30 flex items-center gap-1 rounded-full border border-border bg-card/95 px-2 py-1 text-[11.5px] shadow-[var(--shadow-popover)] backdrop-blur-xs select-none"
+              className={`absolute bottom-4 z-20 flex items-center gap-1 rounded-full border border-border bg-white/95 dark:bg-card/95 px-2 py-1 text-[11.5px] shadow-[var(--shadow-popover)] backdrop-blur-xs select-none transition-[right] duration-150 ${
+                outlineOpen ? 'right-[256px]' : 'right-4'
+              }`}
             >
               <span className="px-1.5 text-muted-foreground tabular-nums">
                 {currentPage} / {paginatedPageCount}
@@ -1012,6 +1005,15 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             onDismissContextMenu={() => setContextMenu(null)}
             onOpenContextMenu={setContextMenu}
             onCommitMeta={onCommitMeta}
+          />
+        )}
+
+        {outlineOpen && (
+          <ArticleOutlineSidebar
+            editor={editor}
+            revisionTick={selectionTick}
+            scrollContainerRef={scrollContainerRef}
+            onClose={handleToggleOutline}
           />
         )}
       </div>

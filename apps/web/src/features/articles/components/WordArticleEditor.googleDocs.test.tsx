@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useEditor, type Editor } from '@tiptap/react';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -71,20 +71,42 @@ const SAMPLE_ARTICLE: ArticleDocument = {
   updatedAt: '2026-12-30T00:00:00.000Z',
 };
 
-function ToolbarAndOutlineHarness({ onReady }: { onReady: (ed: Editor) => void }) {
+const LONG_ARTICLE_CONTENT = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: '第一章 源流' }] },
+    ...Array.from({ length: 18 }, (_, i) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text: `源流正文段落 ${i + 1}：清河张氏，源自挥公，世系绵延。` }],
+    })),
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '第一节 迁徙' }] },
+    ...Array.from({ length: 24 }, (_, i) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text: `迁徙正文段落 ${i + 1}：自北而南，播迁四海，枝繁叶茂。` }],
+    })),
+  ],
+};
+
+function ToolbarAndOutlineHarness({
+  content = SAMPLE_ARTICLE.contentJson,
+  onReady,
+}: {
+  content?: Record<string, unknown>;
+  onReady: (ed: Editor) => void;
+}) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [outlineOpen, setOutlineOpen] = useState(true);
   const [tick, setTick] = useState(0);
   const editor = useEditor({
     extensions: createArticleExtensions({ withPagination: false }),
-    content: SAMPLE_ARTICLE.contentJson,
+    content,
     onCreate: ({ editor: ed }) => onReady(ed),
     onSelectionUpdate: () => setTick((t) => t + 1),
     onTransaction: () => setTick((t) => t + 1),
   });
 
   return (
-    <div style={{ width: 1200, height: 600, display: 'flex', flexDirection: 'column' }}>
+    <div style={{ width: 1200, height: 500, display: 'flex', flexDirection: 'column' }}>
       <WordToolbar
         editor={editor}
         isPreview={false}
@@ -93,7 +115,14 @@ function ToolbarAndOutlineHarness({ onReady }: { onReady: (ed: Editor) => void }
         onToggleOutline={() => setOutlineOpen((v) => !v)}
         onOpenImageLibrary={() => {}}
       />
-      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+      <div style={{ position: 'relative', flex: 1, display: 'flex', minHeight: 0 }}>
+        <div
+          ref={scrollRef}
+          data-testid="harness-scroll-container"
+          style={{ flex: 1, overflowY: 'auto', padding: '16px 32px' }}
+        >
+          <EditorContent editor={editor} />
+        </div>
         {outlineOpen && (
           <ArticleOutlineSidebar
             editor={editor}
@@ -102,28 +131,42 @@ function ToolbarAndOutlineHarness({ onReady }: { onReady: (ed: Editor) => void }
             onClose={() => setOutlineOpen(false)}
           />
         )}
-        <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto' }} />
       </div>
     </div>
   );
 }
 
-async function waitForPaint() {
-  await new Promise((r) => setTimeout(r, 250));
+async function waitForPaint(ms = 250) {
+  await new Promise((r) => setTimeout(r, ms));
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
-describe('Google Docs single-row toolbar, page setup & outline (ADR-0220)', () => {
-  it('renders single-row toolbar cleanly, steps font size, toggles task list, and shows outline items', async () => {
+describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR-0220)', () => {
+  it('renders white single-row toolbar with code block & clear formatting, right drawer outline, and top-aligned jump', async () => {
     let editorRef: Editor | null = null;
     const { container, unmount } = await render(
-      <ToolbarAndOutlineHarness onReady={(ed) => (editorRef = ed)} />,
+      <ToolbarAndOutlineHarness
+        content={LONG_ARTICLE_CONTENT}
+        onReady={(ed) => (editorRef = ed)}
+      />,
     );
     await waitForPaint();
 
+    // White toolbar background & single-row height
+    const toolbar = container.querySelector('[data-testid="word-editor-toolbar"]') as HTMLElement;
+    expect(getComputedStyle(toolbar).backgroundColor).toBe('rgb(255, 255, 255)');
     const mainRow = container.querySelector('[data-testid="word-toolbar-main-row"]') as HTMLElement;
     expect(mainRow).not.toBeNull();
     expect(Math.round(mainRow.getBoundingClientRect().height)).toBeLessThanOrEqual(48);
+
+    // Outline is rendered as a right-side floating drawer
+    const outlineAside = container.querySelector('[data-testid="article-outline-sidebar"]') as HTMLElement;
+    expect(outlineAside).not.toBeNull();
+    expect(outlineAside.getAttribute('data-drawer-side')).toBe('right');
+    const scrollEl = container.querySelector('[data-testid="harness-scroll-container"]') as HTMLElement;
+    expect(Math.round(outlineAside.getBoundingClientRect().right)).toBe(
+      Math.round(scrollEl.getBoundingClientRect().right),
+    );
 
     // Outline lists H1 and H2
     const outlineItems = container.querySelectorAll('[data-testid^="article-outline-item-"]');
@@ -131,9 +174,25 @@ describe('Google Docs single-row toolbar, page setup & outline (ADR-0220)', () =
     expect(outlineItems[0].textContent).toContain('第一章 源流');
     expect(outlineItems[1].textContent).toContain('第一节 迁徙');
 
-    // Clicking outline item moves selection inside that heading
+    // Clicking second outline item scrolls that heading to the TOP of the scroll container (~16px), not middle
     await userEvent.click(outlineItems[1] as HTMLElement);
+    await waitForPaint(500);
     expect(editorRef!.isActive('heading', { level: 2 })).toBe(true);
+    const h2 = container.querySelector('h2') as HTMLElement;
+    const offsetFromTop =
+      h2.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+    expect(offsetFromTop).toBeGreaterThanOrEqual(0);
+    expect(offsetFromTop).toBeLessThanOrEqual(48);
+
+    // Code block & clear formatting buttons live directly on the single-row toolbar
+    const codeBlockBtn = container.querySelector('[data-testid="word-toolbar-code-block-btn"]') as HTMLElement;
+    const clearFmtBtn = container.querySelector('[data-testid="word-toolbar-clear-format-btn"]') as HTMLElement;
+    expect(codeBlockBtn).not.toBeNull();
+    expect(clearFmtBtn).not.toBeNull();
+    await userEvent.click(codeBlockBtn);
+    expect(editorRef!.isActive('codeBlock')).toBe(true);
+    await userEvent.click(codeBlockBtn);
+    expect(editorRef!.isActive('codeBlock')).toBe(false);
 
     // Toggle task list
     const taskBtn = container.querySelector('[data-testid="word-toolbar-task-list-btn"]') as HTMLElement;
@@ -146,10 +205,36 @@ describe('Google Docs single-row toolbar, page setup & outline (ADR-0220)', () =
     await userEvent.click(incBtn);
     expect(editorRef!.getAttributes('textStyle')?.fontSize).toBe('32px');
 
+    // Clear formatting clears fontSize mark
+    await userEvent.click(clearFmtBtn);
+    expect(editorRef!.getAttributes('textStyle')?.fontSize).toBeUndefined();
+
+    // Format painter captures bold+color from source and applies on mouseup over target selection
+    editorRef!
+      .chain()
+      .focus()
+      .setTextSelection({ from: 1, to: 4 })
+      .setBold()
+      .setColor('#991B1B')
+      .run();
+    const painterBtn = container.querySelector('[data-testid="word-toolbar-format-painter-btn"]') as HTMLElement;
+    await userEvent.click(painterBtn);
+    expect(painterBtn.getAttribute('data-painter-mode')).toBe('once');
+
+    // Simulate user dragging/selecting a target range inside the editor and releasing mouse
+    editorRef!.chain().focus().setTextSelection({ from: 10, to: 14 }).run();
+    editorRef!.view.dom.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    await waitForPaint(100);
+
+    expect(editorRef!.isActive('bold')).toBe(true);
+    expect(editorRef!.getAttributes('textStyle')?.color).toBe('#991B1B');
+    expect(painterBtn.getAttribute('data-painter-mode')).toBe('off');
+
     await unmount();
   });
 
-  it('switches WordArticleEditor from pageless to standalone landscape pages mode via Page Setup dialog', async () => {
+  it('switches WordArticleEditor from pageless to standalone landscape pages mode with preview-matched background', async () => {
     window.localStorage.clear();
     const { container, unmount } = await render(
       <div style={{ width: 1280, height: 860, display: 'flex', flexDirection: 'column' }}>
@@ -192,6 +277,15 @@ describe('Google Docs single-row toolbar, page setup & outline (ADR-0220)', () =
     expect(paper.getAttribute('data-standalone-paper')).toBe('true');
     // No book Banxin overlay in standalone article editor
     expect(container.querySelector('[data-banxin-page]')).toBeNull();
+
+    // Outer pages stage background matches preview canvas var(--lineage-canvas-bg)
+    const stageScrollEl = paper.parentElement!.parentElement as HTMLElement;
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--lineage-canvas-bg)';
+    document.body.appendChild(probe);
+    const previewBg = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(getComputedStyle(stageScrollEl).backgroundColor).toBe(previewBg);
 
     const prose = container.querySelector('.ProseMirror') as HTMLElement;
     expect(prose.classList.contains('article-word-prose')).toBe(true);

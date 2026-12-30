@@ -32,6 +32,7 @@ import {
   AlignRight,
   Bold,
   ChevronUp,
+  Code2,
   Columns3,
   ExternalLink,
   Image as ImageIcon,
@@ -44,7 +45,7 @@ import {
   MoreHorizontal,
   PaintRoller,
   Palette,
-  PanelLeft,
+  PanelRight,
   Pilcrow,
   Plus,
   Quote,
@@ -98,8 +99,8 @@ const ToolbarButton = React.forwardRef<HTMLButtonElement, ToolbarButtonProps>(
         disabled
           ? 'opacity-35 cursor-not-allowed text-muted-foreground'
           : active
-            ? 'bg-[var(--surface-active)] text-primary font-semibold cursor-pointer'
-            : 'text-foreground/75 hover:text-foreground hover:bg-[var(--surface-hover)] cursor-pointer'
+            ? 'bg-black/[0.06] dark:bg-white/10 text-foreground font-semibold cursor-pointer'
+            : 'text-foreground/75 hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.06] cursor-pointer'
       } ${className}`}
       {...rest}
     >
@@ -160,20 +161,66 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
     capturedFormatRef.current = null;
   }, []);
 
-  // Apply format on mouseup in editor while painter is active
+  // Apply format after mouseup inside editor while painter is active.
+  // Defer by a macrotask so ProseMirror finishes syncing the native DOM selection
+  // into editor.state.selection before applyTextFormat reads it.
   useEffect(() => {
     if (!editor || editor.isDestroyed || painterMode === 'off') return;
     const dom = editor.view.dom;
     dom.classList.add('puwen-format-painter-active');
 
-    const handleMouseUp = () => {
-      const fmt = capturedFormatRef.current;
-      if (!fmt || !editor || editor.isDestroyed) return;
-      if (editor.state.selection.empty) return;
-      applyTextFormat(editor, fmt);
-      if (painterMode === 'once') {
-        exitFormatPainter();
+    let pointerDownInEditor = false;
+    let applyTimer: number | null = null;
+
+    const handleMouseDown = () => {
+      pointerDownInEditor = true;
+    };
+
+    const handleMouseUp = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      const endedInEditor = Boolean(target && dom.contains(target));
+      if (!pointerDownInEditor && !endedInEditor) return;
+      pointerDownInEditor = false;
+
+      if (applyTimer !== null) {
+        window.clearTimeout(applyTimer);
       }
+      applyTimer = window.setTimeout(() => {
+        applyTimer = null;
+        const fmt = capturedFormatRef.current;
+        if (!fmt || !editor || editor.isDestroyed) return;
+
+        // Fallback: if ProseMirror hasn't synced a non-collapsed DOM selection yet,
+        // map the DOM range into ProseMirror positions directly.
+        if (editor.state.selection.empty) {
+          const domSel = window.getSelection();
+          if (
+            domSel &&
+            !domSel.isCollapsed &&
+            domSel.anchorNode &&
+            domSel.focusNode &&
+            dom.contains(domSel.anchorNode) &&
+            dom.contains(domSel.focusNode)
+          ) {
+            try {
+              const p1 = editor.view.posAtDOM(domSel.anchorNode, domSel.anchorOffset);
+              const p2 = editor.view.posAtDOM(domSel.focusNode, domSel.focusOffset);
+              const from = Math.min(p1, p2);
+              const to = Math.max(p1, p2);
+              if (to > from) {
+                editor.commands.setTextSelection({ from, to });
+              }
+            } catch {
+              // Ignore DOM-to-pos mapping errors on transient nodes
+            }
+          }
+        }
+
+        const applied = applyTextFormat(editor, fmt);
+        if (applied && painterMode === 'once') {
+          exitFormatPainter();
+        }
+      }, 0);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -182,11 +229,16 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
       }
     };
 
-    dom.addEventListener('mouseup', handleMouseUp);
+    dom.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mouseup', handleMouseUp);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      if (applyTimer !== null) {
+        window.clearTimeout(applyTimer);
+      }
       dom.classList.remove('puwen-format-painter-active');
-      dom.removeEventListener('mouseup', handleMouseUp);
+      dom.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mouseup', handleMouseUp);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [editor, painterMode, exitFormatPainter]);
@@ -405,7 +457,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
     <div
       data-no-print="true"
       data-testid="word-editor-toolbar"
-      className="border-b border-border/80 bg-[var(--article-chrome-bg)] shrink-0 z-20 select-none"
+      className="border-b border-border/80 bg-white dark:bg-card shrink-0 z-20 select-none"
     >
       {/* Single-row minimalist toolbar (Google Docs style, ADR-0220) */}
       <div
@@ -417,21 +469,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             data-testid="word-toolbar-center-cluster"
             className="flex w-max items-center gap-0.5 shrink-0"
           >
-            {/* Optional left-most Outline Toggle (standalone article editor only) */}
-            {showOutlineToggle && (
-              <>
-                <ToolbarButton
-                  title={outlineOpen ? '隐藏大纲' : '显示大纲'}
-                  active={outlineOpen}
-                  data-testid="word-toolbar-outline-btn"
-                  onClick={onToggleOutline}
-                >
-                  <PanelLeft size={15} />
-                </ToolbarButton>
-                <MiniDivider />
-              </>
-            )}
-
             {/* Group 1: Undo / Redo / Format Painter */}
             <ToolbarButton
               title="撤销 (Ctrl+Z)"
@@ -524,8 +561,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                     onClick={() => handleHeadingChange(item.value)}
                     className={`h-7 min-w-7 px-1.5 rounded-md flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                       isActive
-                        ? 'bg-[var(--surface-active)] text-primary font-semibold'
-                        : 'text-foreground/75 hover:bg-[var(--surface-hover)] hover:text-foreground'
+                        ? 'bg-black/[0.06] dark:bg-white/10 text-foreground font-semibold'
+                        : 'text-foreground/75 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] hover:text-foreground'
                     }`}
                   >
                     {item.value === 'p' ? (
@@ -564,6 +601,15 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             >
               <Strikethrough size={15} />
             </ToolbarButton>
+            <ToolbarButton
+              title="清除格式"
+              data-testid="word-toolbar-clear-format-btn"
+              onClick={() => {
+                if (editor) clearEditorFormatting(editor);
+              }}
+            >
+              <RemoveFormatting size={15} />
+            </ToolbarButton>
 
             <MiniDivider />
 
@@ -600,6 +646,14 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               onClick={() => editor?.chain().focus().toggleBlockquote().run()}
             >
               <Quote size={15} />
+            </ToolbarButton>
+            <ToolbarButton
+              title="代码块"
+              active={editor?.isActive('codeBlock')}
+              data-testid="word-toolbar-code-block-btn"
+              onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+            >
+              <Code2 size={15} />
             </ToolbarButton>
 
             {/* Inline Link Popover */}
@@ -785,14 +839,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                       }}
                     >
                       <Minus size={14} />
-                    </ToolbarButton>
-                    <ToolbarButton
-                      title="清除格式"
-                      onClick={() => {
-                        if (editor) clearEditorFormatting(editor);
-                      }}
-                    >
-                      <RemoveFormatting size={14} />
                     </ToolbarButton>
                   </div>
                 </div>
@@ -989,9 +1035,19 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           </div>
         </div>
 
-        {(toolbarTrailingSlot || onCollapseToolbar) && (
+        {(showOutlineToggle || toolbarTrailingSlot || onCollapseToolbar) && (
           <div className="flex items-center gap-1 pl-1.5 border-l border-border/80 shrink-0">
             {toolbarTrailingSlot}
+            {showOutlineToggle && (
+              <ToolbarButton
+                title={outlineOpen ? '隐藏大纲' : '显示大纲'}
+                active={outlineOpen}
+                data-testid="word-toolbar-outline-btn"
+                onClick={onToggleOutline}
+              >
+                <PanelRight size={15} />
+              </ToolbarButton>
+            )}
             {onCollapseToolbar && (
               <ToolbarButton
                 title="收起工具栏"
@@ -1009,7 +1065,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
       {isInTable && (
         <div
           data-testid="word-table-subbar"
-          className="border-t border-border/70 bg-[var(--surface-subtle)]/80 px-3 py-1 flex items-center justify-center gap-1 overflow-x-auto no-scrollbar"
+          className="border-t border-border/70 bg-white dark:bg-card px-3 py-1 flex items-center justify-center gap-1 overflow-x-auto no-scrollbar"
         >
           <span className="text-[12px] font-medium text-muted-foreground mr-1 shrink-0">
             表格操作

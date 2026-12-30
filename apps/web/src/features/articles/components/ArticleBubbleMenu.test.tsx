@@ -139,11 +139,12 @@ async function clickButtonByText(root: ParentNode, text: string): Promise<void> 
 }
 
 describe('ArticleBubbleMenu interactive formatting', () => {
-  it('replicates NocoDB bubble menu: inline marks, boxed A color, code block, H1-H3 toggle, quote/lists, no 正文, and reserved comment & AI slots', async () => {
+  it('does not show a floating selection bubble menu and provides code block + clear formatting on the single-row toolbar', async () => {
     let editorRef: Editor | null = null;
     const { unmount } = await render(
       <StrictMode>
         <BubbleMenuHarness
+          withToolbar
           onReady={(ed) => {
             editorRef = ed;
           }}
@@ -155,147 +156,21 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     expect(editorRef).not.toBeNull();
     const editor = editorRef!;
 
+    // Selecting text should NOT mount or display a floating bubble menu
     editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
+    await waitForBubbleMenuHidden();
+    expect(document.querySelector('[data-tippy-root] .tippy-box')).toBeNull();
 
-    // 1. Bold / Italic / Underline / Strike
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="粗体 (Ctrl+B)"]'));
-    expect(editor.isActive('bold')).toBe(true);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="斜体 (Ctrl+I)"]'));
-    expect(editor.isActive('italic')).toBe(true);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="下划线 (Ctrl+U)"]'));
-    expect(editor.isActive('underline')).toBe(true);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="删除线"]'));
-    expect(editor.isActive('strike')).toBe(true);
-
-    // 2. Text color (boxed A trigger)
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="文字颜色"]'));
-    const redBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="朱砂红"]');
-    await userEvent.click(redBtn);
-    expect(editor.getAttributes('textStyle').color).toBe('#991B1B');
-
-    // 3. Block transforms: H2 toggle ON and toggle OFF back to paragraph (no 正文 button)
-    expect(document.querySelector('[data-testid="article-bubble-menu"] button[aria-label="正文"]')).toBeNull();
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="标题 2"]'));
-    expect(editor.isActive('heading', { level: 2 })).toBe(true);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="标题 2"]'));
-    expect(editor.isActive('heading')).toBe(false);
-    expect(editor.isActive('paragraph')).toBe(true);
-
-    // 4. Quote & Bullet List
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="引用块"]'));
-    expect(editor.isActive('blockquote')).toBe(true);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="引用块"]'));
-    expect(editor.isActive('blockquote')).toBe(false);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="无序列表"]'));
-    expect(editor.isActive('bulletList')).toBe(true);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="无序列表"]'));
-    expect(editor.isActive('bulletList')).toBe(false);
-
-    // 5. Task List (toggle + interactive checkbox)
-    const taskBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-task-list-btn"]');
-    expect(taskBtn.disabled).toBe(false);
-    await userEvent.click(taskBtn);
-    expect(editor.isActive('taskList')).toBe(true);
-    const checkbox = await waitForSelector<HTMLInputElement>('ul[data-type="taskList"] input[type="checkbox"]');
-    await userEvent.click(checkbox);
-    expect(editor.getAttributes('taskItem').checked).toBe(true);
-    // Toggle off back to paragraph
-    editor.chain().focus().setTextSelection({ from: 3, to: 7 }).run();
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-task-list-btn"]'));
-    expect(editor.isActive('taskList')).toBe(false);
-
-    // 6. Insert Link popover (apply + unset)
-    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
-    const linkBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-btn"]');
-    expect(linkBtn.disabled).toBe(false);
-    await userEvent.click(linkBtn);
-    const linkInput = await waitForSelector<HTMLInputElement>('[data-testid="bubble-link-popover"] input[aria-label="链接地址"]');
-    await userEvent.fill(linkInput, 'yunpu.example.com/genealogy');
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-popover"] button[aria-label="应用链接"]'));
-    expect(editor.isActive('link')).toBe(true);
-    expect(editor.getAttributes('link').href).toBe('https://yunpu.example.com/genealogy');
-
-    // Remove link via popover
-    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-btn"]'));
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('[data-testid="bubble-link-popover"] button[aria-label="移除链接"]'));
-    expect(editor.isActive('link')).toBe(false);
-
-    // 7. Code Block
-    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="代码块"]'));
+    // Code block toggle lives directly in the single-row toolbar
+    const codeBlockBtn = await waitForSelector<HTMLButtonElement>(
+      '[data-testid="word-toolbar-code-block-btn"]',
+    );
+    await userEvent.click(codeBlockBtn);
     expect(editor.isActive('codeBlock')).toBe(true);
-
-    await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="代码块"]'));
+    await userEvent.click(codeBlockBtn);
     expect(editor.isActive('codeBlock')).toBe(false);
 
-    // 8. Reserved Comment & AI writing slots remain disabled
-    const commentBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-comment-btn"]');
-    expect(commentBtn.disabled).toBe(true);
-    const aiBtn = await waitForSelector<HTMLButtonElement>('[data-testid="bubble-ai-writing-btn"]');
-    expect(aiBtn.disabled).toBe(true);
-
     unmount();
-  });
-
-  it('hides bubble menu when switching into preview mode and restores it in edit mode', async () => {
-    let editorRef: Editor | null = null;
-    const screen = await render(
-      <StrictMode>
-        <BubbleMenuHarness
-          isPreview={false}
-          onReady={(ed) => {
-            editorRef = ed;
-          }}
-        />
-      </StrictMode>,
-    );
-
-    await waitForSelector('.article-word-prose');
-    const editor = editorRef!;
-
-    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
-    await waitForSelector<HTMLButtonElement>('button[aria-label="粗体 (Ctrl+B)"]');
-
-    await screen.rerender(
-      <StrictMode>
-        <BubbleMenuHarness
-          isPreview={true}
-          onReady={(ed) => {
-            editorRef = ed;
-          }}
-        />
-      </StrictMode>,
-    );
-
-    editor.commands.setTextSelection({ from: 2, to: 6 });
-    await waitForBubbleMenuHidden();
-
-    // Return to edit mode and verify bubble menu works again
-    await screen.rerender(
-      <StrictMode>
-        <BubbleMenuHarness
-          isPreview={false}
-          onReady={(ed) => {
-            editorRef = ed;
-          }}
-        />
-      </StrictMode>,
-    );
-
-    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
-    const boldBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="粗体 (Ctrl+B)"]');
-    await userEvent.click(boldBtn);
-    expect(editor.isActive('bold')).toBe(true);
-
-    screen.unmount();
   });
 
   it('clears first-line 2-char indent from WordToolbar clear formatting and syncs indent selector', async () => {
@@ -330,7 +205,7 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     expect(indentSelect.textContent).toContain('首行 2 字');
 
     const toolbarClearBtn = await waitForSelector<HTMLButtonElement>(
-      '[data-testid="word-toolbar-more-popover"] button[aria-label="清除格式"]',
+      '[data-testid="word-toolbar-clear-format-btn"]',
     );
     await userEvent.click(toolbarClearBtn);
 
@@ -509,15 +384,16 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     expect(blockLineHeights).toEqual(['1.35', '1.35', '1.35']);
     await expect.poll(() => toolbarLineHeight.textContent).toContain('行距 1.35');
 
-    // Close `···`, re-select across all blocks, wait a frame for focus settle, then reopen `···` cleanly
+    // Close `···`, wait for unmount so Radix close animation never races reopen, then re-select & reopen cleanly
     if (document.querySelector('[data-testid="word-toolbar-more-popover"]')) {
       await userEvent.click(toolbarMoreBtn);
+      await expect.poll(() => document.querySelector('[data-testid="word-toolbar-more-popover"]')).toBeNull();
     }
     editor.chain().focus().setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 }).run();
     await new Promise((r) => requestAnimationFrame(r));
     await userEvent.click(toolbarMoreBtn);
     const toolbarLineHeight2 = await waitForSelector<HTMLButtonElement>(
-      '[data-testid="word-toolbar-more-popover"] button[aria-label="行距"]',
+      '[data-testid="word-toolbar-more-popover"][data-state="open"] button[aria-label="行距"]',
     );
     await userEvent.click(toolbarLineHeight2);
     const listbox2 = await waitForSelector<HTMLElement>('[role="listbox"][aria-label="行距"]');

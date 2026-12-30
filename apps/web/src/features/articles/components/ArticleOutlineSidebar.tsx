@@ -13,12 +13,16 @@ export interface ArticleOutlineSidebarProps {
   onClose: () => void;
 }
 
+const OUTLINE_TOP_PADDING_PX = 16;
+
 function findHeadingElement(
   editor: Editor,
   item: ArticleOutlineItem,
 ): HTMLElement | null {
   try {
-    const domAtPos = editor.view.domAtPos(Math.min(item.pos + 1, editor.state.doc.content.size));
+    const domAtPos = editor.view.domAtPos(
+      Math.min(item.pos + 1, editor.state.doc.content.size),
+    );
     const node = domAtPos.node;
     const el =
       node.nodeType === Node.ELEMENT_NODE
@@ -44,6 +48,12 @@ const INDENT_CLASS: Record<1 | 2 | 3, string> = {
   3: 'pl-9 text-muted-foreground',
 };
 
+/**
+ * 右侧浮动抽屉式文档大纲（ADR-0220）：
+ * - 覆盖在编辑画布右侧，不挤压中间纸张与正文居中排版；
+ * - 点击条目平滑滚动至滚动容器顶部（留 16px 呼吸间距），不误滚外层容器；
+ * - 支持按 Esc 或关闭按钮收起。
+ */
 export const ArticleOutlineSidebar: React.FC<ArticleOutlineSidebarProps> = ({
   editor,
   revisionTick,
@@ -58,6 +68,17 @@ export const ArticleOutlineSidebar: React.FC<ArticleOutlineSidebarProps> = ({
     return extractEditorOutline(editor.state.doc);
   }, [editor, revisionTick]);
 
+  // Close drawer on Escape
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   // Keep active heading synced as the user scrolls the article canvas
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -67,7 +88,7 @@ export const ArticleOutlineSidebar: React.FC<ArticleOutlineSidebarProps> = ({
 
     const updateActive = () => {
       if (!editor || editor.isDestroyed) return;
-      const containerTop = container.getBoundingClientRect().top + 56;
+      const containerTop = container.getBoundingClientRect().top + 48;
       let nextActive: string | null = items[0]?.id ?? null;
       for (const item of items) {
         const el = findHeadingElement(editor, item);
@@ -91,7 +112,24 @@ export const ArticleOutlineSidebar: React.FC<ArticleOutlineSidebarProps> = ({
     setActiveId(item.id);
     const el = findHeadingElement(editor, item);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const container = scrollContainerRef.current;
+      if (container) {
+        const containerRect = container.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const nextScrollTop = Math.max(
+          0,
+          container.scrollTop +
+            (elRect.top - containerRect.top) -
+            OUTLINE_TOP_PADDING_PX,
+        );
+        if (typeof container.scrollTo === 'function') {
+          container.scrollTo({ top: nextScrollTop, behavior: 'smooth' });
+        } else {
+          container.scrollTop = nextScrollTop;
+        }
+      } else {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
       el.classList.remove('puwen-outline-flash');
       void el.offsetWidth;
       el.classList.add('puwen-outline-flash');
@@ -107,8 +145,9 @@ export const ArticleOutlineSidebar: React.FC<ArticleOutlineSidebarProps> = ({
     <aside
       data-no-print="true"
       data-testid="article-outline-sidebar"
+      data-drawer-side="right"
       aria-label="文档大纲"
-      className="flex h-full w-[220px] shrink-0 flex-col border-r border-border bg-card min-h-0 select-none"
+      className="absolute inset-y-0 right-0 z-30 flex h-full w-[240px] flex-col border-l border-border bg-white dark:bg-card shadow-[var(--shadow-popover)] min-h-0 select-none"
     >
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/60 px-3">
         <span className="text-[12.5px] font-semibold text-foreground">大纲</span>
@@ -118,7 +157,7 @@ export const ArticleOutlineSidebar: React.FC<ArticleOutlineSidebarProps> = ({
           title="关闭大纲"
           data-testid="article-outline-close-btn"
           onClick={onClose}
-          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground"
+          className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.06] hover:text-foreground"
         >
           <X size={14} />
         </button>
@@ -148,8 +187,8 @@ export const ArticleOutlineSidebar: React.FC<ArticleOutlineSidebarProps> = ({
                     INDENT_CLASS[item.level]
                   } ${
                     isActive
-                      ? 'bg-[var(--surface-active)] text-primary font-semibold'
-                      : 'hover:bg-[var(--surface-hover)] hover:text-foreground'
+                      ? 'bg-black/[0.06] dark:bg-white/10 text-foreground font-semibold'
+                      : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06] hover:text-foreground'
                   }`}
                 >
                   <span className="truncate">{item.text}</span>

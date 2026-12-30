@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import {
-  BookOpen,
+  ArrowLeft,
   Check,
   Copy,
   Download,
+  Eye,
   FileCode2,
   FileText,
   Loader2,
   Maximize2,
   MoreVertical,
+  Printer,
   Settings2,
   SquarePen,
   Trash2,
@@ -60,14 +62,15 @@ export interface ArticleHeaderControlsProps {
   updatedAt?: string;
   isSaving?: boolean;
   readOnly: boolean;
+  isPreview?: boolean;
   fontPreset: FlowEditorFontPreset;
   onChangeFontPreset: (preset: FlowEditorFontPreset) => void;
   fullWidth: boolean;
   onToggleFullWidth: () => void;
   onOpenPageSetup: () => void;
-  onPreviewTypeset: () => void;
-  onPrintPdf: () => void;
-  pdfExporting: boolean;
+  onPreview: () => void;
+  onExitPreview?: () => void;
+  onPrint: () => void;
   onExportMarkdown: () => void;
   onExportHtml: () => void;
   onEditMeta?: () => void;
@@ -82,14 +85,15 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
   updatedAt,
   isSaving = false,
   readOnly,
+  isPreview = false,
   fontPreset,
   onChangeFontPreset,
   fullWidth,
   onToggleFullWidth,
   onOpenPageSetup,
-  onPreviewTypeset,
-  onPrintPdf,
-  pdfExporting,
+  onPreview,
+  onExitPreview,
+  onPrint,
   onExportMarkdown,
   onExportHtml,
   onEditMeta,
@@ -113,6 +117,43 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
       },
     );
   };
+
+  if (isPreview) {
+    return (
+      <div
+        data-no-print="true"
+        data-testid="article-header-controls"
+        data-preview-mode="true"
+        className="flex shrink-0 items-center gap-1.5 select-none"
+      >
+        {!readOnly && onExitPreview && (
+          <button
+            type="button"
+            title="返回编辑"
+            aria-label="返回编辑"
+            data-testid="article-exit-preview-btn"
+            onClick={onExitPreview}
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-[var(--surface-hover)] whitespace-nowrap"
+          >
+            <ArrowLeft size={13.5} />
+            <span>返回编辑</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          title="打印或另存为 PDF"
+          aria-label="打印"
+          data-testid="article-print-btn"
+          onClick={onPrint}
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-primary px-2.5 text-[12px] font-medium text-primary-foreground shadow-[var(--shadow-control)] transition-opacity hover:opacity-90 whitespace-nowrap"
+        >
+          <Printer size={13.5} />
+          <span>打印</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -145,35 +186,30 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
         <span className="hidden sm:inline">页面设置</span>
       </button>
 
-      {/* 谱书版式预览 */}
+      {/* 原地只读预览（ADR-0223） */}
       <button
         type="button"
-        title="套用谱书版式在线预览"
+        title="原地只读预览"
         aria-label="预览"
-        data-testid="article-slice-preview-btn"
-        onClick={onPreviewTypeset}
+        data-testid="article-preview-btn"
+        onClick={onPreview}
         className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-primary/25 bg-[var(--accent)]/60 px-2 text-[12px] font-medium text-accent-foreground transition-colors hover:bg-[var(--accent)] whitespace-nowrap"
       >
-        <BookOpen size={13.5} />
+        <Eye size={13.5} />
         <span>预览</span>
       </button>
 
-      {/* 导出 PDF */}
+      {/* 浏览器原生打印 / 另存 PDF（ADR-0223） */}
       <button
         type="button"
-        title="套用当前谱书版式导出 PDF"
-        aria-label="PDF"
-        data-testid="article-slice-pdf-btn"
-        disabled={pdfExporting}
-        onClick={onPrintPdf}
-        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-primary px-2.5 text-[12px] font-medium text-primary-foreground shadow-[var(--shadow-control)] transition-opacity hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+        title="打印或另存为 PDF"
+        aria-label="打印"
+        data-testid="article-print-btn"
+        onClick={onPrint}
+        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-primary px-2.5 text-[12px] font-medium text-primary-foreground shadow-[var(--shadow-control)] transition-opacity hover:opacity-90 whitespace-nowrap"
       >
-        {pdfExporting ? (
-          <Loader2 size={13.5} className="animate-spin" />
-        ) : (
-          <Download size={13.5} />
-        )}
-        <span>{pdfExporting ? '导出中…' : 'PDF'}</span>
+        <Printer size={13.5} />
+        <span>打印</span>
       </button>
 
       {/* 右上角 ⋮ 更多菜单 */}
@@ -291,13 +327,6 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
               >
                 <FileCode2 size={14} className="text-muted-foreground" />
                 <span>HTML (.html)</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={onPrintPdf}
-                className="cursor-pointer gap-2 text-[13px]"
-              >
-                <Download size={14} className="text-muted-foreground" />
-                <span>PDF 排版稿 (.pdf)</span>
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>

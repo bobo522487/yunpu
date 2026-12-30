@@ -7,6 +7,7 @@ import {
   resolveEffectiveArticlePageSetup,
   resolvePagelessBackgroundPresetId,
   resolvePaperDimensionsForSetup,
+  buildArticlePrintPageCss,
   resolveStandaloneArticleSheetSpec,
   sanitizeArticlePageSetup,
   saveDefaultArticlePageSetup,
@@ -132,5 +133,24 @@ describe('articlePageSetup', () => {
     expect(spec.oddExtraMarginLeft).toBe(0);
     expect(spec.evenExtraMarginRight).toBe(0);
     expect(spec.marginLeft).toBeGreaterThan(spec.marginRight);
+  });
+
+  it('builds dynamic @media print @page CSS strictly from article pageSetup (ADR-0223 Q5)', () => {
+    const portraitCss = buildArticlePrintPageCss({
+      paperSize: 'a4',
+      orientation: 'portrait',
+      marginsMm: { top: 25, right: 20, bottom: 25, left: 30 },
+    });
+    expect(portraitCss).toContain('@media print');
+    expect(portraitCss).toContain('size: 210mm 297mm;');
+    expect(portraitCss).toContain('margin: 25mm 20mm 25mm 30mm;');
+
+    const landscapeCss = buildArticlePrintPageCss({
+      paperSize: 'b5',
+      orientation: 'landscape',
+      marginsMm: { top: 12, right: 15, bottom: 18, left: 22 },
+    });
+    expect(landscapeCss).toContain('size: 250mm 176mm;');
+    expect(landscapeCss).toContain('margin: 12mm 15mm 18mm 22mm;');
   });
 });

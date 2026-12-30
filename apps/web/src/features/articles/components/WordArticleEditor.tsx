@@ -40,6 +40,7 @@ import { ArticleOutlineSidebar } from './ArticleOutlineSidebar';
 import { ArticlePageSetupDialog } from './ArticlePageSetupDialog';
 import { useWordPaginationSync } from './useWordPaginationSync';
 import {
+  buildArticlePrintPageCss,
   resolveEffectiveArticlePageSetup,
   resolvePagelessBackgroundPresetId,
   resolveStandaloneArticleSheetSpec,
@@ -70,13 +71,6 @@ import {
   stripInlineTypographyStyles,
 } from '../domain/articleFormatting';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
-import { resolveBookHeaderMeta } from '../../books/domain/bookResolution';
-import {
-  buildSyntheticDefaultBook,
-  compileTypesetSlice,
-  downloadTypesetSlicePdf,
-} from '../../books/domain/typesetSliceCompiler';
-import { openTypesetSliceInNewTab } from '../../../store/useTypesetSlicePreviewStore';
 import {
   getArticleSheetSpecKey,
   resolveArticleSheetSpec,
@@ -164,14 +158,9 @@ function flattenMentionCandidates(
 
 export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   article,
-  familyName,
   bookName,
   volumeNo,
-  hallName,
   bookLayout,
-  activeBook,
-  projectBooks,
-  activeBookId,
   toolbarTrailingSlot,
   headerActionsHost,
   readOnly = false,
@@ -181,6 +170,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   onDeleteArticle,
 }) => {
   const viewMode = useArticleStore((s) => s.viewMode);
+  const setViewMode = useArticleStore((s) => s.setViewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
   const isPreview = readOnly || viewMode === 'preview';
 
@@ -622,87 +612,42 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     setZoom(nextZoom);
   }, [standaloneSheetSpec.pageWidth]);
 
-  const { hallName: resolvedHallName } = resolveBookHeaderMeta({
-    bookName,
-    volumeNo,
-    familyName,
-    hallName,
-  });
-
-  const [pdfExporting, setPdfExporting] = useState(false);
-
-  const effectiveSliceBook = useMemo<BookRecord>(() => {
-    if (activeBook) return activeBook;
-    return buildSyntheticDefaultBook({
-      projectId: activeProjectId || '',
-      familyName,
-      hallName,
-      layoutOverride: bookLayout ?? undefined,
-    });
-  }, [activeBook, activeProjectId, familyName, hallName, bookLayout]);
-
-  const buildArticleSlice = useCallback(
-    (bookOverride?: BookRecord) => {
-      const liveHtml = editor ? editor.getHTML() : undefined;
-      return compileTypesetSlice({
-        kind: 'article',
-        projectId: activeProjectId || '',
-        article,
-        liveHtml,
-        writingModeOverride: writingModeOverrideRef.current,
-        book: bookOverride ?? effectiveSliceBook,
-        resolvedHall: resolvedHallName,
-      });
-    },
-    [activeProjectId, article, editor, effectiveSliceBook, resolvedHallName],
-  );
-
-  const handleOpenSlicePreview = useCallback(() => {
+  const handleEnterPreview = useCallback(() => {
     flushArticleEditRef.current();
-    const liveHtml = editor ? editor.getHTML() : undefined;
-    const slice = buildArticleSlice();
-    openTypesetSliceInNewTab({
-      slice,
-      availableBooks: projectBooks,
-      selectedBookId: activeBookId ?? effectiveSliceBook.id,
-      recompileInput: {
-        kind: 'article',
-        projectId: activeProjectId || '',
-        article,
-        liveHtml,
-        writingModeOverride: writingModeOverrideRef.current,
-        resolvedHall: resolvedHallName,
-      },
-    });
-  }, [
-    editor,
-    buildArticleSlice,
-    projectBooks,
-    activeBookId,
-    effectiveSliceBook.id,
-    activeProjectId,
-    article,
-    resolvedHallName,
-  ]);
+    setViewMode('preview');
+  }, [setViewMode]);
 
-  const handlePrint = useCallback(async () => {
-    if (pdfExporting) return;
+  const handleExitPreview = useCallback(() => {
+    setViewMode('edit');
+  }, [setViewMode]);
+
+  const handlePrint = useCallback(() => {
     flushArticleEditRef.current();
-    setPdfExporting(true);
-    try {
-      const slice = buildArticleSlice();
-      const result = await downloadTypesetSlicePdf(slice, { mode: 'proof' });
-      toast.success(`已导出谱文 PDF（共 ${result.pageCount} 页）`);
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        toast.error(
-          `PDF 导出失败：${err instanceof Error ? err.message : '未知错误'}`,
-        );
-      }
-    } finally {
-      setPdfExporting(false);
+    window.print();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      setViewMode('edit');
+    };
+  }, [setViewMode]);
+
+  // Dynamically inject @media print { @page ... } strictly from this article's own pageSetup (ADR-0223 Q5)
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const styleId = 'yunpu-article-print-page-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      styleEl.setAttribute('data-testid', 'article-print-page-style');
+      document.head.appendChild(styleEl);
     }
-  }, [pdfExporting, buildArticleSlice]);
+    styleEl.textContent = buildArticlePrintPageCss(pageSetup);
+    return () => {
+      styleEl?.remove();
+    };
+  }, [pageSetup]);
 
   useEffect(() => {
     if (readOnly) {
@@ -850,6 +795,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       wordCount={liveWordCount}
       updatedAt={formattedUpdatedAt}
       readOnly={readOnly}
+      isPreview={isPreview}
       fontPreset={fontPreset}
       onChangeFontPreset={handleChangeFontPreset}
       fullWidth={
@@ -857,9 +803,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       }
       onToggleFullWidth={handleToggleFullWidth}
       onOpenPageSetup={() => setPageSetupOpen(true)}
-      onPreviewTypeset={handleOpenSlicePreview}
-      onPrintPdf={() => void handlePrint()}
-      pdfExporting={pdfExporting}
+      onPreview={handleEnterPreview}
+      onExitPreview={handleExitPreview}
+      onPrint={handlePrint}
       onExportMarkdown={handleExportMarkdown}
       onExportHtml={handleExportHtml}
       onEditMeta={onEditMeta}
@@ -875,6 +821,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       className="flex flex-1 flex-col h-full min-w-0 overflow-hidden bg-card"
       data-testid="word-article-editor"
       data-page-mode={pageSetup.mode}
+      data-preview-mode={isPreview ? 'true' : 'false'}
     >
       {/* Portal controls into WorkspaceFrame top bar when host is mounted; fallback inline bar otherwise */}
       {headerActionsHost ? (
@@ -920,7 +867,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
               readOnly={readOnly}
               bookName={bookName ?? ''}
               volumeNo={volumeNo}
-              hallName={resolvedHallName}
+              hallName=""
               articleTitle={article.title || '未命名谱文'}
               sheetSpec={standaloneSheetSpec}
               showBanxinOverlay={false}
@@ -1008,7 +955,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           />
         )}
 
-        {outlineOpen && (
+        {!isPreview && outlineOpen && (
           <ArticleOutlineSidebar
             editor={editor}
             revisionTick={selectionTick}

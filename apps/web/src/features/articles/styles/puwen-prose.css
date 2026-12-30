@@ -833,13 +833,12 @@
 }
 
 @media print {
-  @page {
-    size: A4 portrait;
-    margin: 8mm;
-  }
-
+  /* @page size/orientation/margins are injected dynamically per article (ADR-0223 Q5). */
+  html,
   body {
     background: #ffffff !important;
+    height: auto !important;
+    overflow: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -847,8 +846,42 @@
   [data-no-print='true'],
   aside[data-panel='mini-rail'],
   header[data-slot='main-content-header'],
-  [data-testid='nc-business-sidebar-separator'] {
+  [data-testid='nc-business-sidebar-separator'],
+  [data-testid='article-pages-zoom-pill'],
+  [data-testid='article-outline-sidebar'],
+  [data-testid='word-editor-toolbar'],
+  [data-testid='article-tree-panel'],
+  [data-banxin-page] {
     display: none !important;
+  }
+
+  [data-testid='word-article-editor'],
+  [data-testid='word-article-editor'] > div,
+  [data-testid='word-article-editor'] [class*='overflow-'] {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  [data-article-paper='true'] {
+    width: auto !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    transform: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+
+  .article-word-prose,
+  .article-flow-prose {
+    background: #ffffff !important;
+    box-shadow: none !important;
+    max-width: none !important;
   }
 
   .article-word-prose .puwen-page-break {

@@ -1,5 +1,6 @@
 import { Node } from '@tiptap/core';
 import type { ArticleWritingModeOverride } from '@yunpu/shared';
+import type { ArticlePageSetup } from '../domain/articlePageSetup';
 
 export type ArticleWritingMode = 'horizontal' | 'vertical';
 export type { ArticleWritingModeOverride };
@@ -8,14 +9,16 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     articleDocument: {
       setWritingModeOverride: (override: ArticleWritingModeOverride) => ReturnType;
+      setPageSetup: (setup: ArticlePageSetup | null) => ReturnType;
     };
   }
 }
 
 /**
  * Custom TipTap root `doc` node that persists `writingModeOverride`
- * ('horizontal' | 'vertical' | null) alongside legacy `writingMode` directly
- * inside `contentJson.attrs` (zero backend schema migration required, ADR-0060 / ADR-0185).
+ * ('horizontal' | 'vertical' | null), legacy `writingMode`, and standalone
+ * `pageSetup` directly inside `contentJson.attrs` (zero backend schema
+ * migration required, ADR-0060 / ADR-0185 / ADR-0220).
  */
 export const ArticleDocument = Node.create({
   name: 'doc',
@@ -47,6 +50,11 @@ export const ArticleDocument = Node.create({
             ? { 'data-writing-mode-override': attrs.writingModeOverride }
             : {},
       },
+      pageSetup: {
+        default: null as ArticlePageSetup | null,
+        parseHTML: () => null,
+        renderHTML: () => ({}),
+      },
     };
   },
 
@@ -59,6 +67,15 @@ export const ArticleDocument = Node.create({
             tr.setDocAttribute('writingModeOverride', override);
             // 同步清除历史 legacy writingMode='vertical'，避免回退到「随版式」后被旧兜底误判为竖排覆写
             tr.setDocAttribute('writingMode', override ?? 'horizontal');
+            dispatch(tr);
+          }
+          return true;
+        },
+      setPageSetup:
+        (setup: ArticlePageSetup | null) =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            tr.setDocAttribute('pageSetup', setup);
             dispatch(tr);
           }
           return true;

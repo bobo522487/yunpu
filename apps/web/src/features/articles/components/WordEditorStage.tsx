@@ -1,6 +1,5 @@
 import React, { type CSSProperties, type RefObject } from 'react';
 import { EditorContent, type Editor } from '@tiptap/react';
-import { ArticleBubbleMenu } from './ArticleBubbleMenu';
 import type { ArticleContextMenuState } from './ArticleContextMenu';
 import { BanxinPageOverlay } from './BanxinPageOverlay';
 import type { BanxinSide } from '@/lib/banxinTypography';
@@ -33,6 +32,8 @@ interface WordEditorStageProps {
   sheetSpec?: ArticleSheetSpec;
   startPageNo?: number;
   initialBanxinSide?: BanxinSide;
+  showBanxinOverlay?: boolean;
+  pageColor?: string;
   contextMenu: ArticleContextMenuState | null;
   onDismissContextMenu: () => void;
   onOpenContextMenu: (position: ArticleContextMenuState) => void;
@@ -55,6 +56,8 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
   sheetSpec,
   startPageNo = 1,
   initialBanxinSide,
+  showBanxinOverlay = true,
+  pageColor,
   contextMenu,
   onDismissContextMenu,
   onOpenContextMenu,
@@ -77,9 +80,15 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
     : effectiveDims.marginRight + effectiveDims.oddExtraMarginRight;
   const proseTypo = resolveBookProseTypography(sheetSpec?.layoutConfig);
   const ptToCssPx = (pt: number) => `${ptToPx(pt, EDITOR_CSS_PX_PER_MM)}px`;
+  const normalizedPageColor = pageColor?.trim().toUpperCase();
+  const hasCustomPageColor =
+    Boolean(normalizedPageColor) &&
+    /^#[0-9A-F]{6}$/.test(normalizedPageColor!) &&
+    normalizedPageColor !== '#FFFFFF';
   const stageStyle = {
     ...(zoom !== 1 ? { zoom } : {}),
     width: `${effectiveDims.pageWidth}px`,
+    ...(hasCustomPageColor ? { '--puwen-page-bg': normalizedPageColor } : {}),
     ...(writingMode === 'vertical'
       ? {
           minHeight: `${computeVerticalStageHeight(
@@ -106,7 +115,7 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
     <div
       ref={scrollContainerRef}
       onScroll={onCanvasScroll}
-      className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--article-stage-bg)] py-7 px-4 sm:px-8 flex flex-col"
+      className="flex-1 min-h-0 min-w-0 overflow-auto bg-[var(--lineage-canvas-bg)] py-7 px-4 sm:px-8 flex flex-col"
     >
       {/* Unified Top-to-Bottom Paginated Book Sheets synced with active book margins & header (ADR-0128) */}
       <div
@@ -119,9 +128,14 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
         <div
           ref={stageRef}
           data-article-paper="true"
+          data-standalone-paper={!showBanxinOverlay ? 'true' : undefined}
           data-writing-mode={writingMode}
           style={stageStyle}
           className={`puwen-paginated-stage relative mx-auto ${
+            !showBanxinOverlay && writingMode === 'horizontal'
+              ? 'puwen-standalone-paper'
+              : ''
+          } ${
             isPreview ? 'cursor-default' : 'cursor-text'
           }`}
           onClick={() => {
@@ -155,24 +169,32 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
                     left: 0,
                     width: `${effectiveDims.pageWidth}px`,
                     height: `${effectiveDims.pageHeight}px`,
+                    ...(hasCustomPageColor
+                      ? { backgroundColor: normalizedPageColor }
+                      : {}),
                   }}
-                  className="bg-white dark:bg-card border border-[var(--border)] box-border"
+                  className={`${
+                    hasCustomPageColor ? '' : 'bg-white'
+                  } dark:bg-card border border-[var(--border)] ${
+                    !showBanxinOverlay ? 'shadow-[var(--shadow-card)]' : ''
+                  } box-border`}
                 />
               ))}
             </div>
           )}
-          <BanxinPageOverlay
-            pageCount={paginatedPageCount}
-            bookName={bookName}
-            volumeNo={volumeNo}
-            articleTitle={articleTitle || '未命名谱文'}
-            hallName={hallName}
-            writingMode={writingMode}
-            sheetSpec={sheetSpec}
-            startPageNo={startPageNo}
-            initialBanxinSide={initialBanxinSide}
-          />
-          {!readOnly && <ArticleBubbleMenu editor={editor} isPreview={isPreview} defaultLineHeight={proseTypo.lineHeight} />}
+          {showBanxinOverlay && (
+            <BanxinPageOverlay
+              pageCount={paginatedPageCount}
+              bookName={bookName}
+              volumeNo={volumeNo}
+              articleTitle={articleTitle || '未命名谱文'}
+              hallName={hallName}
+              writingMode={writingMode}
+              sheetSpec={sheetSpec}
+              startPageNo={startPageNo}
+              initialBanxinSide={initialBanxinSide}
+            />
+          )}
           <div
             className="relative z-10"
             style={

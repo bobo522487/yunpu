@@ -1,11 +1,11 @@
 :root {
-  --article-stage-bg: oklch(0.905 0.022 222);
-  --article-chrome-bg: oklch(0.974 0.008 222);
+  --article-stage-bg: var(--lineage-canvas-bg);
+  --article-chrome-bg: var(--card);
 }
 
 .dark {
-  --article-stage-bg: oklch(0.142 0.02 228);
-  --article-chrome-bg: oklch(0.22 0.022 228);
+  --article-stage-bg: var(--lineage-canvas-bg);
+  --article-chrome-bg: var(--card);
 }
 
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
@@ -18,7 +18,7 @@
   color: #111827;
   outline: none;
   word-break: break-word;
-  background: #ffffff;
+  background: var(--puwen-page-bg, #ffffff);
   box-sizing: border-box;
 }
 
@@ -1018,9 +1018,36 @@
   background-color: #f3f5f7;
 }
 
+.article-flow-stage[data-pageless-custom-bg='true'] {
+  background-color: var(--article-pageless-bg, #ffffff);
+}
+
 .dark .article-flow-stage[data-pageless-bg='rice'],
-.dark .article-flow-stage[data-pageless-bg='mist'] {
+.dark .article-flow-stage[data-pageless-bg='mist'],
+.dark .article-flow-stage[data-pageless-custom-bg='true'] {
   background-color: var(--card);
+}
+
+.puwen-standalone-paper .rm-with-pagination {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--border);
+}
+
+.puwen-format-painter-active {
+  cursor: crosshair !important;
+}
+
+@keyframes puwen-outline-flash-anim {
+  0% {
+    background-color: color-mix(in oklab, var(--primary) 18%, transparent);
+    border-radius: 4px;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.puwen-outline-flash {
+  animation: puwen-outline-flash-anim 1.2s ease-out;
 }
 
 .article-flow-container[data-pageless-width='wide'] {

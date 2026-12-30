@@ -362,14 +362,24 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
     // Trailing 100% right-edge handle is hidden
     expect(getComputedStyle(handles[handles.length - 1]).display).toBe('none');
 
-    // Cells use clean 1px single-line borders (no 2px double-grid black borders)
+    // Square corners, crisp 1.5px single-line black borders, no background fill or shadow (Google Docs style)
+    const tableStyle = getComputedStyle(table!);
+    expect(tableStyle.borderRadius).toBe('0px');
+    expect(tableStyle.boxShadow).toBe('none');
+
+    const headerCell = table!.querySelector('th') as HTMLElement;
+    const headerStyle = getComputedStyle(headerCell);
+    expect(headerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(headerStyle.boxShadow).toBe('none');
+
     const cell = table!.querySelector('td') as HTMLElement;
     const cellStyle = getComputedStyle(cell);
     expect(cellStyle.borderTopWidth).toBe('0px');
     expect(cellStyle.borderLeftWidth).toBe('0px');
-    expect(cellStyle.borderRightWidth).toBe('1px');
-    expect(cellStyle.borderBottomWidth).toBe('1px');
-    expect(cellStyle.borderRightColor).not.toBe('rgb(0, 0, 0)');
+    expect(cellStyle.borderRightWidth).toBe('1.5px');
+    expect(cellStyle.borderBottomWidth).toBe('1.5px');
+    expect(cellStyle.borderRightColor).toBe('rgb(0, 0, 0)');
+    expect(cellStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
     await unmount();
   });

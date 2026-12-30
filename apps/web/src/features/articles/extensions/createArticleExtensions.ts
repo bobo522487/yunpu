@@ -96,7 +96,7 @@ export function createArticleExtensions(options?: {
     InlineAnnotation,
     TablePlus.configure({
       resizable: true,
-      borderColor: 'var(--border)',
+      borderColor: 'var(--article-table-border, #000000)',
       resizeHandleStyle: {
         background: 'transparent',
         width: '9px',

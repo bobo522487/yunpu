@@ -137,21 +137,24 @@ describe('NocoDB 风格编辑态画布组件点选、样式覆盖与撤销栈（
     const sealSpec = resolveCanvasComponentSpec('back.seal')!;
     const custodySpec = resolveCanvasComponentSpec('back.custodyNote')!;
 
+    const baseLayout = makeBook().layoutConfig;
+
     // 传统预设下未显式配置时，封底郡望堂号/印章/藏书注记默认不渲染（隐藏）
-    const suLayout = { lineageStyle: 'su_vertical' as const, publishingMeta: {} };
+    const suLayout = { ...baseLayout, lineageStyle: 'su' as const, publishingMeta: {} };
     expect(isCanvasComponentHidden(eyebrowSpec, suLayout)).toBe(true);
     expect(isCanvasComponentHidden(sealSpec, suLayout)).toBe(true);
     expect(isCanvasComponentHidden(custodySpec, suLayout)).toBe(true);
 
     // 现代预设下郡望堂号与藏书注记默认可见，印章仍默认隐藏
-    const modernLayout = { lineageStyle: 'modern_double' as const, publishingMeta: {} };
+    const modernLayout = { ...baseLayout, lineageStyle: 'modern_double' as const, publishingMeta: {} };
     expect(isCanvasComponentHidden(eyebrowSpec, modernLayout)).toBe(false);
     expect(isCanvasComponentHidden(sealSpec, modernLayout)).toBe(true);
     expect(isCanvasComponentHidden(custodySpec, modernLayout)).toBe(false);
 
     // 显式开启后均可见
     const enabledLayout = {
-      lineageStyle: 'su_vertical' as const,
+      ...baseLayout,
+      lineageStyle: 'su' as const,
       publishingMeta: {
         showBackCoverHallName: true,
         showBackCoverSeal: true,

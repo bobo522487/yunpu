@@ -367,21 +367,45 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
     expect(tableStyle.borderRadius).toBe('0px');
     expect(tableStyle.boxShadow).toBe('none');
 
-    const headerCell = table!.querySelector('th') as HTMLElement;
-    const headerStyle = getComputedStyle(headerCell);
-    expect(headerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-    expect(headerStyle.boxShadow).toBe('none');
+    // tiptap-pagination-plus sets `display: contents` on `.rm-with-pagination table`,
+    // so outer top & left borders must be painted on first-row / first-column cells.
+    const rows = Array.from(table!.querySelectorAll('tr')) as HTMLElement[];
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    const firstRowCells = Array.from(rows[0].children) as HTMLElement[];
+    const secondRowCells = Array.from(rows[1].children) as HTMLElement[];
+    const expectCrispBorder = (width: string, color: string) => {
+      // Chromium snaps 1.5px borders to 1px on DPR=1 headless runners while keeping 1.5px on HiDPI displays
+      expect(['1px', '1.5px']).toContain(width);
+      expect(color).toBe('rgb(0, 0, 0)');
+    };
 
-    const cell = table!.querySelector('td') as HTMLElement;
-    const cellStyle = getComputedStyle(cell);
-    expect(cellStyle.borderTopWidth).toBe('0px');
-    expect(cellStyle.borderLeftWidth).toBe('0px');
-    // Chromium snaps 1.5px borders to 1px on DPR=1 headless runners while keeping 1.5px on HiDPI displays
-    expect(['1px', '1.5px']).toContain(cellStyle.borderRightWidth);
-    expect(['1px', '1.5px']).toContain(cellStyle.borderBottomWidth);
-    expect(cellStyle.borderRightColor).toBe('rgb(0, 0, 0)');
-    expect(cellStyle.borderBottomColor).toBe('rgb(0, 0, 0)');
-    expect(cellStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    const topLeftStyle = getComputedStyle(firstRowCells[0]);
+    expect(topLeftStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(topLeftStyle.boxShadow).toBe('none');
+    expectCrispBorder(topLeftStyle.borderTopWidth, topLeftStyle.borderTopColor);
+    expectCrispBorder(topLeftStyle.borderLeftWidth, topLeftStyle.borderLeftColor);
+    expectCrispBorder(topLeftStyle.borderRightWidth, topLeftStyle.borderRightColor);
+    expectCrispBorder(topLeftStyle.borderBottomWidth, topLeftStyle.borderBottomColor);
+
+    const topInnerStyle = getComputedStyle(firstRowCells[1]);
+    expectCrispBorder(topInnerStyle.borderTopWidth, topInnerStyle.borderTopColor);
+    expect(topInnerStyle.borderLeftWidth).toBe('0px');
+    expectCrispBorder(topInnerStyle.borderRightWidth, topInnerStyle.borderRightColor);
+    expectCrispBorder(topInnerStyle.borderBottomWidth, topInnerStyle.borderBottomColor);
+
+    const row2LeftStyle = getComputedStyle(secondRowCells[0]);
+    expect(row2LeftStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(row2LeftStyle.borderTopWidth).toBe('0px');
+    expectCrispBorder(row2LeftStyle.borderLeftWidth, row2LeftStyle.borderLeftColor);
+    expectCrispBorder(row2LeftStyle.borderRightWidth, row2LeftStyle.borderRightColor);
+    expectCrispBorder(row2LeftStyle.borderBottomWidth, row2LeftStyle.borderBottomColor);
+
+    const row2InnerStyle = getComputedStyle(secondRowCells[1]);
+    expect(row2InnerStyle.borderTopWidth).toBe('0px');
+    expect(row2InnerStyle.borderLeftWidth).toBe('0px');
+    expectCrispBorder(row2InnerStyle.borderRightWidth, row2InnerStyle.borderRightColor);
+    expectCrispBorder(row2InnerStyle.borderBottomWidth, row2InnerStyle.borderBottomColor);
+    expect(row2InnerStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
     await unmount();
   });

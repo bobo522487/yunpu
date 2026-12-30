@@ -384,9 +384,9 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     expect(blockLineHeights).toEqual(['1.35', '1.35', '1.35']);
     await expect.poll(() => toolbarLineHeight.textContent).toContain('行距 1.35');
 
-    // Close `···`, wait for unmount so Radix close animation never races reopen, then re-select & reopen cleanly
+    // Close `···` via Escape (avoids Radix trigger pointerdown+click double-toggle), wait for unmount, then re-select & reopen
     if (document.querySelector('[data-testid="word-toolbar-more-popover"]')) {
-      await userEvent.click(toolbarMoreBtn);
+      await userEvent.keyboard('{Escape}');
       await expect.poll(() => document.querySelector('[data-testid="word-toolbar-more-popover"]')).toBeNull();
     }
     editor.chain().focus().setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 }).run();

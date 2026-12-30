@@ -221,15 +221,14 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
     await userEvent.click(painterBtn);
     expect(painterBtn.getAttribute('data-painter-mode')).toBe('once');
 
-    // Simulate user dragging/selecting a target range inside the editor and releasing mouse
-    editorRef!.chain().focus().setTextSelection({ from: 10, to: 14 }).run();
+    // Simulate user dragging/selecting a target range inside the editor (mousedown -> drag select -> mouseup)
     editorRef!.view.dom.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    editorRef!.chain().focus().setTextSelection({ from: 10, to: 14 }).run();
     window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    await waitForPaint(100);
 
-    expect(editorRef!.isActive('bold')).toBe(true);
+    await expect.poll(() => editorRef!.isActive('bold')).toBe(true);
     expect(editorRef!.getAttributes('textStyle')?.color).toBe('#991B1B');
-    expect(painterBtn.getAttribute('data-painter-mode')).toBe('off');
+    await expect.poll(() => painterBtn.getAttribute('data-painter-mode')).toBe('off');
 
     await unmount();
   });

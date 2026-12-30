@@ -1,10 +1,12 @@
 :root {
   --article-stage-bg: var(--lineage-canvas-bg);
+  --article-table-border: #000000;
   --article-chrome-bg: var(--card);
 }
 
 .dark {
   --article-stage-bg: var(--lineage-canvas-bg);
+  --article-table-border: var(--border-strong);
   --article-chrome-bg: var(--card);
 }
 
@@ -178,17 +180,19 @@
 .article-word-prose th,
 .article-word-prose td {
   min-width: 1em;
-  border: 1px solid var(--border);
-  padding: 8px 12px;
+  border: 1.5px solid var(--article-table-border, #000000);
+  padding: 8px 10px;
   vertical-align: top;
   box-sizing: border-box;
   position: relative;
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .article-word-prose th {
   font-weight: 600;
   text-align: left;
-  background-color: var(--surface-subtle);
+  background-color: transparent;
 }
 
 .article-word-prose th p,
@@ -218,26 +222,30 @@
   margin: 0;
   width: 100%;
   border-collapse: collapse;
-  border-top: 1px solid var(--border);
-  border-left: 1px solid var(--border);
-  border-radius: 4px;
+  border-top: 1.5px solid var(--article-table-border, #000000);
+  border-left: 1.5px solid var(--article-table-border, #000000);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .ProseMirror table.table-plus th,
 .ProseMirror table.table-plus td {
   border-top: none !important;
   border-left: none !important;
-  border-right: 1px solid var(--border) !important;
-  border-bottom: 1px solid var(--border) !important;
-  padding: 8px 12px;
+  border-right: 1.5px solid var(--article-table-border, #000000) !important;
+  border-bottom: 1.5px solid var(--article-table-border, #000000) !important;
+  padding: 8px 10px;
+  min-height: 34px;
   vertical-align: top;
   box-sizing: border-box;
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .ProseMirror table.table-plus th {
   font-weight: 600;
   text-align: left;
-  background-color: var(--surface-subtle);
+  background-color: transparent;
 }
 
 .ProseMirror div:has(> table.table-plus) > div[contenteditable='false'] {
@@ -968,23 +976,26 @@
   overflow: hidden;
   font-size: 14px;
   line-height: 1.55;
-  border-radius: 6px;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .article-flow-prose th,
 .article-flow-prose td {
   min-width: 1em;
-  border: 1px solid var(--border);
-  padding: 8px 12px;
+  border: 1.5px solid var(--article-table-border, #000000);
+  padding: 8px 10px;
   vertical-align: top;
   box-sizing: border-box;
   position: relative;
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .article-flow-prose th {
   font-weight: 600;
   text-align: left;
-  background-color: var(--surface-subtle);
+  background-color: transparent;
 }
 
 .article-flow-prose .selectedCell:after {

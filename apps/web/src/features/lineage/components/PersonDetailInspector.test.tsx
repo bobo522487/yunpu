@@ -1,6 +1,6 @@
-import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import type { PersonDto } from '../api';
 import { PersonEventSubView } from './PersonEventSubView';
 import { PersonEventsSection } from './PersonEventsSection';
@@ -20,7 +20,16 @@ function makePerson(overrides: Partial<PersonDto> = {}): PersonDto {
     generationWord: '文',
     version: 1,
     privacyLevel: 'clan',
-    names: [{ id: 'n-1', kind: 'formal', value: '陈明远', surname: '陈', isPrimary: true, sortOrder: 0 }],
+    names: [
+      {
+        id: 'n-1',
+        kind: 'formal',
+        value: '陈明远',
+        surname: '陈',
+        isPrimary: true,
+        sortOrder: 0,
+      },
+    ],
     events: [],
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
@@ -29,51 +38,73 @@ function makePerson(overrides: Partial<PersonDto> = {}): PersonDto {
 }
 
 describe('PersonVitalsSection (ADR-0227)', () => {
-  it('shows merged 姓名 by default, hides 字辈, and only offers 男/女 gender options', () => {
-    render(
+  it('shows merged 姓名 by default, hides 字辈, and only offers 男/女 gender options', async () => {
+    const { container } = await render(
       <PersonVitalsSection
         person={makePerson({ sex: 'unknown' })}
         onSaveVitalMutation={vi.fn()}
       />,
     );
 
-    expect(screen.getByTestId('vital-name-display').textContent).toBe('陈明远');
-    expect(screen.queryByTestId('vital-input-surname')).toBeNull();
-    expect(screen.queryByTestId('vital-input-name')).toBeNull();
-    expect(screen.queryByTestId('vital-input-generation-word')).toBeNull();
-    expect(screen.queryByText('字辈')).toBeNull();
-    expect(screen.queryByTestId('vital-cell-birth')).toBeNull();
-    expect(screen.queryByTestId('vital-cell-death')).toBeNull();
-    expect(screen.queryByTestId('vital-cell-burial')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-name-display"]')?.textContent,
+    ).toBe('陈明远');
+    expect(
+      container.querySelector('[data-testid="vital-input-surname"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-input-name"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-input-generation-word"]'),
+    ).toBeNull();
+    expect(container.textContent).not.toContain('字辈');
+    expect(
+      container.querySelector('[data-testid="vital-cell-birth"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-cell-death"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-cell-burial"]'),
+    ).toBeNull();
 
-    const radios = screen.getAllByRole('radio');
-    expect(radios.map((r) => r.textContent)).toEqual(['男', '女', '在世', '已故']);
-    expect(screen.queryByText('未知')).toBeNull();
+    const radios = Array.from(container.querySelectorAll('[role="radio"]'));
+    expect(radios.map((r) => r.textContent)).toEqual([
+      '男',
+      '女',
+      '在世',
+      '已故',
+    ]);
+    expect(container.textContent).not.toContain('未知');
     expect(radios[0]?.getAttribute('aria-checked')).toBe('false');
     expect(radios[1]?.getAttribute('aria-checked')).toBe('false');
   });
 
   it('expands dual inputs on click, keeps open when moving focus between inputs, and saves on Enter', async () => {
     const onSave = vi.fn().mockResolvedValue(true);
-    render(
+    const { getByTestId, container } = await render(
       <PersonVitalsSection
         person={makePerson()}
         onSaveVitalMutation={onSave}
       />,
     );
 
-    fireEvent.click(screen.getByTestId('vital-name-display'));
-    const editor = screen.getByTestId('vital-name-editor');
-    const surnameInput = screen.getByTestId('vital-input-surname') as HTMLInputElement;
-    const nameInput = screen.getByTestId('vital-input-name') as HTMLInputElement;
+    await userEvent.click(getByTestId('vital-name-display'));
+    const surnameInput = getByTestId('vital-input-surname');
+    const nameInput = getByTestId('vital-input-name');
 
-    fireEvent.change(surnameInput, { target: { value: '林' } });
-    fireEvent.blur(editor, { relatedTarget: nameInput });
-    expect(screen.getByTestId('vital-name-editor')).toBeTruthy();
+    await userEvent.clear(surnameInput);
+    await userEvent.type(surnameInput, '林');
+    await userEvent.click(nameInput);
+
+    expect(
+      container.querySelector('[data-testid="vital-name-editor"]'),
+    ).not.toBeNull();
     expect(onSave).not.toHaveBeenCalled();
 
-    fireEvent.change(nameInput, { target: { value: '志远' } });
-    fireEvent.keyDown(nameInput, { key: 'Enter' });
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, '志远{Enter}');
 
     expect(onSave).toHaveBeenCalledTimes(1);
     const mutation = onSave.mock.calls[0]?.[0];
@@ -81,28 +112,30 @@ describe('PersonVitalsSection (ADR-0227)', () => {
     expect(mutation?.person?.generationWord).toBeUndefined();
   });
 
-  it('rolls back and collapses on Escape without saving', () => {
+  it('rolls back and collapses on Escape without saving', async () => {
     const onSave = vi.fn();
-    render(
+    const { getByTestId, container } = await render(
       <PersonVitalsSection
         person={makePerson()}
         onSaveVitalMutation={onSave}
       />,
     );
 
-    fireEvent.click(screen.getByTestId('vital-name-display'));
-    const nameInput = screen.getByTestId('vital-input-name');
-    fireEvent.change(nameInput, { target: { value: '改名' } });
-    fireEvent.keyDown(nameInput, { key: 'Escape' });
+    await userEvent.click(getByTestId('vital-name-display'));
+    const nameInput = getByTestId('vital-input-name');
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, '改名{Escape}');
 
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByTestId('vital-name-display').textContent).toBe('陈明远');
+    expect(
+      container.querySelector('[data-testid="vital-name-display"]')?.textContent,
+    ).toBe('陈明远');
   });
 });
 
 describe('PersonEventsSection (ADR-0227)', () => {
-  it('renders title 生平事件 and only shows 出生 slot when living', () => {
-    render(
+  it('renders title 生平事件 and only shows 出生 slot when living', async () => {
+    const { container } = await render(
       <PersonEventsSection
         person={makePerson({ isLiving: true })}
         events={[]}
@@ -115,14 +148,20 @@ describe('PersonEventsSection (ADR-0227)', () => {
       />,
     );
 
-    expect(screen.getByText('生平事件')).toBeTruthy();
-    expect(screen.getByTestId('vital-cell-birth')).toBeTruthy();
-    expect(screen.queryByTestId('vital-cell-death')).toBeNull();
-    expect(screen.queryByTestId('vital-cell-burial')).toBeNull();
+    expect(container.textContent).toContain('生平事件');
+    expect(
+      container.querySelector('[data-testid="vital-cell-birth"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-cell-death"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-cell-burial"]'),
+    ).toBeNull();
   });
 
-  it('shows 出生, 逝世, and 安葬 slots when deceased', () => {
-    render(
+  it('shows 出生, 逝世, and 安葬 slots when deceased', async () => {
+    const { container } = await render(
       <PersonEventsSection
         person={makePerson({ isLiving: false })}
         events={[]}
@@ -135,15 +174,21 @@ describe('PersonEventsSection (ADR-0227)', () => {
       />,
     );
 
-    expect(screen.getByTestId('vital-cell-birth')).toBeTruthy();
-    expect(screen.getByTestId('vital-cell-death')).toBeTruthy();
-    expect(screen.getByTestId('vital-cell-burial')).toBeTruthy();
+    expect(
+      container.querySelector('[data-testid="vital-cell-birth"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-cell-death"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="vital-cell-burial"]'),
+    ).not.toBeNull();
   });
 });
 
 describe('PersonEventSubView (ADR-0227)', () => {
-  it('hides category picker and shows readonly type when editing an event', () => {
-    render(
+  it('hides category picker and shows readonly type when editing an event', async () => {
+    const { container } = await render(
       <PersonEventSubView
         person={makePerson({ isLiving: false })}
         personDisplayName="陈明远"
@@ -168,20 +213,33 @@ describe('PersonEventSubView (ADR-0227)', () => {
       />,
     );
 
-    expect(screen.queryByTestId('event-group-tiles')).toBeNull();
-    expect(screen.getByTestId('event-readonly-type').textContent).toContain('教育');
+    expect(
+      container.querySelector('[data-testid="event-group-tiles"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="event-readonly-type"]')?.textContent,
+    ).toContain('教育');
   });
 
-  it('filters out death/burial when living and existing birth in create mode', () => {
-    render(
+  it('filters out death/burial when living and existing birth in create mode', async () => {
+    const { container } = await render(
       <PersonEventSubView
         person={makePerson({
           isLiving: true,
           events: [
             {
               id: 'ev-birth',
+              projectId: 'proj-1',
+              personId: 'p-1',
+              relationId: null,
               type: 'birth',
+              structuredDate: null,
+              structuredPlace: null,
+              visibility: 'clan',
+              origin: 'asserted',
               sortOrder: 0,
+              createdAt: '2026-01-01T00:00:00Z',
+              updatedAt: '2026-01-01T00:00:00Z',
             },
           ],
         })}
@@ -206,10 +264,12 @@ describe('PersonEventSubView (ADR-0227)', () => {
       />,
     );
 
-    const group = screen.getByTestId('event-group-tiles');
-    expect(group.textContent).not.toContain('出生');
-    expect(group.textContent).not.toContain('去世');
-    expect(group.textContent).not.toContain('安葬');
-    expect(group.textContent).toContain('迁葬');
+    const groupText =
+      container.querySelector('[data-testid="event-group-tiles"]')?.textContent ??
+      '';
+    expect(groupText).not.toContain('出生');
+    expect(groupText).not.toContain('去世');
+    expect(groupText).not.toContain('安葬');
+    expect(groupText).toContain('迁葬');
   });
 });

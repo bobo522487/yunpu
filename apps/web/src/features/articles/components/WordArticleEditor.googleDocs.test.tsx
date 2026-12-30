@@ -334,7 +334,7 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
     await unmount();
   });
 
-  it('renders clean 1px single-line tables with hover-only vertical resize bars (no giant black dots)', async () => {
+  it('renders crisp black single-line tables with square corners, transparent cells, and hover-only resize bars', async () => {
     let editorRef: Editor | null = null;
     const { container, unmount } = await render(
       <ToolbarAndOutlineHarness
@@ -376,9 +376,11 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
     const cellStyle = getComputedStyle(cell);
     expect(cellStyle.borderTopWidth).toBe('0px');
     expect(cellStyle.borderLeftWidth).toBe('0px');
-    expect(cellStyle.borderRightWidth).toBe('1.5px');
-    expect(cellStyle.borderBottomWidth).toBe('1.5px');
+    // Chromium snaps 1.5px borders to 1px on DPR=1 headless runners while keeping 1.5px on HiDPI displays
+    expect(['1px', '1.5px']).toContain(cellStyle.borderRightWidth);
+    expect(['1px', '1.5px']).toContain(cellStyle.borderBottomWidth);
     expect(cellStyle.borderRightColor).toBe('rgb(0, 0, 0)');
+    expect(cellStyle.borderBottomColor).toBe('rgb(0, 0, 0)');
     expect(cellStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
 
     await unmount();

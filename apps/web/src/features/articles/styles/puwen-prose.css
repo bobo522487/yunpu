@@ -209,41 +209,45 @@
 /* tiptap-table-plus: replace default 12px #353535 circular dots with sleek hover-only
    vertical resize bars (Google Docs / Notion style) and eliminate 2px double borders
    caused by grid rows. */
-.article-word-prose div:has(> table.table-plus),
-.article-flow-prose div:has(> table.table-plus) {
+.ProseMirror div:has(> table.table-plus) {
   position: relative;
   margin: 1em 0;
 }
 
-.article-word-prose table.table-plus,
-.article-flow-prose table.table-plus {
+.ProseMirror table.table-plus {
   margin: 0;
+  width: 100%;
+  border-collapse: collapse;
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   border-radius: 4px;
 }
 
-.article-word-prose table.table-plus th,
-.article-word-prose table.table-plus td,
-.article-flow-prose table.table-plus th,
-.article-flow-prose table.table-plus td {
+.ProseMirror table.table-plus th,
+.ProseMirror table.table-plus td {
   border-top: none !important;
   border-left: none !important;
   border-right: 1px solid var(--border) !important;
   border-bottom: 1px solid var(--border) !important;
   padding: 8px 12px;
+  vertical-align: top;
+  box-sizing: border-box;
 }
 
-.article-word-prose div:has(> table.table-plus) > div[contenteditable='false'],
-.article-flow-prose div:has(> table.table-plus) > div[contenteditable='false'] {
+.ProseMirror table.table-plus th {
+  font-weight: 600;
+  text-align: left;
+  background-color: var(--surface-subtle);
+}
+
+.ProseMirror div:has(> table.table-plus) > div[contenteditable='false'] {
   position: absolute !important;
   inset: 0;
   pointer-events: none;
   z-index: 4;
 }
 
-.article-word-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle,
-.article-flow-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle {
+.ProseMirror div:has(> table.table-plus) > div[contenteditable='false'] > .handle {
   pointer-events: auto;
   top: 0 !important;
   height: 100% !important;
@@ -256,8 +260,7 @@
   transition: opacity 0.14s ease;
 }
 
-.article-word-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle::after,
-.article-flow-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle::after {
+.ProseMirror div:has(> table.table-plus) > div[contenteditable='false'] > .handle::after {
   content: "";
   position: absolute;
   top: 0;
@@ -269,22 +272,18 @@
   background: color-mix(in oklab, var(--primary) 65%, transparent);
 }
 
-.article-word-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle:hover,
-.article-word-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle:active,
-.article-flow-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle:hover,
-.article-flow-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle:active {
+.ProseMirror div:has(> table.table-plus) > div[contenteditable='false'] > .handle:hover,
+.ProseMirror div:has(> table.table-plus) > div[contenteditable='false'] > .handle:active {
   opacity: 1 !important;
 }
 
 /* Hide trailing 100% right-edge handle (not an inner column divider) */
-.article-word-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle:last-child,
-.article-flow-prose div:has(> table.table-plus) > div[contenteditable='false'] > .handle:last-child {
+.ProseMirror div:has(> table.table-plus) > div[contenteditable='false'] > .handle:last-child {
   display: none !important;
 }
 
 /* Never show resize handles in preview / read-only editors */
-.article-word-prose[contenteditable='false'] div:has(> table.table-plus) > div[contenteditable='false'] > .handle,
-.article-flow-prose [contenteditable='false'] div:has(> table.table-plus) > div[contenteditable='false'] > .handle {
+.ProseMirror[contenteditable='false'] div:has(> table.table-plus) > div[contenteditable='false'] > .handle {
   display: none !important;
 }
 

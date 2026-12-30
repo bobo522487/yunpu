@@ -826,6 +826,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                   canvasActions.handleSelectCanvasComponent(null)
                 }
                 onRemoveFixedPage={handleRemoveFixedPage}
+                onBeforeBookMetaChange={canvasActions.history.recordBeforeChange}
                 onCommitComponentText={canvasActions.handleCommitComponentText}
                 onToggleComponentVisibility={
                   canvasActions.handleToggleComponentVisibility

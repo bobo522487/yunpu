@@ -124,6 +124,7 @@ interface TreeProps {
   onRename?: (id: string, name: string) => void;
   onRemove?: (id: string) => void;
   onAdd?: (id: string) => void;
+  canAdd?: (item: FlattenedItem) => boolean;
   onDuplicate?: (id: string) => void;
   collapsible?: boolean;
   removable?: boolean;
@@ -164,6 +165,7 @@ function DraggableTree({
   onRename,
   onRemove,
   onAdd,
+  canAdd,
   onDuplicate,
   collapsible,
   removable,
@@ -433,7 +435,7 @@ function DraggableTree({
         <ul className="p-0 m-0" role="tree" aria-label="可排序节点树">
           {flattenedItems.map((item) => {
             // Only show add button if allowed to have children, or if no constraint is provided
-            const showAdd = onAdd && (!canHaveChildren || canHaveChildren(item));
+            const showAdd = onAdd && (canAdd ? canAdd(item) : (!canHaveChildren || canHaveChildren(item)));
             const showEdit = onEdit && (!canEdit || canEdit(item));
 
             return (

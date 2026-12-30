@@ -1,6 +1,7 @@
 import { useEditor } from '@tiptap/react';
 import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import '@/styles/index.css';
 import '../../articles/styles/puwen-prose.css';
@@ -216,22 +217,35 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     await unmount();
   });
 
-  it('omits paginated/pageless switcher and duplicate preview button in inline article bar', async () => {
+  it('removes top page-info/zoom bar, mounts always-on toolbar with right outline drawer and bottom-right zoom pill (ADR-0220)', async () => {
     const horizontalLayout: BookLayoutConfig = {
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'hardcover',
       articleDirection: 'horizontal',
     };
 
+    const articleWithHeadings: ArticleDocument = {
+      ...BASE_ARTICLE,
+      contentJson: {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: '第一章 源流考' }] },
+          ...SAMPLE_PARAGRAPHS.slice(0, 4),
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '第一节 迁徙路线' }] },
+          ...SAMPLE_PARAGRAPHS.slice(4, 8),
+        ],
+      },
+    };
+
     const { container, unmount } = await render(
       <div style={{ width: 1120, height: 900, display: 'flex', flexDirection: 'column' }}>
         <BookInlineArticleEditor
           projectId="proj-browser-test"
-          article={BASE_ARTICLE}
+          article={articleWithHeadings}
           book={BASE_BOOK}
           layout={horizontalLayout}
           resolvedHall="颍川堂"
-          startPageNo={3}
+          startPageNo={6}
           initialBanxinSide="left"
           onOpenLaunchPreview={() => {}}
         />
@@ -239,12 +253,36 @@ describe('BookInlineArticleEditor real-browser pagination & mode switching (ADR-
     );
     await waitForLayout();
 
-    expect(container.querySelector('[data-testid="book-article-mode-paginated"]')).toBeNull();
-    expect(container.querySelector('[data-testid="book-article-mode-pageless"]')).toBeNull();
-    const topBar = container.querySelector('[data-testid="book-inline-article-bar"]');
-    expect(topBar).not.toBeNull();
-    expect(topBar!.textContent).not.toContain('成书预览');
-    expect(container.querySelector('[data-article-paper="true"]')).not.toBeNull();
+    // Top info/zoom bar is completely removed
+    expect(container.querySelector('[data-testid="book-inline-article-bar"]')).toBeNull();
+    expect(container.querySelector('[data-testid="book-article-page-indicator"]')).toBeNull();
+    expect(container.querySelector('[data-testid="book-article-toolbar-toggle-btn"]')).toBeNull();
+
+    // Always-visible white toolbar with code block, clear formatting, save status, and outline toggle
+    expect(container.querySelector('[data-testid="word-editor-toolbar"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="word-toolbar-code-block-btn"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="word-toolbar-clear-format-btn"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="book-article-save-status"]')).not.toBeNull();
+
+    // Right drawer outline starts collapsed; clicking outline button opens it on the right and shifts zoom pill
+    const zoomPill = container.querySelector('[data-testid="article-pages-zoom-pill"]') as HTMLElement;
+    expect(zoomPill).not.toBeNull();
+    expect(zoomPill.className).toContain('right-4');
+    expect(container.querySelector('[data-testid="article-outline-sidebar"]')).toBeNull();
+
+    const outlineBtn = container.querySelector('[data-testid="word-toolbar-outline-btn"]') as HTMLElement;
+    expect(outlineBtn).not.toBeNull();
+    await userEvent.click(outlineBtn);
+    await waitForLayout();
+
+    const sidebar = container.querySelector('[data-testid="article-outline-sidebar"]') as HTMLElement;
+    expect(sidebar).not.toBeNull();
+    expect(sidebar.getAttribute('data-drawer-side')).toBe('right');
+    expect(zoomPill.className).toContain('right-[256px]');
+    const outlineItems = container.querySelectorAll('[data-testid^="article-outline-item-"]');
+    expect(outlineItems.length).toBe(2);
+    expect(outlineItems[0].textContent).toContain('第一章 源流考');
+    expect(outlineItems[1].textContent).toContain('第一节 迁徙路线');
 
     await unmount();
   });

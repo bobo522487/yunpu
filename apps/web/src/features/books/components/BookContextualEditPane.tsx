@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  ArrowUpRight,
   BookOpen,
   FilePlus,
   FileText,
@@ -33,11 +32,9 @@ import {
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
 import type {
-  ArticleLayoutOverride,
   BookLayoutConfig,
   BookRecord,
   BookWidgetInstance,
-  CatalogArticleNode,
   CatalogChapterNode,
   CatalogLineageNode,
   CompiledPage,
@@ -46,22 +43,11 @@ import type {
   FrontMatterFieldTypography,
   LineageSubTableConfig,
 } from '../types';
-import {
-  ARTICLE_FONT_SIZE_DELTA_MAX,
-  ARTICLE_FONT_SIZE_DELTA_MIN,
-  ARTICLE_FONT_SIZE_DELTA_STEP,
-  ARTICLE_LINE_HEIGHT_DELTA_MAX,
-  ARTICLE_LINE_HEIGHT_DELTA_MIN,
-  ARTICLE_LINE_HEIGHT_DELTA_STEP,
-  hasActiveArticleLayoutOverride,
-  normalizeArticleLayoutOverride,
-} from '../domain/bookArticleLayoutOverride';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
 import {
   BookCanvasPageInspector,
   BookStandardWidgetInspector,
 } from './BookCanvasPageInspector';
-import { BookPageCommonPropertySections } from './BookPageCommonPropertySections';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
 
@@ -151,358 +137,6 @@ const InspectorPaneShell: React.FC<{
           }
         >
           {children}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const InlineArticleInspectorPanel: React.FC<{
-  projectId: string;
-  book: BookRecord;
-  node: CatalogArticleNode;
-  volumeTitle: string;
-  chapterTitle?: string;
-  articleDoc: ArticleDocument;
-  pageRangeLabel: string;
-  disabled: boolean;
-  onUpdateNode: (updates: {
-    displayTitle?: string;
-    inToc?: boolean;
-    pageBreakBefore?: boolean;
-    layoutOverride?: ArticleLayoutOverride | null;
-  }) => void;
-  onRemoveNode: () => void;
-}> = ({
-  projectId,
-  book,
-  node,
-  volumeTitle,
-  chapterTitle,
-  articleDoc,
-  pageRangeLabel,
-  disabled,
-  onUpdateNode,
-  onRemoveNode,
-}) => {
-  const [displayTitle, setDisplayTitle] = useState(
-    node.displayTitle || articleDoc.title || node.sourceTitle || '',
-  );
-
-  useEffect(() => {
-    setDisplayTitle(
-      node.displayTitle || articleDoc.title || node.sourceTitle || '',
-    );
-  }, [node.id, node.displayTitle, articleDoc.title, node.sourceTitle]);
-
-  const wordCount = articleDoc.wordCount ?? 0;
-
-  const commitDisplayTitle = () => {
-    const trimmed = displayTitle.trim();
-    const fallback = articleDoc.title || node.sourceTitle || '未命名谱文';
-    const nextValue = trimmed || fallback;
-    setDisplayTitle(nextValue);
-    if (nextValue !== node.displayTitle) {
-      onUpdateNode({ displayTitle: nextValue });
-    }
-  };
-
-  return (
-    <div
-      data-testid="book-context-article-inspector"
-      className="flex-1 h-full overflow-y-auto bg-white dark:bg-background"
-    >
-      <div className="px-4 py-4 pb-16 flex flex-col gap-5">
-        {/* 元信息摘要 */}
-        <InspectorSection title="谱文摘要">
-          <InspectorPropertyRow label="来源谱文">
-            <div className="text-[13px] font-medium text-[#1F293A] dark:text-foreground truncate">
-              {articleDoc.title}
-            </div>
-          </InspectorPropertyRow>
-          <InspectorPropertyRow label="所属分卷">
-            <div className="text-[13px] text-[#374151] dark:text-muted-foreground truncate">
-              {chapterTitle ? `${volumeTitle} · ${chapterTitle}` : volumeTitle}
-            </div>
-          </InspectorPropertyRow>
-          <InspectorPropertyRow label="本册页码">
-            <div className="text-[12.5px] font-mono text-[#374151] dark:text-muted-foreground tabular-nums">
-              {pageRangeLabel}
-            </div>
-          </InspectorPropertyRow>
-          <InspectorPropertyRow label="正文规模">
-            <div className="text-[13px] text-[#374151] dark:text-muted-foreground tabular-nums">
-              约 {wordCount.toLocaleString('zh-CN')} 字
-            </div>
-          </InspectorPropertyRow>
-        </InspectorSection>
-
-        {/* 统一页面属性：页面 / 布局 / 样式（ADR-0208） */}
-        <BookPageCommonPropertySections
-          pageId={`article-${node.id}`}
-          projectId={projectId}
-          disabled={disabled}
-          titleValue={displayTitle}
-          onChangeTitle={setDisplayTitle}
-          onBlurTitle={commitDisplayTitle}
-          extraPageRows={
-            <>
-              <InspectorSwitchRow
-                id="book-article-in-toc"
-                testId="book-article-in-toc-switch"
-                label="收录目录"
-                disabled={disabled}
-                checked={node.inToc !== false}
-                onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
-              />
-              <InspectorSwitchRow
-                id="book-article-page-break"
-                testId="book-article-page-break-switch"
-                label="篇前换页"
-                disabled={disabled}
-                checked={Boolean(node.pageBreakBefore)}
-                onCheckedChange={(checked) =>
-                  onUpdateNode({ pageBreakBefore: checked })
-                }
-              />
-            </>
-          }
-          directionValue={
-            node.layoutOverride?.direction ??
-            (book.layoutConfig.lineageStyle === 'modern_double'
-              ? 'horizontal'
-              : 'vertical')
-          }
-          onChangeDirection={(direction) =>
-            onUpdateNode({
-              layoutOverride:
-                normalizeArticleLayoutOverride({
-                  ...node.layoutOverride,
-                  direction,
-                }) ?? null,
-            })
-          }
-          extraLayoutRows={
-            <>
-              <InspectorSwitchRow
-                id="book-article-start-odd"
-                testId="book-article-start-odd-switch"
-                label="奇数页起排"
-                disabled={disabled}
-                checked={Boolean(node.layoutOverride?.startOnOddPage)}
-                onCheckedChange={(checked) =>
-                  onUpdateNode({
-                    layoutOverride:
-                      normalizeArticleLayoutOverride({
-                        ...node.layoutOverride,
-                        startOnOddPage: checked,
-                      }) ?? null,
-                  })
-                }
-              />
-
-              <InspectorSwitchRow
-                id="book-article-end-even"
-                testId="book-article-end-even-switch"
-                label="偶数面收尾"
-                disabled={disabled}
-                checked={Boolean(node.layoutOverride?.endWithEvenPage)}
-                onCheckedChange={(checked) =>
-                  onUpdateNode({
-                    layoutOverride:
-                      normalizeArticleLayoutOverride({
-                        ...node.layoutOverride,
-                        endWithEvenPage: checked,
-                      }) ?? null,
-                  })
-                }
-              />
-
-              <InspectorPropertyRow label="字号微调">
-                <div className="flex items-center justify-between gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="book-article-font-delta-dec"
-                    disabled={
-                      disabled ||
-                      (node.layoutOverride?.fontSizeDeltaPt ?? 0) <=
-                        ARTICLE_FONT_SIZE_DELTA_MIN
-                    }
-                    onClick={() =>
-                      onUpdateNode({
-                        layoutOverride:
-                          normalizeArticleLayoutOverride({
-                            ...node.layoutOverride,
-                            fontSizeDeltaPt:
-                              (node.layoutOverride?.fontSizeDeltaPt ?? 0) -
-                              ARTICLE_FONT_SIZE_DELTA_STEP,
-                          }) ?? null,
-                      })
-                    }
-                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
-                  >
-                    -
-                  </button>
-                  <span
-                    data-testid="book-article-font-delta-value"
-                    className="flex-1 text-center text-xs font-mono tabular-nums text-[#1F293A] dark:text-foreground"
-                  >
-                    {node.layoutOverride?.fontSizeDeltaPt
-                      ? `${node.layoutOverride.fontSizeDeltaPt > 0 ? '+' : ''}${node.layoutOverride.fontSizeDeltaPt}pt`
-                      : '跟随全书'}
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="book-article-font-delta-inc"
-                    disabled={
-                      disabled ||
-                      (node.layoutOverride?.fontSizeDeltaPt ?? 0) >=
-                        ARTICLE_FONT_SIZE_DELTA_MAX
-                    }
-                    onClick={() =>
-                      onUpdateNode({
-                        layoutOverride:
-                          normalizeArticleLayoutOverride({
-                            ...node.layoutOverride,
-                            fontSizeDeltaPt:
-                              (node.layoutOverride?.fontSizeDeltaPt ?? 0) +
-                              ARTICLE_FONT_SIZE_DELTA_STEP,
-                          }) ?? null,
-                      })
-                    }
-                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
-                  >
-                    +
-                  </button>
-                </div>
-              </InspectorPropertyRow>
-
-              <InspectorPropertyRow label="行距微调">
-                <div className="flex items-center justify-between gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="book-article-lh-delta-dec"
-                    disabled={
-                      disabled ||
-                      (node.layoutOverride?.lineHeightDelta ?? 0) <=
-                        ARTICLE_LINE_HEIGHT_DELTA_MIN
-                    }
-                    onClick={() =>
-                      onUpdateNode({
-                        layoutOverride:
-                          normalizeArticleLayoutOverride({
-                            ...node.layoutOverride,
-                            lineHeightDelta:
-                              (node.layoutOverride?.lineHeightDelta ?? 0) -
-                              ARTICLE_LINE_HEIGHT_DELTA_STEP,
-                          }) ?? null,
-                      })
-                    }
-                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
-                  >
-                    -
-                  </button>
-                  <span
-                    data-testid="book-article-lh-delta-value"
-                    className="flex-1 text-center text-xs font-mono tabular-nums text-[#1F293A] dark:text-foreground"
-                  >
-                    {node.layoutOverride?.lineHeightDelta
-                      ? `${node.layoutOverride.lineHeightDelta > 0 ? '+' : ''}${node.layoutOverride.lineHeightDelta.toFixed(2)}`
-                      : '跟随全书'}
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="book-article-lh-delta-inc"
-                    disabled={
-                      disabled ||
-                      (node.layoutOverride?.lineHeightDelta ?? 0) >=
-                        ARTICLE_LINE_HEIGHT_DELTA_MAX
-                    }
-                    onClick={() =>
-                      onUpdateNode({
-                        layoutOverride:
-                          normalizeArticleLayoutOverride({
-                            ...node.layoutOverride,
-                            lineHeightDelta:
-                              (node.layoutOverride?.lineHeightDelta ?? 0) +
-                              ARTICLE_LINE_HEIGHT_DELTA_STEP,
-                          }) ?? null,
-                      })
-                    }
-                    className="h-8 w-8 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-xs font-medium text-[#374151] dark:text-foreground hover:bg-[#F5F6F8] disabled:opacity-40 cursor-pointer"
-                  >
-                    +
-                  </button>
-                </div>
-              </InspectorPropertyRow>
-
-              {hasActiveArticleLayoutOverride(node.layoutOverride) && !disabled && (
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    data-testid="book-article-override-reset-btn"
-                    onClick={() => onUpdateNode({ layoutOverride: null })}
-                    className="text-xs text-primary hover:underline cursor-pointer"
-                  >
-                    恢复跟随全书
-                  </button>
-                </div>
-              )}
-            </>
-          }
-          backgroundColor={node.layoutOverride?.backgroundColor}
-          onChangeBackgroundColor={(backgroundColor) =>
-            onUpdateNode({
-              layoutOverride:
-                normalizeArticleLayoutOverride({
-                  ...node.layoutOverride,
-                  backgroundColor,
-                }) ?? null,
-            })
-          }
-          backgroundImage={node.layoutOverride?.backgroundImage}
-          onChangeBackgroundImage={(backgroundImage) =>
-            onUpdateNode({
-              layoutOverride:
-                normalizeArticleLayoutOverride({
-                  ...node.layoutOverride,
-                  backgroundImage,
-                }) ?? null,
-            })
-          }
-        />
-
-        {/* 写作回环与移出操作 */}
-        <div className="flex flex-col gap-2 pt-1">
-          <Link
-            to="/projects/$projectId/articles"
-            params={{ projectId }}
-            search={{
-              articleId: articleDoc.id,
-              fromBook: book.id,
-              fromNode: node.id,
-            }}
-            data-testid="book-article-edit-link"
-            className="w-full h-8 rounded-[8px] bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium transition-colors"
-          >
-            <span>编辑正文</span>
-            <ArrowUpRight size={14} aria-hidden />
-          </Link>
-
-          {!disabled && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="book-article-remove-btn"
-              onClick={onRemoveNode}
-              className="w-full h-8 rounded-[8px] gap-1.5 text-[12.5px] text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
-            >
-              <Trash2 size={13} aria-hidden />
-              <span>从本册移除</span>
-            </Button>
-          )}
-
         </div>
       </div>
     </div>
@@ -1033,34 +667,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
         );
 
       case 'article':
-        return (
-          <InspectorPaneShell section={breadcrumb.section} title={breadcrumb.title}>
-            <InlineArticleInspectorPanel
-              projectId={projectId}
-              book={book}
-              node={upperPane.node}
-              volumeTitle={upperPane.volumeTitle}
-              chapterTitle={upperPane.chapterTitle}
-              articleDoc={upperPane.articleDoc}
-              pageRangeLabel={upperPane.pageRangeLabel}
-              disabled={!canWrite}
-              onUpdateNode={(updates) =>
-                dispatchCatalogCommand(book.id, {
-                  type: 'update_article_ref',
-                  nodeId: upperPane.node.id,
-                  updates,
-                })
-              }
-              onRemoveNode={() => {
-                dispatchCatalogCommand(book.id, {
-                  type: 'remove_node',
-                  nodeId: upperPane.node.id,
-                });
-                onSelectTarget({ kind: 'global' });
-              }}
-            />
-          </InspectorPaneShell>
-        );
+        return null;
 
       case 'blank_spacer':
         return (

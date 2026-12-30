@@ -707,7 +707,10 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         <div
           data-testid="book-live-preview-pane"
           className={`${
-            mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
+            mobilePane === 'preview' ||
+            (selectedTarget.kind === 'article' && mobilePane === 'edit')
+              ? 'flex w-full flex-1'
+              : 'hidden'
           } relative lg:flex lg:flex-1 lg:min-w-[320px] min-w-0 h-full min-h-0 flex-col overflow-hidden`}
         >
           <BookFocusedCanvasStage
@@ -767,67 +770,71 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           />
         </div>
 
-        <BookPreviewResizeHandle
-          width={rightWidthPx}
-          minWidth={rightMinPx}
-          maxWidth={rightMaxPx}
-          isResizing={isResizingRight}
-          onMouseDown={startResizingRight}
-          onDoubleClick={resetRatios}
-          testId="book-edit-pane-resize-handle"
-          ariaLabel="拖动调整属性设置区宽度，双击恢复默认比例"
-          title="拖动调整属性设置区宽度，双击恢复默认比例"
-        />
+        {selectedTarget.kind !== 'article' && (
+          <>
+            <BookPreviewResizeHandle
+              width={rightWidthPx}
+              minWidth={rightMinPx}
+              maxWidth={rightMaxPx}
+              isResizing={isResizingRight}
+              onMouseDown={startResizingRight}
+              onDoubleClick={resetRatios}
+              testId="book-edit-pane-resize-handle"
+              ariaLabel="拖动调整属性设置区宽度，双击恢复默认比例"
+              title="拖动调整属性设置区宽度，双击恢复默认比例"
+            />
 
-        <div
-          data-testid="book-contextual-edit-pane"
-          style={
-            {
-              '--book-inspector-basis': `${(rightRatio * 100).toFixed(2)}%`,
-              '--book-inspector-min': `${MIN_BOOK_RIGHT_PX}px`,
-            } as React.CSSProperties
-          }
-          className={`${
-            mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
-          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-inspector-basis)] lg:min-w-[var(--book-inspector-min)] border-l border-border/75 min-w-0 h-full min-h-0 flex-col overflow-hidden`}
-        >
-          <BookContextualEditPane
-            projectId={activeProjectId}
-            familyName={activeProject?.name ?? ''}
-            hallName={resolvedHall}
-            book={activeBook}
-            books={books}
-            layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
-            compiledPages={liveEdition.pages ?? []}
-            target={selectedTarget}
-            articlesByKey={articlesByKey}
-            lineageTree={lineageTree}
-            personsByChart={personsByChart}
-            generationWords={activeProject?.generationWords ?? []}
-            canWrite={canWrite}
-            canEditFamilyLayout={capabilities.canEditFamilyLayout}
-            dispatchCatalogCommand={dispatchCatalogCommand}
-            onSelectTarget={handleSelectTarget}
-            onRequestAddArticle={(volumeId, chapter) =>
-              setChapterArticleModal({ volumeId, chapter })
-            }
-            onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
-            onUpdateFrontMatterWidgets={
-              canvasActions.handleUpdateFrontMatterWidgets
-            }
-            selectedComponentId={canvasActions.selectedComponentId}
-            onSelectComponent={canvasActions.handleSelectCanvasComponent}
-            onClearComponentSelection={() =>
-              canvasActions.handleSelectCanvasComponent(null)
-            }
-            onRemoveFixedPage={handleRemoveFixedPage}
-            onCommitComponentText={canvasActions.handleCommitComponentText}
-            onToggleComponentVisibility={
-              canvasActions.handleToggleComponentVisibility
-            }
-            onUpdateComponentStyle={canvasActions.handleUpdateComponentStyle}
-          />
-        </div>
+            <div
+              data-testid="book-contextual-edit-pane"
+              style={
+                {
+                  '--book-inspector-basis': `${(rightRatio * 100).toFixed(2)}%`,
+                  '--book-inspector-min': `${MIN_BOOK_RIGHT_PX}px`,
+                } as React.CSSProperties
+              }
+              className={`${
+                mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
+              } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-inspector-basis)] lg:min-w-[var(--book-inspector-min)] border-l border-border/75 min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+            >
+              <BookContextualEditPane
+                projectId={activeProjectId}
+                familyName={activeProject?.name ?? ''}
+                hallName={resolvedHall}
+                book={activeBook}
+                books={books}
+                layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+                compiledPages={liveEdition.pages ?? []}
+                target={selectedTarget}
+                articlesByKey={articlesByKey}
+                lineageTree={lineageTree}
+                personsByChart={personsByChart}
+                generationWords={activeProject?.generationWords ?? []}
+                canWrite={canWrite}
+                canEditFamilyLayout={capabilities.canEditFamilyLayout}
+                dispatchCatalogCommand={dispatchCatalogCommand}
+                onSelectTarget={handleSelectTarget}
+                onRequestAddArticle={(volumeId, chapter) =>
+                  setChapterArticleModal({ volumeId, chapter })
+                }
+                onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
+                onUpdateFrontMatterWidgets={
+                  canvasActions.handleUpdateFrontMatterWidgets
+                }
+                selectedComponentId={canvasActions.selectedComponentId}
+                onSelectComponent={canvasActions.handleSelectCanvasComponent}
+                onClearComponentSelection={() =>
+                  canvasActions.handleSelectCanvasComponent(null)
+                }
+                onRemoveFixedPage={handleRemoveFixedPage}
+                onCommitComponentText={canvasActions.handleCommitComponentText}
+                onToggleComponentVisibility={
+                  canvasActions.handleToggleComponentVisibility
+                }
+                onUpdateComponentStyle={canvasActions.handleUpdateComponentStyle}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       <BookLaunchPreviewOverlay

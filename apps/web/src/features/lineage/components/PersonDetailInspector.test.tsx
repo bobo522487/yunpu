@@ -235,6 +235,7 @@ describe('PersonEventSubView (ADR-0227)', () => {
               type: 'birth',
               structuredDate: null,
               structuredPlace: null,
+              description: null,
               visibility: 'clan',
               origin: 'asserted',
               sortOrder: 0,

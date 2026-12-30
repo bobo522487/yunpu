@@ -298,7 +298,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
           personName: "张三",
           age: 40,
           xuSui: 41,
-          calendarOrigin: "solar",
+          calendarOrigin: "gregorian",
           title: "生辰提醒",
           subtitle: "",
         },

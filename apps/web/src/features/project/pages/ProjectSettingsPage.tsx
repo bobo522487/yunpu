@@ -25,6 +25,7 @@ import CensusWorkspacePage from '@/features/census/pages/CensusWorkspacePage';
 import { FamilyInfoSettingsSection } from '../components/FamilyInfoSettingsSection';
 import { FamilyLayoutSettingsSection } from '../components/FamilyLayoutSettingsSection';
 import { FamilyPresetStyleSection } from '../components/FamilyPresetStyleSection';
+import { SettingsThreeColumnShell } from '../components/SettingsThreeColumnShell';
 import {
   DEFAULT_GENERATION_FOCUS,
   isWideFamilyManagementSection,
@@ -220,15 +221,19 @@ const ProjectSettingsPage: React.FC = () => {
         isUnifiedWorkbench ? 'overflow-y-auto lg:overflow-hidden' : undefined
       }
     >
-      <div
-        className={cn(
-          'mx-auto',
-          isUnifiedWorkbench
-            ? 'h-full flex flex-col p-0'
-            : 'px-6 py-5 md:px-10',
-          containerWidthClass,
-        )}
+      <SettingsThreeColumnShell
+        className={isUnifiedWorkbench ? 'h-full' : 'min-h-full'}
+        mainClassName={isUnifiedWorkbench ? 'overflow-hidden' : 'overflow-y-auto'}
       >
+        <div
+          className={cn(
+            'mx-auto w-full',
+            isUnifiedWorkbench
+              ? 'h-full flex flex-col p-0'
+              : 'px-6 py-5 md:px-10',
+            containerWidthClass,
+          )}
+        >
         {/* 顶部 48px 面包屑栏已展示「家族名 / 家族设置 / 分区名」，正文区不再重复大标题与家族胶囊 */}
         {!isUnifiedWorkbench && (
           <>
@@ -367,7 +372,8 @@ const ProjectSettingsPage: React.FC = () => {
           onConfirm={() => void handleDelete()}
           onCancel={() => setConfirmDelete(false)}
         />
-      </div>
+        </div>
+      </SettingsThreeColumnShell>
     </WorkspaceFrame>
   );
 };

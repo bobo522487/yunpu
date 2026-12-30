@@ -56,6 +56,7 @@ import {
 import { getAllowedPaperSizesForBinding } from '../../books/workbench/bookStyleWorkbenchModel';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../../books/types';
 import { useAutoSaveQueue } from '../hooks/useAutoSaveQueue';
+import { SettingsThreeColumnShell } from './SettingsThreeColumnShell';
 
 export interface FamilyPresetStyleSectionProps {
   project: ProjectRecord;
@@ -435,14 +436,10 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
     );
   }
 
-  return (
-    <div
-      data-testid="family-preset-style-section"
-      className="flex h-full min-h-0 flex-1 flex-col lg:flex-row overflow-hidden bg-background"
-    >
-      {/* 左栏：体例标题 + 分组按钮格（即时生效） */}
-      <div className="flex w-full shrink-0 flex-col border-b border-border/70 lg:h-full lg:w-[380px] lg:border-r lg:border-b-0">
-        <div className="border-b border-border/70 px-5 py-4">
+  const optionsDrawer = (
+    <div className="flex h-full min-h-0 flex-col bg-card">
+
+        <div className="border-b border-border/75 px-5 py-4 pr-11">
           <div className="text-[12px] text-muted-foreground">
             体例设置：{PRESET_SUBTITLE_META[targetPresetId]}
           </div>
@@ -663,9 +660,23 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
             ))}
           </PillGroup>
         </div>
-      </div>
+    </div>
+  );
 
-      {/* 右栏：样式范例实时预览 */}
+  return (
+    <div
+      data-testid="family-preset-style-section"
+      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
+      <SettingsThreeColumnShell
+        defaultRightWidth={380}
+        minRightWidth={320}
+        maxRightWidth={520}
+        rightPane={optionsDrawer}
+        rightPaneTestId="preset-style-options-drawer"
+        rightPaneAriaLabel="体例参数设置"
+      >
+      {/* 中栏：样式范例实时预览 */}
       <div
         data-testid="preset-style-preview-stage"
         className="flex min-h-[420px] min-w-0 flex-1 flex-col overflow-hidden"
@@ -718,6 +729,7 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
           />
         </div>
       </div>
+      </SettingsThreeColumnShell>
     </div>
   );
 };

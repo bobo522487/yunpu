@@ -154,7 +154,7 @@ export const FamilyProfileFields: React.FC<FamilyProfileFieldsProps> = ({
           <div
             data-help-popover={helpKey}
             role="tooltip"
-            className="absolute left-0 top-6 z-30 w-64 rounded-xl border border-border bg-popover text-popover-foreground p-3 shadow-[var(--shadow-popover)] text-left animate-in fade-in zoom-in-95 duration-100"
+            className="absolute left-0 top-6 z-30 w-64 rounded-lg border border-border bg-popover text-popover-foreground p-3 shadow-[var(--shadow-popover)] text-left animate-in fade-in zoom-in-95 duration-100"
           >
             <div className="text-[12px] font-semibold text-foreground mb-1">
               {tip.title}

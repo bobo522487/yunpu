@@ -462,7 +462,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     if (effectiveSaveStatus === 'saved' && !saveError) {
       return (
         <>
-          <Check className="h-3.5 w-3.5 text-emerald-600" />
+          <Check className="h-3.5 w-3.5 text-primary" />
           <span>已保存</span>
         </>
       );
@@ -880,7 +880,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
 
   if (isEmbedded) {
     return (
-      <div className="flex-1 h-full overflow-y-auto bg-white dark:bg-background">
+      <div className="flex-1 h-full overflow-y-auto bg-background">
         <div className="relative w-full px-4 py-4 pb-16">
           <div
             data-testid={containerTestId ?? 'book-settings-page'}
@@ -1006,9 +1006,9 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           }
           className={`${
             mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
-          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden bg-white dark:bg-background ${
+          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden bg-background ${
             previewOpen
-              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-l border-[#E7E7E9] dark:border-border'
+              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-l border-border'
               : 'lg:flex-1'
           }`}
         >
@@ -1097,7 +1097,7 @@ const WorkbenchInspectorBody: React.FC<WorkbenchInspectorBodyProps> = ({
         onBack={activeDrill ? drill.closeDrill : undefined}
         action={activeDrill ? undefined : headerAction}
       />
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-white dark:bg-background">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-background">
         <div className="w-full px-4 py-4 pb-16 flex flex-col gap-5 min-w-0">
           {activeDrill ? activeDrill.render(drill.closeDrill) : children}
         </div>

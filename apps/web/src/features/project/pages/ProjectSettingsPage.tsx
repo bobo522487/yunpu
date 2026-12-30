@@ -317,7 +317,7 @@ const ProjectSettingsPage: React.FC = () => {
               </p>
             )}
 
-            <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-5">
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-5">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
                 <div className="min-w-0 space-y-2">

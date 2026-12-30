@@ -24,7 +24,7 @@ const ROLE_LABELS: Record<MemberRole, string> = {
 
 const ROLE_BADGE_STYLES: Record<MemberRole, string> = {
   owner: 'bg-primary/12 text-primary border-primary/25',
-  admin: 'bg-amber-500/12 text-amber-800 border-amber-500/30',
+  admin: 'bg-[var(--surface-active)] text-accent-foreground border-border',
   editor: 'bg-accent text-accent-foreground border-border',
   viewer: 'bg-muted text-muted-foreground border-border',
 };
@@ -93,19 +93,19 @@ export const ProjectMembersDirectorySection: React.FC<
     <div className="space-y-5">
       {/* 顶部紧凑统计摘要 */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+        <div className="rounded-lg border border-border bg-card px-4 py-3.5">
           <div className="text-xs text-muted-foreground">已入族账号</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
             {summary.total}
           </div>
         </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+        <div className="rounded-lg border border-border bg-card px-4 py-3.5">
           <div className="text-xs text-muted-foreground">已绑定世系本人</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
             {summary.bound}
           </div>
         </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3.5">
+        <div className="rounded-lg border border-border bg-card px-4 py-3.5">
           <div className="text-xs text-muted-foreground">编委（族长/编修）</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
             {summary.admins}
@@ -114,7 +114,7 @@ export const ProjectMembersDirectorySection: React.FC<
       </div>
 
       {/* 搜索与筛选工具栏 */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
         <div className="relative min-w-[200px] flex-1">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
@@ -188,7 +188,7 @@ export const ProjectMembersDirectorySection: React.FC<
 
       {/* 成员名录表 */}
       {filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 py-14 text-center">
+        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card/50 py-14 text-center">
           <Users className="h-8 w-8 text-muted-foreground/60" aria-hidden="true" />
           <p className="mt-3 text-sm font-medium text-foreground">
             没有匹配的家族成员

@@ -464,3 +464,21 @@ export function resolveStandaloneArticleSheetSpec(
     },
   };
 }
+
+/**
+ * Builds the dynamic `@media print { @page ... }` stylesheet strictly from the
+ * standalone article's own page setup (ADR-0223 Q5). Never reads or falls back
+ * to book layout configuration.
+ */
+export function buildArticlePrintPageCss(
+  setup: Pick<ArticlePageSetup, 'paperSize' | 'orientation' | 'marginsMm'>,
+): string {
+  const dims = resolvePaperDimensionsForSetup(setup);
+  const { top, right, bottom, left } = setup.marginsMm;
+  return `@media print {
+  @page {
+    size: ${dims.widthMm}mm ${dims.heightMm}mm;
+    margin: ${top}mm ${right}mm ${bottom}mm ${left}mm;
+  }
+}`;
+}

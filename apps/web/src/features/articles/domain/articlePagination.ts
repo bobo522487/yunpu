@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 
 /**
  * Single-Source-of-Truth page geometry shared identically between
- * WordArticleEditor (Edit mode) and articleProofHtml (Preview / PDF).
+ * WordArticleEditor (Edit / Native Preview / Print).
  */
 export const ARTICLE_PAGE_SPEC = {
   innerWidthPx: 560,

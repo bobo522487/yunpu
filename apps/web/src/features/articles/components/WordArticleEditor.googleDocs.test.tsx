@@ -409,4 +409,80 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
 
     await unmount();
   });
+
+  it('supports in-place native read-only preview, minimal preview header, dynamic @page print, and removes book PDF export (ADR-0223)', async () => {
+    window.localStorage.clear();
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const { container, unmount } = await render(
+      <div style={{ width: 1280, height: 860, display: 'flex', flexDirection: 'column' }}>
+        <WordArticleEditor article={SAMPLE_ARTICLE} />
+      </div>,
+    );
+    await waitForPaint();
+
+    // Edit mode header exposes Preview & Print buttons (no old slice preview/PDF buttons)
+    const previewBtn = container.querySelector('[data-testid="article-preview-btn"]') as HTMLElement;
+    const printBtn = container.querySelector('[data-testid="article-print-btn"]') as HTMLElement;
+    expect(previewBtn).not.toBeNull();
+    expect(printBtn).not.toBeNull();
+    expect(printBtn.textContent?.trim()).toBe('打印');
+    expect(container.querySelector('[data-testid="article-slice-preview-btn"]')).toBeNull();
+    expect(container.querySelector('[data-testid="article-slice-pdf-btn"]')).toBeNull();
+
+    // Dynamic @page style tag reflects article's own default setup (A4 portrait, 25mm margins)
+    const pageStyle = document.getElementById('yunpu-article-print-page-style') as HTMLStyleElement;
+    expect(pageStyle).not.toBeNull();
+    expect(pageStyle.textContent).toContain('size: 210mm 297mm;');
+    expect(pageStyle.textContent).toContain('margin: 25mm 25mm 25mm 25mm;');
+
+    // More -> Export submenu keeps Markdown/HTML and omits book PDF item
+    const moreBtn = container.querySelector('[data-testid="article-header-more-btn"]') as HTMLElement;
+    await userEvent.click(moreBtn);
+    await waitForPaint(150);
+    const exportSub = Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) =>
+      el.textContent?.includes('导出为'),
+    ) as HTMLElement;
+    expect(exportSub).toBeDefined();
+    await userEvent.hover(exportSub);
+    await waitForPaint(150);
+    const menuText = document.body.textContent ?? '';
+    expect(menuText).toContain('Markdown (.md)');
+    expect(menuText).toContain('HTML (.html)');
+    expect(menuText).not.toContain('PDF 排版稿 (.pdf)');
+    await userEvent.keyboard('{Escape}');
+    await waitForPaint(100);
+
+    // Enter native read-only preview in-place
+    await userEvent.click(previewBtn);
+    await waitForPaint(200);
+
+    const editorRoot = container.querySelector('[data-testid="word-article-editor"]') as HTMLElement;
+    expect(editorRoot.getAttribute('data-preview-mode')).toBe('true');
+    const prose = container.querySelector('.ProseMirror') as HTMLElement;
+    expect(prose.getAttribute('contenteditable')).toBe('false');
+    expect(container.querySelector('[data-testid="word-editor-toolbar"]')).toBeNull();
+    expect(container.querySelector('[data-testid="article-page-setup-btn"]')).toBeNull();
+    expect(container.querySelector('[data-testid="article-header-more-btn"]')).toBeNull();
+
+    // Preview header keeps only "返回编辑" and "打印"
+    const exitPreviewBtn = container.querySelector('[data-testid="article-exit-preview-btn"]') as HTMLElement;
+    const previewPrintBtn = container.querySelector('[data-testid="article-print-btn"]') as HTMLElement;
+    expect(exitPreviewBtn).not.toBeNull();
+    expect(previewPrintBtn).not.toBeNull();
+    expect(container.querySelector('[data-banxin-page]')).toBeNull();
+
+    // Print triggers native window.print()
+    await userEvent.click(previewPrintBtn);
+    expect(printSpy).toHaveBeenCalledTimes(1);
+
+    // Exit preview restores editable state and toolbar
+    await userEvent.click(exitPreviewBtn);
+    await waitForPaint(200);
+    expect(editorRoot.getAttribute('data-preview-mode')).toBe('false');
+    expect(prose.getAttribute('contenteditable')).toBe('true');
+    expect(container.querySelector('[data-testid="word-editor-toolbar"]')).not.toBeNull();
+
+    printSpy.mockRestore();
+    await unmount();
+  });
 });

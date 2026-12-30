@@ -183,6 +183,10 @@ describe('NocoDB 风格编辑态画布组件点选、样式覆盖与撤销栈（
     expect(useBookSidebarSlotStore.getState().activeItemKey).toBe('node:art-1');
     store.setActiveItemKey('book-1', null);
     expect(useBookSidebarSlotStore.getState().activeItemKey).toBeNull();
+
+    const beforeVersion = useBookSidebarSlotStore.getState().historyVersion;
+    store.bumpHistoryVersion();
+    expect(useBookSidebarSlotStore.getState().historyVersion).toBe(beforeVersion + 1);
   });
 
 });

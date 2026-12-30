@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { InspectorSection } from '@/components/ui/inspector-primitives';
 import { TITLE_TEMPLATE_VISUALS } from '../domain/bookCover';
@@ -203,6 +203,15 @@ export const BookPageCommonPropertySections: React.FC<
   const [hexDraft, setHexDraft] = useState<string>(
     (backgroundColor || '#EFEFEF').replace(/^#/, '').toUpperCase(),
   );
+
+  useEffect(() => {
+    if (backgroundColor && backgroundColor.trim()) {
+      lastColorRef.current = backgroundColor.trim();
+      setHexDraft(backgroundColor.trim().replace(/^#/, '').toUpperCase());
+    } else {
+      setHexDraft('EFEFEF');
+    }
+  }, [backgroundColor]);
 
   const hasColor = Boolean(backgroundColor && backgroundColor.trim());
   const displayHex = hasColor

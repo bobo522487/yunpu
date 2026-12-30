@@ -34,6 +34,8 @@ interface BookSidebarSlotState {
   /** 当前谱书内已选中的子节点 key（用于避免父级谱书行与子级谱文/装帧页行双高亮） */
   activeItemKey: string | null;
   activeItemBookId: string | null;
+  /** 撤销/重做版本号（用于通知右侧工作台清空本地草稿并取消待发自动保存，#685） */
+  historyVersion: number;
   statusByBookId: Record<string, BookSidebarPublishStatus>;
   pendingAction: BookSidebarPendingAction | null;
   copiedWidget: BookWidgetInstance | null;
@@ -43,6 +45,7 @@ interface BookSidebarSlotState {
   setComponentPortalHost: (bookId: string | null, host: HTMLElement | null) => void;
   setHasComponents: (bookId: string | null, hasComponents: boolean) => void;
   setActiveItemKey: (bookId: string | null, itemKey: string | null) => void;
+  bumpHistoryVersion: () => void;
   setBookStatus: (bookId: string, status: BookSidebarPublishStatus) => void;
   dispatchBookAction: (bookId: string, type: BookSidebarActionType) => void;
   clearPendingAction: (actionId: number) => void;
@@ -65,6 +68,7 @@ export const useBookSidebarSlotStore = create<BookSidebarSlotState>((set) => ({
   hasComponentsBookId: null,
   activeItemKey: null,
   activeItemBookId: null,
+  historyVersion: 0,
   statusByBookId: {},
   pendingAction: null,
   copiedWidget: null,
@@ -108,6 +112,8 @@ export const useBookSidebarSlotStore = create<BookSidebarSlotState>((set) => ({
       }
       return { activeItemBookId: bookId, activeItemKey: itemKey };
     }),
+  bumpHistoryVersion: () =>
+    set((state) => ({ historyVersion: state.historyVersion + 1 })),
   setBookStatus: (bookId, status) =>
     set((state) => {
       const prev = state.statusByBookId[bookId];

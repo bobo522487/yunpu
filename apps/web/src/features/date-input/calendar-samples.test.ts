@@ -267,6 +267,13 @@ test('ADR-0149: Quick parser smart-parses Gregorian, historical eras, and modern
   assert.equal(phraseRes.ok, true);
   assert.ok(phraseRes.ok && phraseRes.value && phraseRes.value.kind === 'phrase');
   assert.equal(phraseRes.value.phrase, '清末');
+
+  // #696: reject valid-looking date with trailing HTML/XSS or ASCII garbage
+  const xssRes = parseQuickDateInput('北宋开宝五年十二月十三日<img src=x onerror=window.__xss=1>');
+  assert.equal(xssRes.ok, false);
+
+  const trailingAsciiRes = parseQuickDateInput('1990-05-12foo');
+  assert.equal(trailingAsciiRes.ok, false);
 });
 
 test('ADR-0149: Calendar conversion between gregorian and lunar', () => {

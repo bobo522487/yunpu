@@ -735,6 +735,14 @@ export function parseQuickDateInput(
     };
   }
 
+  // Reject markup/control symbols or trailing ASCII garbage (e.g. "北宋开宝五年十二月十三日<img src=x>" / "1990-05-12foo", #696)
+  if (/[<>=`"{}[\]\\|;$@%^&*a-zA-Z]/.test(core)) {
+    return {
+      ok: false,
+      error: '请输入有效日期（如 1990-05-12、1990 或 乾隆五十年）。',
+    };
+  }
+
   // 4. Preserve unrecognized archival text safely as phrase when allowed
   if (enableOriginal) {
     if (normalized.length > 300) {

@@ -7,6 +7,7 @@ import {
   FileText,
   FolderPlus,
   GitFork,
+  LayoutGrid,
   ListOrdered,
   MoreHorizontal,
   Pencil,
@@ -232,7 +233,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
         onDispatchCommand({
           type: 'update_lineage_ref',
           nodeId,
-          updates: { displayTitle: trimmed },
+          updates: { totalTitle: trimmed },
         });
       } else {
         onDispatchCommand({

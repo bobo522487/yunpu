@@ -126,7 +126,7 @@ export const ARTICLE_TEMPLATES: ArticleTemplate[] = [
     id: 'biography',
     docType: 'biography',
     name: '人物传略',
-    description: '以始迁祖或所选人物起稿。P0 只用项目里的始迁祖姓名。',
+    description: '以始迁祖或所选人物起稿。',
     defaultSubtitle: '卷三 · 人物传记',
     buildContent: (ctx) => {
       const { ancestor, region } = names(ctx);

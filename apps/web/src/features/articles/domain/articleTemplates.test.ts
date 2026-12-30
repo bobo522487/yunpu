@@ -33,3 +33,10 @@ test('种子谱文改为模板投影并带上文体', () => {
   assert.match(JSON.stringify(preface.contentJson), /修谱缘起/);
   assert.ok(preface.wordCount > 20);
 });
+
+test('模板说明不包含内部研发术语 P0（#692）', () => {
+  for (const template of ARTICLE_TEMPLATES) {
+    assert.equal(/\bP[0-3]\b/.test(template.description), false, template.id);
+  }
+  assert.equal(getArticleTemplate('biography')?.description, '以始迁祖或所选人物起稿。');
+});

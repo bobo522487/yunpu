@@ -30,11 +30,19 @@ import {
 } from '../domain/bookCanvasComponentRegistry';
 import type { BookCatalogCommand } from '../domain/bookCatalog';
 import {
-  cloneBookWidgetInstance,
   getBookWidgetDefinition,
   isLegacyBookWidgetType,
 } from '../domain/bookWidgetRegistry';
 import type { BookWorkspaceTarget } from '../domain/bookWorkspaceSelection';
+import {
+  parseSelectedCanvasItem,
+  preparePastedWidgetForHost,
+  removeWidgetFromList,
+  renameWidgetInList,
+  toggleWidgetHiddenInList,
+  toWidgetSelectionKey,
+  type PageWidgetHost,
+} from '../domain/pageWidgetHost';
 import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import type {
   BookLayoutConfig,
@@ -45,6 +53,8 @@ import type {
 
 export interface BookSidebarComponentTreeProps {
   target: BookWorkspaceTarget;
+  /** 统一标准组件宿主接缝（ADR-0227），优先于下方分拆兼容参数 */
+  widgetHost?: PageWidgetHost | null;
   /** 若当前目标为自由组件页，则传入对应节点以展示可拖拽排序的画布组件树 */
   canvasPageNode?: CatalogCanvasPageNode | null;
   /** 可选预解析的装帧页可点击组件清单 */
@@ -125,12 +135,13 @@ function renderWidgetIcon(widget: BookWidgetInstance, isSelected: boolean) {
 const NOOP_ITEMS_CHANGE = () => {};
 
 /**
- * 左侧谱书侧边栏下半区「组件目录树」（ADR-0210）：
+ * 左侧谱书侧边栏下半区「组件目录树」（ADR-0210 / ADR-0227）：
  * - 与上方页面树共用同一套 `components/common/Tree`（`Tree` / `StaticTree`）原语（28px 行高、13px 字号、无边框卡片）；
- * - 同时覆盖装帧页组件（封面/扉页/封底）与自定义组件页（`canvas_page`）画布组件（支持拖拽重排、复制/粘贴、显隐与删除）。
+ * - 通过 `PageWidgetHost` 统一装帧页与自由组件页的标准组件树，消除双份 `<Tree>` 重复实现。
  */
 export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> = ({
   target,
+  widgetHost,
   canvasPageNode = null,
   frontMatterSpecs,
   frontMatterWidgets = [],
@@ -150,9 +161,74 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
   const copiedWidget = useBookSidebarSlotStore((s) => s.copiedWidget);
   const setCopiedWidget = useBookSidebarSlotStore((s) => s.setCopiedWidget);
 
-  const isCanvasPage = target.kind === 'canvas_page' && Boolean(canvasPageNode);
-  const frontMatterPageKey =
-    target.kind === 'front_matter' ? target.pageKey : null;
+  const resolvedHost = useMemo<PageWidgetHost | null>(() => {
+    if (widgetHost !== undefined) return widgetHost;
+    if (target.kind === 'canvas_page' && canvasPageNode) {
+      return {
+        kind: 'canvas_page',
+        hostKey: canvasPageNode.id,
+        canvasNodeId: canvasPageNode.id,
+        widgets: canvasPageNode.widgets ?? [],
+        rowTestIdPrefix: 'book-canvas-layer-item',
+        selectedWidgetId: selectedCanvasWidgetId,
+        updateWidgets: (nextWidgets) => {
+          onDispatchCatalogCommand?.({
+            type: 'update_canvas_page',
+            nodeId: canvasPageNode.id,
+            updates: { widgets: nextWidgets },
+          });
+        },
+        selectWidget: (widgetId) => {
+          onSelectCanvasWidget?.(canvasPageNode.id, widgetId);
+        },
+        requestAddWidget: onRequestAddCanvasWidget
+          ? () => onRequestAddCanvasWidget(canvasPageNode.id)
+          : undefined,
+      };
+    }
+    if (target.kind === 'front_matter') {
+      const pageKey = target.pageKey;
+      const parsed = parseSelectedCanvasItem(selectedComponentId);
+      return {
+        kind: 'front_matter',
+        hostKey: pageKey,
+        frontMatterPageKey: pageKey,
+        widgets: frontMatterWidgets,
+        rowTestIdPrefix: 'book-frontmatter-widget-row',
+        selectedWidgetId: parsed?.kind === 'widget' ? parsed.widgetId : null,
+        updateWidgets: (nextWidgets) => {
+          onUpdateFrontMatterWidgets?.(pageKey, nextWidgets);
+        },
+        selectWidget: (widgetId) => {
+          if (widgetId) {
+            onSelectComponent(toWidgetSelectionKey(widgetId));
+          } else {
+            onClearComponentSelection?.();
+          }
+        },
+        requestAddWidget: onRequestAddFrontMatterWidget
+          ? () => onRequestAddFrontMatterWidget(pageKey)
+          : undefined,
+      };
+    }
+    return null;
+  }, [
+    canvasPageNode,
+    frontMatterWidgets,
+    onClearComponentSelection,
+    onDispatchCatalogCommand,
+    onRequestAddCanvasWidget,
+    onRequestAddFrontMatterWidget,
+    onSelectCanvasWidget,
+    onSelectComponent,
+    onUpdateFrontMatterWidgets,
+    selectedCanvasWidgetId,
+    selectedComponentId,
+    target,
+    widgetHost,
+  ]);
+
+  const isCanvasPage = resolvedHost?.kind === 'canvas_page';
   const specs = useMemo<readonly CanvasComponentSpec[]>(
     () =>
       isCanvasPage
@@ -160,15 +236,8 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
         : (frontMatterSpecs ?? resolveClickableCanvasSpecsForTarget(target)),
     [frontMatterSpecs, isCanvasPage, target],
   );
-  const widgets = isCanvasPage
-    ? (canvasPageNode?.widgets ?? [])
-    : frontMatterPageKey
-      ? frontMatterWidgets
-      : [];
-  const activeFrontMatterWidgetId =
-    frontMatterPageKey && selectedComponentId?.startsWith('widget:')
-      ? selectedComponentId.slice('widget:'.length)
-      : null;
+  const widgets = resolvedHost?.widgets ?? [];
+  const activeWidgetId = resolvedHost?.selectedWidgetId ?? null;
 
   const specById = useMemo(
     () => new Map(specs.map((s) => [s.id, s])),
@@ -202,43 +271,150 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
     [widgets],
   );
 
-
-  const canAddWidgetHere =
-    canWrite &&
-    ((isCanvasPage && Boolean(canvasPageNode) && Boolean(onRequestAddCanvasWidget)) ||
-      (Boolean(frontMatterPageKey) && Boolean(onRequestAddFrontMatterWidget)));
+  const canAddWidgetHere = canWrite && Boolean(resolvedHost?.requestAddWidget);
 
   const handleRequestAddWidget = () => {
-    if (isCanvasPage && canvasPageNode && onRequestAddCanvasWidget) {
-      onRequestAddCanvasWidget(canvasPageNode.id);
-    } else if (frontMatterPageKey && onRequestAddFrontMatterWidget) {
-      onRequestAddFrontMatterWidget(frontMatterPageKey);
-    }
+    resolvedHost?.requestAddWidget?.();
   };
 
   const handlePasteWidget = () => {
-    if (!copiedWidget) return;
-    const cloned = cloneBookWidgetInstance(copiedWidget);
-    if (isCanvasPage && canvasPageNode && onDispatchCatalogCommand) {
-      onDispatchCatalogCommand({
-        type: 'update_canvas_page',
-        nodeId: canvasPageNode.id,
-        updates: { widgets: [...widgets, cloned] },
-      });
-      onSelectCanvasWidget?.(canvasPageNode.id, cloned.id);
-      return;
-    }
-    if (frontMatterPageKey && onUpdateFrontMatterWidgets) {
-      const nextWidget: BookWidgetInstance = {
-        ...cloned,
-        x: cloned.x ?? 24,
-        y: cloned.y ?? 28,
-        width: cloned.width ?? (cloned.type === 'image' ? 60 : 68),
-        height: cloned.height ?? (cloned.type === 'image' ? 60 : 32),
-      };
-      onUpdateFrontMatterWidgets(frontMatterPageKey, [...frontMatterWidgets, nextWidget]);
-      onSelectComponent(`widget:${nextWidget.id}`);
-    }
+    if (!copiedWidget || !resolvedHost) return;
+    const nextWidget = preparePastedWidgetForHost(copiedWidget, resolvedHost.kind);
+    resolvedHost.updateWidgets([...resolvedHost.widgets, nextWidget]);
+    resolvedHost.selectWidget(nextWidget.id);
+  };
+
+  const renderStandardWidgetTree = () => {
+    if (!resolvedHost || widgets.length === 0) return null;
+    const deleteWidget = (widgetId: string) => {
+      resolvedHost.updateWidgets(removeWidgetFromList(widgets, widgetId));
+      if (activeWidgetId === widgetId) {
+        resolvedHost.selectWidget(null);
+      }
+    };
+    return (
+      <Tree
+        items={widgetTreeItems}
+        onItemsChange={(next) => {
+          const reordered = reorderCanvasWidgetsByTreeItems(widgets, next);
+          if (!reordered) return;
+          resolvedHost.updateWidgets(reordered);
+        }}
+        activeId={activeWidgetId}
+        draggable={canWrite}
+        canHaveChildren={() => false}
+        validateParent={(_, parentId) => parentId === null}
+        onSelect={(item: FlattenedItem) => {
+          const id = String(item.id);
+          resolvedHost.selectWidget(activeWidgetId === id ? null : id);
+        }}
+        getRowTestId={(item) => `${resolvedHost.rowTestIdPrefix}-${item.id}`}
+        renderIcon={(item) => {
+          const widget = widgetById.get(String(item.id));
+          if (!widget) return null;
+          return renderWidgetIcon(widget, activeWidgetId === widget.id);
+        }}
+        onRename={(id, nextName) => {
+          const renamed = renameWidgetInList(widgets, String(id), nextName);
+          if (!renamed) return;
+          resolvedHost.updateWidgets(renamed);
+        }}
+        renderTrailing={(item) => {
+          const widget = widgetById.get(String(item.id));
+          if (!widget?.hidden) return null;
+          return (
+            <EyeOff
+              size={13}
+              aria-label="已隐藏"
+              className="shrink-0 text-muted-foreground/70"
+            />
+          );
+        }}
+        hideTrailingOnHover={canWrite}
+        renderActions={
+          canWrite
+            ? (item, helpers) => {
+                const widget = widgetById.get(String(item.id));
+                if (!widget) return null;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={widget.hidden ? '显示组件' : '隐藏组件'}
+                      title={widget.hidden ? '显示组件' : '隐藏组件'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        resolvedHost.updateWidgets(
+                          toggleWidgetHiddenInList(widgets, widget.id),
+                        );
+                      }}
+                      className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+                    >
+                      {widget.hidden ? (
+                        <EyeOff size={13} aria-hidden="true" />
+                      ) : (
+                        <Eye size={13} aria-hidden="true" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="删除组件"
+                      title="删除组件"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteWidget(widget.id);
+                      }}
+                      className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="更多操作"
+                          title="更多操作"
+                          className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+                        >
+                          <MoreHorizontal size={14} aria-hidden="true" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-40">
+                        {helpers?.startEditing && (
+                          <DropdownMenuItem
+                            onClick={helpers.startEditing}
+                            className="cursor-pointer gap-2 text-[13px]"
+                          >
+                            <Pencil size={14} className="text-muted-foreground" />
+                            <span>重命名</span>
+                          </DropdownMenuItem>
+                        )}
+                        {!isLegacyBookWidgetType(widget.type) && (
+                          <DropdownMenuItem
+                            onClick={() => setCopiedWidget(widget)}
+                            className="cursor-pointer gap-2 text-[13px]"
+                          >
+                            <Copy size={14} className="text-muted-foreground" />
+                            <span>复制组件</span>
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onClick={() => deleteWidget(widget.id)}
+                          className="cursor-pointer gap-2 text-[13px]"
+                        >
+                          <Trash2 size={14} />
+                          <span>删除组件</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                );
+              }
+            : undefined
+        }
+      />
+    );
   };
 
   return (
@@ -282,199 +458,7 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {isCanvasPage && canvasPageNode ? (
-          widgets.length === 0 ? (
-            <div
-              data-testid="book-sidebar-component-tree-empty"
-              className="px-2 py-4 text-center space-y-1.5"
-            >
-              <p className="text-[12px] text-muted-foreground">暂无组件</p>
-              {canWrite && onRequestAddCanvasWidget && (
-                <button
-                  type="button"
-                  onClick={() => onRequestAddCanvasWidget(canvasPageNode.id)}
-                  className="text-[12px] font-medium text-primary hover:underline cursor-pointer"
-                >
-                  + 添加标准组件
-                </button>
-              )}
-            </div>
-          ) : (
-            <Tree
-              items={widgetTreeItems}
-              onItemsChange={(next) => {
-                if (!onDispatchCatalogCommand) return;
-                const reordered = reorderCanvasWidgetsByTreeItems(widgets, next);
-                if (!reordered) return;
-                onDispatchCatalogCommand({
-                  type: 'update_canvas_page',
-                  nodeId: canvasPageNode.id,
-                  updates: { widgets: reordered },
-                });
-              }}
-              activeId={selectedCanvasWidgetId}
-              draggable={canWrite}
-              canHaveChildren={() => false}
-              validateParent={(_, parentId) => parentId === null}
-              onSelect={(item: FlattenedItem) => {
-                const id = String(item.id);
-                if (selectedCanvasWidgetId === id) {
-                  onSelectCanvasWidget?.(canvasPageNode.id, null);
-                } else {
-                  onSelectCanvasWidget?.(canvasPageNode.id, id);
-                }
-              }}
-              getRowTestId={(item) => `book-canvas-layer-item-${item.id}`}
-              renderIcon={(item) => {
-                const widget = widgetById.get(String(item.id));
-                if (!widget) return null;
-                return renderWidgetIcon(
-                  widget,
-                  selectedCanvasWidgetId === widget.id,
-                );
-              }}
-              onRename={(id, nextName) => {
-                const trimmed = nextName.trim();
-                if (!trimmed || !onDispatchCatalogCommand) return;
-                onDispatchCatalogCommand({
-                  type: 'update_canvas_page',
-                  nodeId: canvasPageNode.id,
-                  updates: {
-                    widgets: widgets.map((w) =>
-                      w.id === id ? { ...w, title: trimmed } : w,
-                    ),
-                  },
-                });
-              }}
-              renderTrailing={(item) => {
-                const widget = widgetById.get(String(item.id));
-                if (!widget?.hidden) return null;
-                return (
-                  <EyeOff
-                    size={13}
-                    aria-label="已隐藏"
-                    className="shrink-0 text-muted-foreground/70"
-                  />
-                );
-              }}
-              hideTrailingOnHover={canWrite}
-              renderActions={
-                canWrite
-                  ? (item, helpers) => {
-                      const widget = widgetById.get(String(item.id));
-                      if (!widget) return null;
-                      return (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={widget.hidden ? '显示组件' : '隐藏组件'}
-                            title={widget.hidden ? '显示组件' : '隐藏组件'}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDispatchCatalogCommand?.({
-                                type: 'update_canvas_page',
-                                nodeId: canvasPageNode.id,
-                                updates: {
-                                  widgets: widgets.map((w) =>
-                                    w.id === widget.id
-                                      ? { ...w, hidden: !w.hidden }
-                                      : w,
-                                  ),
-                                },
-                              });
-                            }}
-                            className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-                          >
-                            {widget.hidden ? (
-                              <EyeOff size={13} aria-hidden="true" />
-                            ) : (
-                              <Eye size={13} aria-hidden="true" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="删除组件"
-                            title="删除组件"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDispatchCatalogCommand?.({
-                                type: 'update_canvas_page',
-                                nodeId: canvasPageNode.id,
-                                updates: {
-                                  widgets: widgets.filter(
-                                    (w) => w.id !== widget.id,
-                                  ),
-                                },
-                              });
-                              if (selectedCanvasWidgetId === widget.id) {
-                                onSelectCanvasWidget?.(canvasPageNode.id, null);
-                              }
-                            }}
-                            className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                          >
-                            <Trash2 size={13} aria-hidden="true" />
-                          </button>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label="更多操作"
-                                title="更多操作"
-                                className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-                              >
-                                <MoreHorizontal size={14} aria-hidden="true" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-40">
-                              {helpers?.startEditing && (
-                                <DropdownMenuItem
-                                  onClick={helpers.startEditing}
-                                  className="cursor-pointer gap-2 text-[13px]"
-                                >
-                                  <Pencil size={14} className="text-muted-foreground" />
-                                  <span>重命名</span>
-                                </DropdownMenuItem>
-                              )}
-                              {!isLegacyBookWidgetType(widget.type) && (
-                                <DropdownMenuItem
-                                  onClick={() => setCopiedWidget(widget)}
-                                  className="cursor-pointer gap-2 text-[13px]"
-                                >
-                                  <Copy size={14} className="text-muted-foreground" />
-                                  <span>复制组件</span>
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() => {
-                                  onDispatchCatalogCommand?.({
-                                    type: 'update_canvas_page',
-                                    nodeId: canvasPageNode.id,
-                                    updates: {
-                                      widgets: widgets.filter(
-                                        (w) => w.id !== widget.id,
-                                      ),
-                                    },
-                                  });
-                                  if (selectedCanvasWidgetId === widget.id) {
-                                    onSelectCanvasWidget?.(canvasPageNode.id, null);
-                                  }
-                                }}
-                                className="cursor-pointer gap-2 text-[13px]"
-                              >
-                                <Trash2 size={14} />
-                                <span>删除组件</span>
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </>
-                      );
-                    }
-                  : undefined
-              }
-            />
-          )
-        ) : specs.length === 0 && widgets.length === 0 ? (
+        {specs.length === 0 && widgets.length === 0 ? (
           <div
             data-testid="book-sidebar-component-tree-empty"
             className={
@@ -562,161 +546,7 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                 }
               />
             )}
-            {frontMatterPageKey && widgets.length > 0 && (
-              <Tree
-                items={widgetTreeItems}
-                onItemsChange={(next) => {
-                  if (!onUpdateFrontMatterWidgets) return;
-                  const reordered = reorderCanvasWidgetsByTreeItems(widgets, next);
-                  if (!reordered) return;
-                  onUpdateFrontMatterWidgets(frontMatterPageKey, reordered);
-                }}
-                activeId={activeFrontMatterWidgetId}
-                draggable={canWrite}
-                canHaveChildren={() => false}
-                validateParent={(_, parentId) => parentId === null}
-                onSelect={(item: FlattenedItem) => {
-                  const id = String(item.id);
-                  if (activeFrontMatterWidgetId === id) {
-                    onClearComponentSelection?.();
-                  } else {
-                    onSelectComponent(`widget:${id}`);
-                  }
-                }}
-                getRowTestId={(item) => `book-frontmatter-widget-row-${item.id}`}
-                renderIcon={(item) => {
-                  const widget = widgetById.get(String(item.id));
-                  if (!widget) return null;
-                  return renderWidgetIcon(
-                    widget,
-                    activeFrontMatterWidgetId === widget.id,
-                  );
-                }}
-                onRename={(id, nextName) => {
-                  const trimmed = nextName.trim();
-                  if (!trimmed || !onUpdateFrontMatterWidgets) return;
-                  onUpdateFrontMatterWidgets(
-                    frontMatterPageKey,
-                    widgets.map((w) =>
-                      w.id === id ? { ...w, title: trimmed } : w,
-                    ),
-                  );
-                }}
-                renderTrailing={(item) => {
-                  const widget = widgetById.get(String(item.id));
-                  if (!widget?.hidden) return null;
-                  return (
-                    <EyeOff
-                      size={13}
-                      aria-label="已隐藏"
-                      className="shrink-0 text-muted-foreground/70"
-                    />
-                  );
-                }}
-                hideTrailingOnHover={canWrite}
-                renderActions={
-                  canWrite && onUpdateFrontMatterWidgets
-                    ? (item, helpers) => {
-                        const widget = widgetById.get(String(item.id));
-                        if (!widget) return null;
-                        return (
-                          <>
-                            <button
-                              type="button"
-                              aria-label={widget.hidden ? '显示组件' : '隐藏组件'}
-                              title={widget.hidden ? '显示组件' : '隐藏组件'}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onUpdateFrontMatterWidgets(
-                                  frontMatterPageKey,
-                                  widgets.map((w) =>
-                                    w.id === widget.id
-                                      ? { ...w, hidden: !w.hidden }
-                                      : w,
-                                  ),
-                                );
-                              }}
-                              className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-                            >
-                              {widget.hidden ? (
-                                <EyeOff size={13} aria-hidden="true" />
-                              ) : (
-                                <Eye size={13} aria-hidden="true" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="删除组件"
-                              title="删除组件"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onUpdateFrontMatterWidgets(
-                                  frontMatterPageKey,
-                                  widgets.filter((w) => w.id !== widget.id),
-                                );
-                                if (activeFrontMatterWidgetId === widget.id) {
-                                  onClearComponentSelection?.();
-                                }
-                              }}
-                              className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                            >
-                              <Trash2 size={13} aria-hidden="true" />
-                            </button>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  aria-label="更多操作"
-                                  title="更多操作"
-                                  className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-                                >
-                                  <MoreHorizontal size={14} aria-hidden="true" />
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="start" className="w-40">
-                                {helpers?.startEditing && (
-                                  <DropdownMenuItem
-                                    onClick={helpers.startEditing}
-                                    className="cursor-pointer gap-2 text-[13px]"
-                                  >
-                                    <Pencil size={14} className="text-muted-foreground" />
-                                    <span>重命名</span>
-                                  </DropdownMenuItem>
-                                )}
-                                {!isLegacyBookWidgetType(widget.type) && (
-                                  <DropdownMenuItem
-                                    onClick={() => setCopiedWidget(widget)}
-                                    className="cursor-pointer gap-2 text-[13px]"
-                                  >
-                                    <Copy size={14} className="text-muted-foreground" />
-                                    <span>复制组件</span>
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  onClick={() => {
-                                    onUpdateFrontMatterWidgets(
-                                      frontMatterPageKey,
-                                      widgets.filter((w) => w.id !== widget.id),
-                                    );
-                                    if (activeFrontMatterWidgetId === widget.id) {
-                                      onClearComponentSelection?.();
-                                    }
-                                  }}
-                                  className="cursor-pointer gap-2 text-[13px]"
-                                >
-                                  <Trash2 size={14} />
-                                  <span>删除组件</span>
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </>
-                        );
-                      }
-                    : undefined
-                }
-              />
-            )}
+            {renderStandardWidgetTree()}
           </div>
         )}
       </div>

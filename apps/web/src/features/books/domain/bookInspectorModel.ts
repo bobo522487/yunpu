@@ -17,6 +17,7 @@ import {
   resolveClickableCanvasSpecsForTarget,
   type CanvasComponentSpec,
 } from './bookCanvasComponentRegistry';
+import { parseSelectedCanvasItem } from './pageWidgetHost';
 import { resolveFixedPageKeyFromTarget } from './bookFocusedCanvas';
 import { resolveBookStylePreset } from './bookLayoutPresets';
 import {
@@ -175,15 +176,18 @@ export function resolveBookInspectorState(
   const fixedPageKey = resolveFixedPageKeyFromTarget(target);
   const bottomComponents = resolveClickableCanvasSpecsForTarget(target);
 
-  const spec = resolveCanvasComponentSpec(selectedComponentId);
+  const parsedSelection = parseSelectedCanvasItem(selectedComponentId);
+  const spec =
+    parsedSelection?.kind === 'spec'
+      ? resolveCanvasComponentSpec(parsedSelection.specId)
+      : null;
   const focusedCanvasSpec =
     spec?.category === 'front_matter_field' ? spec : null;
 
   // 1. 互斥优先：选中画布组件时，上半区仅展示「组件设置」（不与页面设置并存）
   if (
     target.kind === 'front_matter' &&
-    selectedComponentId &&
-    selectedComponentId.startsWith('widget:')
+    parsedSelection?.kind === 'widget'
   ) {
     return {
       breadcrumb,
@@ -192,7 +196,7 @@ export function resolveBookInspectorState(
       upperPane: {
         kind: 'front_matter_widget',
         pageKey: target.pageKey,
-        widgetId: selectedComponentId.slice('widget:'.length),
+        widgetId: parsedSelection.widgetId,
       },
     };
   }

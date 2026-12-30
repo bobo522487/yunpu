@@ -377,6 +377,8 @@ export interface OpenApiComponents {
   BookPageTemplatesSchema: {
     cover?: OpenApiComponents["BookFrontMatterStyleSchema"];
     title?: OpenApiComponents["BookFrontMatterStyleSchema"];
+    cover_inside?: "none" | "cover_inside";
+    back_cover_inside?: "none" | "back_cover_inside";
   };
   BookPdfExportProfileSchema: "print" | "digital";
   BookPresetProfileSchema: {
@@ -467,6 +469,7 @@ export interface OpenApiComponents {
     customPageImages?: OpenApiComponents["FrontMatterBgImagesSchema"];
     customPageBackgroundColors?: OpenApiComponents["FrontMatterBgColorsSchema"];
     customPageDirections?: OpenApiComponents["FrontMatterPageDirectionsSchema"];
+    customPageWidgets?: OpenApiComponents["FrontMatterPageWidgetsSchema"];
     coverInsideText?: string;
     backCoverInsideText?: string;
     bookFormat?: string;
@@ -1252,6 +1255,7 @@ export interface OpenApiComponents {
     customPageImages?: OpenApiComponents["FrontMatterBgImagesSchema"];
     customPageBackgroundColors?: OpenApiComponents["FrontMatterBgColorsSchema"];
     customPageDirections?: OpenApiComponents["FrontMatterPageDirectionsSchema"];
+    customPageWidgets?: OpenApiComponents["FrontMatterPageWidgetsSchema"];
     showCopyrightQr?: boolean;
     copyrightQrImageUrl?: string;
     hiddenFields?: Array<string>;
@@ -1418,6 +1422,14 @@ export interface OpenApiComponents {
     back_cover?: "vertical" | "horizontal";
     title_page?: "vertical" | "horizontal";
     copyright?: "vertical" | "horizontal";
+  };
+  FrontMatterPageWidgetsSchema: {
+    cover?: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
+    cover_inside?: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
+    back_cover_inside?: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
+    back_cover?: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
+    title_page?: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
+    copyright?: Array<OpenApiComponents["BookWidgetInstanceSchema"]>;
   };
   GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "UNSUPPORTED_RECORD_SKIPPED" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";
   GedcomDiagnosticSchema: {

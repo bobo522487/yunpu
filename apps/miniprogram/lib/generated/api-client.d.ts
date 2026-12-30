@@ -285,6 +285,8 @@ export interface ApiComponents {
   BookPageTemplatesSchema: {
     cover?: ApiComponents["BookFrontMatterStyleSchema"];
     title?: ApiComponents["BookFrontMatterStyleSchema"];
+    cover_inside?: "none" | "cover_inside";
+    back_cover_inside?: "none" | "back_cover_inside";
   };
   BookPresetProfileSchema: {
     bindingStyle?: "thread" | "hardcover";
@@ -339,6 +341,7 @@ export interface ApiComponents {
     customPageImages?: ApiComponents["FrontMatterBgImagesSchema"];
     customPageBackgroundColors?: ApiComponents["FrontMatterBgColorsSchema"];
     customPageDirections?: ApiComponents["FrontMatterPageDirectionsSchema"];
+    customPageWidgets?: ApiComponents["FrontMatterPageWidgetsSchema"];
     coverInsideText?: string;
     backCoverInsideText?: string;
     bookFormat?: string;
@@ -808,6 +811,7 @@ export interface ApiComponents {
     customPageImages?: ApiComponents["FrontMatterBgImagesSchema"];
     customPageBackgroundColors?: ApiComponents["FrontMatterBgColorsSchema"];
     customPageDirections?: ApiComponents["FrontMatterPageDirectionsSchema"];
+    customPageWidgets?: ApiComponents["FrontMatterPageWidgetsSchema"];
     showCopyrightQr?: boolean;
     copyrightQrImageUrl?: string;
     hiddenFields?: Array<string>;
@@ -969,6 +973,14 @@ export interface ApiComponents {
     back_cover?: "vertical" | "horizontal";
     title_page?: "vertical" | "horizontal";
     copyright?: "vertical" | "horizontal";
+  };
+  FrontMatterPageWidgetsSchema: {
+    cover?: Array<ApiComponents["BookWidgetInstanceSchema"]>;
+    cover_inside?: Array<ApiComponents["BookWidgetInstanceSchema"]>;
+    back_cover_inside?: Array<ApiComponents["BookWidgetInstanceSchema"]>;
+    back_cover?: Array<ApiComponents["BookWidgetInstanceSchema"]>;
+    title_page?: Array<ApiComponents["BookWidgetInstanceSchema"]>;
+    copyright?: Array<ApiComponents["BookWidgetInstanceSchema"]>;
   };
   GenealogyDateSchema: {
     schemaVersion: 2;

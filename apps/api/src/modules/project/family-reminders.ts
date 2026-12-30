@@ -620,6 +620,7 @@ export async function markFamilyRemindersRead(
   return withProjectAction(
     userId,
     projectId,
+    "read",
     async ({ db }) => {
       const now = new Date();
       const rows = await db

@@ -6,7 +6,7 @@ describe('项目内图标导航条入口（ADR-0194 / ADR-0221）', () => {
     expect(railItems[0].key).toBe('lineage')
     expect(railItems[0].label).toBe('世系')
     expect(railItems[0].to).toBe('/projects/:projectId/lineage')
-    expect(railItems.some((item) => item.key === 'home')).toBe(false)
+    expect(railItems.map((item) => item.key)).not.toContain('home')
   })
 
   it('第二项为「谱文」，第三项为「谱书」', () => {

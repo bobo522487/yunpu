@@ -248,7 +248,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
     ]);
   });
 
-  test("computes isUnread from lastReadAt cursor excluding calendar and self items (ADR-0221)", () => {
+  it("computes isUnread from lastReadAt cursor excluding calendar and self items (ADR-0221)", () => {
     const items = composeLatestUpdates({
       referenceDate: "2026-12-30",
       currentUserId: "user-self",
@@ -290,7 +290,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
           id: "cal-bday",
           kind: "birthday",
           solarDate: "2026-12-30",
-          lunarLabel: null,
+          lunarLabel: "",
           daysUntil: 0,
           isMilestone: false,
           personId: "person-1",

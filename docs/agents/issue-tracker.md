@@ -12,7 +12,7 @@
 - **统计未关闭的阻塞项**：`gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by`（仅统计 open 状态阻塞项；为 `0` 表示可启动）。注意 `gh issue view <n> --json blockedBy` 会包含已关闭的阻塞项，需加过滤：`--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`。
 - **评论 Issue**：`gh issue comment <number> --body "..."`。
 - **增删标签**：`gh issue edit <number> --add-label "..."` / `--remove-label "..."`。
-- **关闭 Issue**：先执行 `gh issue comment <number> --body "..."` 写明结论，再执行 `gh issue close <number>`（对已关闭的 Issue 直接使用 `gh issue close --comment` 会静默丢弃评论且仍返回 0）。
+- **关闭 Issue**：交付类 Issue 不得手动提前关闭——在 PR 描述写 `Closes #N`（或 `Fixes #N` / `Resolves #N`），由 PR 通过 `ci-gate` 合入 `main` 时自动关闭（ADR-0225）。仅当你以 `not planned` / 重复等非交付原因关闭时，才先 `gh issue comment <number> --body "..."` 写明结论，再 `gh issue close <number> --reason "not planned"`（对已关闭的 Issue 直接使用 `gh issue close --comment` 会静默丢弃评论且仍返回 0）。若 `post-merge-verify` 因 main 全量 CI 失败自动重开了 Issue，先修复并重新走 PR 流程，不要再次手动关闭。
 
 在本地克隆目录中，`gh` 会根据 `git remote -v` 自动推断目标仓库。
 

@@ -23,6 +23,7 @@ jobs:
       web: ${{ steps.resolve.outputs.web }}
       e2e: ${{ steps.resolve.outputs.e2e }}
       prod_scripts: ${{ steps.resolve.outputs.prod_scripts }}
+      guards: ${{ steps.resolve.outputs.guards }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
@@ -79,6 +80,19 @@ jobs:
               - 'compose.prod.yaml'
               - 'packages/db/migrations/**'
               - '.github/workflows/verify.yml'
+            guards:
+              - 'apps/**'
+              - 'packages/**'
+              - 'tests/**'
+              - 'docs/**'
+              - 'scripts/**'
+              - 'AGENTS.md'
+              - 'GLOSSARY.md'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'vitest.config.ts'
+              - '.github/workflows/verify.yml'
 
       - name: Resolve final trigger flags
         id: resolve
@@ -91,6 +105,7 @@ jobs:
             echo "web=true" >> "$GITHUB_OUTPUT"
             echo "e2e=true" >> "$GITHUB_OUTPUT"
             echo "prod_scripts=true" >> "$GITHUB_OUTPUT"
+            echo "guards=true" >> "$GITHUB_OUTPUT"
           else
             API="${{ steps.filter.outputs.api }}"
             WEB="${{ steps.filter.outputs.web }}"
@@ -104,7 +119,40 @@ jobs:
             echo "web=${WEB}" >> "$GITHUB_OUTPUT"
             echo "e2e=${{ steps.filter.outputs.e2e }}" >> "$GITHUB_OUTPUT"
             echo "prod_scripts=${{ steps.filter.outputs.prod_scripts }}" >> "$GITHUB_OUTPUT"
+            echo "guards=${{ steps.filter.outputs.guards }}" >> "$GITHUB_OUTPUT"
           fi
+
+  guards:
+    needs: [changes]
+    if: needs.changes.outputs.guards == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Static repo guards (no Docker / DB)
+        run: |
+          pnpm exec vitest run --config vitest.config.ts \
+            tests/runtime/auth-module-boundary.test.ts \
+            tests/runtime/front-matter-defaults-completeness.test.ts \
+            tests/runtime/glossary-single-source.test.ts \
+            tests/runtime/lineage-wording.test.ts \
+            tests/runtime/no-bun-scripts.test.ts \
+            tests/runtime/no-doc-gate.test.ts \
+            tests/runtime/no-passthrough-layer.test.ts \
+            tests/runtime/no-pool-import.test.ts \
+            tests/runtime/no-tx-promise-all.test.ts \
+            tests/runtime/web-workspace-boundary.test.ts
 
   unit-fast:
     needs: [changes]
@@ -366,6 +414,7 @@ jobs:
     if: always()
     needs:
       - changes
+      - guards
       - unit-fast
       - verify-env
       - verify-api
@@ -381,6 +430,7 @@ jobs:
         run: |
           results=(
             "changes=${{ needs.changes.result }}"
+            "guards=${{ needs.guards.result }}"
             "unit-fast=${{ needs.unit-fast.result }}"
             "verify-env=${{ needs.verify-env.result }}"
             "verify-api=${{ needs.verify-api.result }}"

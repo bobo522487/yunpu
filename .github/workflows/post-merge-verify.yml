@@ -1,0 +1,53 @@
+name: post-merge-verify
+
+# main 全量 verify 失败时，自动重开该合并提交关联 PR 中以 closing keyword 关闭的 issue（ADR-0225）。
+on:
+  workflow_run:
+    workflows: ["verify"]
+    types:
+      - completed
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  reopen-linked-issues:
+    if: >
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Comment failed jobs and reopen linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          failed_jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join("、")' || true)
+          pr_numbers=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[].number' || true)
+          if [ -z "$pr_numbers" ]; then
+            echo "No pull request associated with $SHA; skip issue reopen."
+            exit 0
+          fi
+          for pr in $pr_numbers; do
+            text=$(gh pr view "$pr" --repo "$REPO" --json title,body --jq '"\(.title)\n\(.body)"')
+            issues=$(printf '%s\n' "$text" \
+              | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*#[0-9]+' \
+              | grep -oE '#[0-9]+' | tr -d '#' | sort -u || true)
+            for issue in $issues; do
+              msg="main 全量 CI 在 PR #$pr 合入后失败（$RUN_URL）。失败任务：${failed_jobs:-未知}。已自动重新打开本 issue，请修复后重新验证。"
+              gh issue comment "$issue" --repo "$REPO" --body "$msg" || true
+              state=$(gh issue view "$issue" --repo "$REPO" --json state --jq .state)
+              if [ "$state" = "CLOSED" ]; then
+                gh issue reopen "$issue" --repo "$REPO"
+              fi
+            done
+          done

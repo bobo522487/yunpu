@@ -59,6 +59,14 @@ import type {
 
 export type BookStep = 'catalog' | 'layout' | 'editions';
 
+export type FrontMatterBgPageKey =
+  | 'cover'
+  | 'cover_inside'
+  | 'title_page'
+  | 'copyright'
+  | 'back_cover_inside'
+  | 'back_cover';
+
 export type {
   ArticleLayoutOverride,
   BookBindingStyle,

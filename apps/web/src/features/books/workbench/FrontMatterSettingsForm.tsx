@@ -311,7 +311,9 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
       ? values.coverStyle
       : isTitleGroup
         ? values.titleStyle
-        : visiblePage;
+        : visiblePage === 'cover_inside'
+          ? values.coverInsidePreset
+          : values.backCoverInsidePreset;
     const defaultTitleByPage: Record<FrontMatterBgPageKey, string> = {
       cover: values.bookName || '封面封一',
       cover_inside: '封面封二',
@@ -350,9 +352,37 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           onChangePreset={(nextPreset) => {
             onFocusSpread(spreadId);
             if (isCoverGroup) {
-              onChangeStyle({ coverStyle: nextPreset as BookFrontMatterStyle }, true);
+              onChangeStyle(
+                {
+                  coverStyle: nextPreset as BookFrontMatterStyle,
+                  resetBgModeToDefault: visiblePage,
+                },
+                true,
+              );
             } else if (isTitleGroup) {
-              onChangeStyle({ titleStyle: nextPreset as BookFrontMatterStyle }, true);
+              onChangeStyle(
+                {
+                  titleStyle: nextPreset as BookFrontMatterStyle,
+                  resetBgModeToDefault: visiblePage,
+                },
+                true,
+              );
+            } else if (visiblePage === 'cover_inside') {
+              onChangeStyle(
+                {
+                  coverInsidePreset: nextPreset as 'none' | 'cover_inside',
+                  resetBgModeToDefault: 'cover_inside',
+                },
+                true,
+              );
+            } else if (visiblePage === 'back_cover_inside') {
+              onChangeStyle(
+                {
+                  backCoverInsidePreset: nextPreset as 'none' | 'back_cover_inside',
+                  resetBgModeToDefault: 'back_cover_inside',
+                },
+                true,
+              );
             }
           }}
           titleValue={defaultTitleByPage[visiblePage]}

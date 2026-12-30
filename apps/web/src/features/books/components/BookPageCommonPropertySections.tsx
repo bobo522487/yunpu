@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { InspectorSection } from '@/components/ui/inspector-primitives';
+import { TITLE_TEMPLATE_VISUALS } from '../domain/bookCover';
 import type { BookWritingDirection } from '../types';
 
 export interface PagePresetOption {
@@ -59,6 +60,24 @@ function renderPresetThumbnail(value: string) {
         aria-hidden="true"
       >
         <span className="h-[1px] w-7 -rotate-45 bg-[#CBD5E1]" />
+      </div>
+    );
+  }
+  const titleBgUrl =
+    value === 'palace_dragon' || value === 'song_landscape'
+      ? TITLE_TEMPLATE_VISUALS[value]?.bgImageUrl
+      : undefined;
+  if (titleBgUrl) {
+    return (
+      <div
+        className="relative flex h-14 w-full items-center justify-center overflow-hidden rounded-[5px] border border-black/10 bg-white"
+        aria-hidden="true"
+      >
+        <img
+          src={titleBgUrl}
+          alt=""
+          className="h-full w-full object-cover object-center"
+        />
       </div>
     );
   }

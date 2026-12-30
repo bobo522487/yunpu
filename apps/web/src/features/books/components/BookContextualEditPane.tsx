@@ -36,11 +36,13 @@ import type {
   ArticleLayoutOverride,
   BookLayoutConfig,
   BookRecord,
+  BookWidgetInstance,
   CatalogArticleNode,
   CatalogChapterNode,
   CatalogLineageNode,
   CompiledPage,
   FixedBookPageKey,
+  FrontMatterBgPageKey,
   FrontMatterFieldTypography,
   LineageSubTableConfig,
 } from '../types';
@@ -55,7 +57,10 @@ import {
   normalizeArticleLayoutOverride,
 } from '../domain/bookArticleLayoutOverride';
 import { BookCanvasComponentInspector } from './BookCanvasComponentInspector';
-import { BookCanvasPageInspector } from './BookCanvasPageInspector';
+import {
+  BookCanvasPageInspector,
+  BookStandardWidgetInspector,
+} from './BookCanvasPageInspector';
 import { BookPageCommonPropertySections } from './BookPageCommonPropertySections';
 import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
@@ -82,6 +87,10 @@ export interface BookContextualEditPaneProps {
   onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
   onRequestAddArticle: (volumeId: string, chapter?: CatalogChapterNode) => void;
   onRequestAddCanvasWidget?: (nodeId: string) => void;
+  onUpdateFrontMatterWidgets?: (
+    pageKey: FrontMatterBgPageKey,
+    widgets: BookWidgetInstance[],
+  ) => void;
   selectedComponentId?: string | null;
   onSelectComponent?: (componentId: string) => void;
   onClearComponentSelection?: () => void;
@@ -796,6 +805,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   onSelectTarget,
   onRequestAddArticle,
   onRequestAddCanvasWidget,
+  onUpdateFrontMatterWidgets,
   selectedComponentId = null,
   onSelectComponent: _onSelectComponent,
   onClearComponentSelection,
@@ -877,6 +887,37 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
 
   const renderContent = () => {
     switch (upperPane.kind) {
+      case 'front_matter_widget': {
+        const fmWidgets =
+          book.layoutConfig.publishingMeta?.customPageWidgets?.[
+            upperPane.pageKey
+          ] ?? [];
+        const activeWidget =
+          fmWidgets.find((w) => w.id === upperPane.widgetId) ?? null;
+        if (activeWidget && onUpdateFrontMatterWidgets) {
+          return (
+            <InspectorPaneShell
+              testId="book-context-front-matter-widget-pane"
+              section="组件设置"
+              title={activeWidget.title || '标准组件'}
+              hideHeader
+            >
+              <BookStandardWidgetInspector
+                projectId={projectId}
+                widgets={fmWidgets}
+                activeWidget={activeWidget}
+                canWrite={canWrite}
+                onUpdateWidgets={(nextWidgets) =>
+                  onUpdateFrontMatterWidgets(upperPane.pageKey, nextWidgets)
+                }
+                onClearSelection={() => onClearComponentSelection?.()}
+              />
+            </InspectorPaneShell>
+          );
+        }
+        return null;
+      }
+
       case 'component_detail': {
         if (
           onClearComponentSelection &&

@@ -554,6 +554,8 @@ export interface FrontMatterFormValues {
   coverPattern: CoverPatternId;
   coverTitleSlipStyle: CoverTitleSlipStyle;
   titleStyle: BookFrontMatterStyle;
+  coverInsidePreset: 'none' | 'cover_inside';
+  backCoverInsidePreset: 'none' | 'back_cover_inside';
   customPageBgModes: Partial<Record<FrontMatterBgPageKey, 'default' | 'custom'>>;
   customPageImages: Partial<Record<FrontMatterBgPageKey, string>>;
   customPageBackgroundColors: Partial<Record<FrontMatterBgPageKey, string>>;
@@ -633,6 +635,8 @@ export function resolveFamilyFrontMatterFormValues(
     coverTitleSlipStyle: (currentLayout.coverTitleSlipStyle ??
       'white') as CoverTitleSlipStyle,
     titleStyle: normalizeTitleStyle(currentLayout.pageTemplates?.title),
+    coverInsidePreset: currentLayout.pageTemplates?.cover_inside === 'none' ? 'none' : 'cover_inside',
+    backCoverInsidePreset: currentLayout.pageTemplates?.back_cover_inside === 'none' ? 'none' : 'back_cover_inside',
     customPageBgModes: defaults.customPageBgModes ?? {},
     customPageImages: defaults.customPageImages ?? {},
     customPageBackgroundColors: defaults.customPageBackgroundColors ?? {},
@@ -720,6 +724,8 @@ export function resolveBookFrontMatterFormValues(
     coverTitleSlipStyle: (composedLayout.coverTitleSlipStyle ??
       'white') as CoverTitleSlipStyle,
     titleStyle: normalizeTitleStyle(effectiveMeta.pageTemplates?.title ?? familyLayout.pageTemplates?.title),
+    coverInsidePreset: (effectiveMeta.pageTemplates?.cover_inside ?? familyLayout.pageTemplates?.cover_inside) === 'none' ? 'none' : 'cover_inside',
+    backCoverInsidePreset: (effectiveMeta.pageTemplates?.back_cover_inside ?? familyLayout.pageTemplates?.back_cover_inside) === 'none' ? 'none' : 'back_cover_inside',
     customPageBgModes: effectiveMeta.customPageBgModes ?? {},
     customPageImages: effectiveMeta.customPageImages ?? {},
     customPageBackgroundColors: effectiveMeta.customPageBackgroundColors ?? {},
@@ -883,6 +889,8 @@ export interface FrontMatterTextFieldPatch {
 export interface FrontMatterStylePatch {
   coverStyle?: BookFrontMatterStyle;
   titleStyle?: BookFrontMatterStyle;
+  coverInsidePreset?: 'none' | 'cover_inside';
+  backCoverInsidePreset?: 'none' | 'back_cover_inside';
   coverPattern?: CoverPatternId;
   coverTitleSlipStyle?: CoverTitleSlipStyle;
   showCoverBookName?: boolean;
@@ -1197,11 +1205,22 @@ export function createFamilyWorkbenchAdapter(
       const nextLayoutPatch: Partial<FamilyLayoutConfigInput> = {};
       const nextDefaultsPatch: Partial<FamilyFrontMatterDefaults> = {};
 
-      if (patch.coverStyle !== undefined || patch.titleStyle !== undefined) {
+      if (
+        patch.coverStyle !== undefined ||
+        patch.titleStyle !== undefined ||
+        patch.coverInsidePreset !== undefined ||
+        patch.backCoverInsidePreset !== undefined
+      ) {
         nextLayoutPatch.pageTemplates = {
           ...(cur.pageTemplates ?? {}),
           ...(patch.coverStyle !== undefined ? { cover: patch.coverStyle } : {}),
           ...(patch.titleStyle !== undefined ? { title: patch.titleStyle } : {}),
+          ...(patch.coverInsidePreset !== undefined
+            ? { cover_inside: patch.coverInsidePreset }
+            : {}),
+          ...(patch.backCoverInsidePreset !== undefined
+            ? { back_cover_inside: patch.backCoverInsidePreset }
+            : {}),
         };
       }
       if (patch.coverPattern !== undefined) {
@@ -1249,10 +1268,17 @@ export function createFamilyWorkbenchAdapter(
         nextDefaultsPatch.copyrightQrImageUrl = patch.copyrightQrImageUrl;
       }
       if (patch.resetBgModeToDefault) {
+        const key = patch.resetBgModeToDefault;
         nextDefaultsPatch.customPageBgModes = {
           ...(curDefaults.customPageBgModes ?? {}),
-          [patch.resetBgModeToDefault]: 'default',
+          [key]: 'default',
         };
+        const nextImages = { ...(curDefaults.customPageImages ?? {}) };
+        delete nextImages[key];
+        nextDefaultsPatch.customPageImages = nextImages;
+        const nextColors = { ...(curDefaults.customPageBackgroundColors ?? {}) };
+        delete nextColors[key];
+        nextDefaultsPatch.customPageBackgroundColors = nextColors;
       }
 
       let next = cur;
@@ -1416,11 +1442,22 @@ export function createBookWorkbenchAdapter(
       let next = prev;
       const metaPatch: Partial<BookPublishingMeta> = {};
 
-      if (patch.coverStyle !== undefined || patch.titleStyle !== undefined) {
+      if (
+        patch.coverStyle !== undefined ||
+        patch.titleStyle !== undefined ||
+        patch.coverInsidePreset !== undefined ||
+        patch.backCoverInsidePreset !== undefined
+      ) {
         metaPatch.pageTemplates = {
           ...(prev.publishingMeta.pageTemplates ?? {}),
           ...(patch.coverStyle !== undefined ? { cover: patch.coverStyle } : {}),
           ...(patch.titleStyle !== undefined ? { title: patch.titleStyle } : {}),
+          ...(patch.coverInsidePreset !== undefined
+            ? { cover_inside: patch.coverInsidePreset }
+            : {}),
+          ...(patch.backCoverInsidePreset !== undefined
+            ? { back_cover_inside: patch.backCoverInsidePreset }
+            : {}),
         };
       }
       // ADR-0194：封一 4 项视觉/显隐直接落入单册 publishingMeta，禁止写入已废止的 layoutOverride
@@ -1471,9 +1508,18 @@ export function createBookWorkbenchAdapter(
         metaPatch.copyrightQrImageUrl = patch.copyrightQrImageUrl;
       }
       if (patch.resetBgModeToDefault) {
+        const key = patch.resetBgModeToDefault;
         metaPatch.customPageBgModes = {
           ...(prev.publishingMeta.customPageBgModes ?? {}),
-          [patch.resetBgModeToDefault]: 'default',
+          [key]: 'default',
+        };
+        metaPatch.customPageImages = {
+          ...(prev.publishingMeta.customPageImages ?? {}),
+          [key]: '',
+        };
+        metaPatch.customPageBackgroundColors = {
+          ...(prev.publishingMeta.customPageBackgroundColors ?? {}),
+          [key]: '',
         };
       }
 

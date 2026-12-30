@@ -80,7 +80,10 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
         className="relative h-full w-full flex-1 overflow-hidden select-none"
         data-cover-pattern={coverPattern}
         style={{
-          backgroundColor: palette.clothBg,
+          backgroundColor:
+            background.kind === 'cloth' || background.kind === 'solid'
+              ? background.color
+              : palette.clothBg,
           backgroundImage: customBgUrl
             ? undefined
             : [

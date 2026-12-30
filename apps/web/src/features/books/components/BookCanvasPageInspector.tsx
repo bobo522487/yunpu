@@ -71,6 +71,219 @@ export interface BookCanvasPageInspectorProps {
  * - 单组件聚焦态：Figma 紧凑 2 列几何网格（X/Y · W/H · 横排/竖排）+ 图层 + 文本/图片个性化 + 填充；
  * - 历史存量旧微件：只读容错提示 + 隐藏/删除操作。
  */
+export interface BookStandardWidgetInspectorProps {
+  projectId?: string;
+  widgets: readonly BookWidgetInstance[];
+  activeWidget: BookWidgetInstance;
+  canWrite: boolean;
+  onUpdateWidgets: (nextWidgets: BookWidgetInstance[]) => void;
+  onClearSelection: () => void;
+}
+
+/** 独立可复用的标准组件（文本 / 图片）右侧属性检查器，供自由组件页与装帧页共用。 */
+export const BookStandardWidgetInspector: React.FC<BookStandardWidgetInspectorProps> = ({
+  projectId,
+  widgets,
+  activeWidget,
+  canWrite,
+  onUpdateWidgets,
+  onClearSelection,
+}) => {
+  const setCopiedWidget = useBookSidebarSlotStore((s) => s.setCopiedWidget);
+
+  const updateWidget = (
+    widgetId: string,
+    patch: Partial<BookWidgetInstance>,
+  ) => {
+    onUpdateWidgets(
+      widgets.map((w) => (w.id === widgetId ? { ...w, ...patch } : w)),
+    );
+  };
+
+  const moveWidget = (widgetId: string, dir: -1 | 1) => {
+    const idx = widgets.findIndex((w) => w.id === widgetId);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= widgets.length) return;
+    const next = [...widgets];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved!);
+    onUpdateWidgets(next);
+  };
+
+  const removeWidget = (widgetId: string) => {
+    onUpdateWidgets(widgets.filter((w) => w.id !== widgetId));
+    onClearSelection();
+  };
+
+  const def = getBookWidgetDefinition(activeWidget.type);
+  const idx = widgets.findIndex((w) => w.id === activeWidget.id);
+  const isLegacy = isLegacyBookWidgetType(activeWidget.type);
+  const isTextWidget =
+    activeWidget.type === 'text' || activeWidget.type === 'rich_text';
+  const isImageWidget = activeWidget.type === 'image';
+  const widgetTitle = activeWidget.title?.trim() || def.label;
+
+  return (
+    <div
+      data-testid="book-canvas-widget-inspector"
+      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background"
+    >
+      <InspectorHeaderBar
+        testId="book-canvas-widget-inspector-header"
+        title={widgetTitle}
+      />
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">
+        {isLegacy ? (
+          <div className="rounded-[8px] border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] dark:bg-muted/30 p-3 text-[12px] leading-relaxed text-[#6A7184] dark:text-muted-foreground">
+            该组件为旧版历史组件，仅保留只读兼容渲染，不再支持新增或参数编辑。如需调整可先隐藏或删除后使用「标准组件（文本 / 图片）」替代。
+          </div>
+        ) : (
+          <>
+            <ComponentBoxGeometrySection
+              values={{
+                x: activeWidget.x,
+                y: activeWidget.y,
+                width: activeWidget.width,
+                height: activeWidget.height,
+                writingMode: activeWidget.writingMode,
+              }}
+              disabled={!canWrite}
+              onChange={(patch) => updateWidget(activeWidget.id, patch)}
+            />
+
+            <ComponentAppearanceSection
+              projectId={projectId}
+              values={{
+                hidden: Boolean(activeWidget.hidden),
+                opacity: activeWidget.opacity,
+                backgroundColor: activeWidget.backgroundColor,
+                backgroundImage: activeWidget.backgroundImage,
+              }}
+              disabled={!canWrite}
+              onToggleHidden={(hidden) =>
+                updateWidget(activeWidget.id, { hidden })
+              }
+              onChangeAppearance={(patch) =>
+                updateWidget(activeWidget.id, patch)
+              }
+            />
+
+            {isTextWidget && (
+              <>
+                <ComponentTextStyleSection
+                  labelPrefix="文本"
+                  values={{
+                    color: activeWidget.color,
+                    fontFamily: activeWidget.fontFamily ?? 'song',
+                    fontSize: activeWidget.fontSize ?? 16,
+                    textAlign:
+                      activeWidget.textAlign ?? activeWidget.align ?? 'left',
+                    fontWeight: activeWidget.fontWeight ?? 'normal',
+                    fontStyle: activeWidget.fontStyle ?? 'normal',
+                    letterSpacing: activeWidget.letterSpacing ?? 0,
+                  }}
+                  disabled={!canWrite}
+                  onChange={(patch) =>
+                    updateWidget(activeWidget.id, {
+                      ...patch,
+                      ...(patch.textAlign ? { align: patch.textAlign } : {}),
+                    })
+                  }
+                />
+
+                <InspectorSection title="文本内容">
+                  <InspectorMultilineTextDrillRow
+                    drillId={`canvas-widget-text-${activeWidget.id}`}
+                    rowLabel="内容"
+                    title="文本内容"
+                    testId="canvas-widget-text-body-input"
+                    value={activeWidget.body ?? ''}
+                    placeholder="请输入文本内容"
+                    disabled={!canWrite}
+                    onChange={(next) =>
+                      updateWidget(activeWidget.id, { body: next })
+                    }
+                  />
+                </InspectorSection>
+              </>
+            )}
+
+            {isImageWidget && (
+              <ComponentImageFieldsSection
+                projectId={projectId}
+                imageUrl={activeWidget.imageUrl}
+                imageFit={activeWidget.imageFit ?? 'cover'}
+                disabled={!canWrite}
+                onChange={(patch) => updateWidget(activeWidget.id, patch)}
+              />
+            )}
+          </>
+        )}
+
+        <InspectorSection title="操作">
+          {isLegacy && (
+            <InspectorSwitchRow
+              label="隐藏"
+              checked={Boolean(activeWidget.hidden)}
+              disabled={!canWrite}
+              onCheckedChange={(hidden) =>
+                updateWidget(activeWidget.id, { hidden })
+              }
+            />
+          )}
+
+          {canWrite && (
+            <div className="flex items-center gap-1.5">
+              {!isLegacy && (
+                <>
+                  <button
+                    type="button"
+                    disabled={idx <= 0}
+                    onClick={() => moveWidget(activeWidget.id, -1)}
+                    className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent disabled:opacity-35"
+                  >
+                    <ArrowUp size={13} aria-hidden="true" />
+                    <span>上移</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx < 0 || idx >= widgets.length - 1}
+                    onClick={() => moveWidget(activeWidget.id, 1)}
+                    className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent disabled:opacity-35"
+                  >
+                    <ArrowDown size={13} aria-hidden="true" />
+                    <span>下移</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCopiedWidget(activeWidget)}
+                    title="复制组件以便跨页粘贴"
+                    className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border px-2.5 text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent"
+                  >
+                    <Copy size={13} aria-hidden="true" />
+                    <span>复制</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => removeWidget(activeWidget.id)}
+                className={`yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-destructive/30 px-2.5 text-[12px] text-destructive transition-colors hover:bg-destructive/10 ${
+                  isLegacy ? 'w-full' : ''
+                }`}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+                <span>删除</span>
+              </button>
+            </div>
+          )}
+        </InspectorSection>
+      </div>
+    </div>
+  );
+};
+
 export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = ({
   projectId,
   node,
@@ -82,211 +295,21 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
   onRemovePage,
 }) => {
   const copiedWidget = useBookSidebarSlotStore((s) => s.copiedWidget);
-  const setCopiedWidget = useBookSidebarSlotStore((s) => s.setCopiedWidget);
   const widgets = node.widgets ?? [];
   const activeWidget = selectedWidgetId
     ? widgets.find((w) => w.id === selectedWidgetId) ?? null
     : null;
 
-  const updateWidget = (
-    widgetId: string,
-    patch: Partial<BookWidgetInstance>,
-  ) => {
-    onUpdateNode({
-      widgets: widgets.map((w) => (w.id === widgetId ? { ...w, ...patch } : w)),
-    });
-  };
-
-  const moveWidget = (widgetId: string, dir: -1 | 1) => {
-    const idx = widgets.findIndex((w) => w.id === widgetId);
-    const target = idx + dir;
-    if (idx < 0 || target < 0 || target >= widgets.length) return;
-    const next = [...widgets];
-    const [moved] = next.splice(idx, 1);
-    next.splice(target, 0, moved!);
-    onUpdateNode({ widgets: next });
-  };
-
-  const removeWidget = (widgetId: string) => {
-    onUpdateNode({ widgets: widgets.filter((w) => w.id !== widgetId) });
-    if (selectedWidgetId === widgetId) {
-      onSelectWidget(null);
-    }
-  };
-
   if (activeWidget) {
-    const def = getBookWidgetDefinition(activeWidget.type);
-    const idx = widgets.findIndex((w) => w.id === activeWidget.id);
-    const isLegacy = isLegacyBookWidgetType(activeWidget.type);
-    const isTextWidget =
-      activeWidget.type === 'text' || activeWidget.type === 'rich_text';
-    const isImageWidget = activeWidget.type === 'image';
-
-    const widgetTitle = activeWidget.title?.trim() || def.label;
-
     return (
-      <div
-        data-testid="book-canvas-widget-inspector"
-        className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-white dark:bg-background"
-      >
-        <InspectorHeaderBar
-          testId="book-canvas-widget-inspector-header"
-          title={widgetTitle}
-        />
-
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">
-          {isLegacy ? (
-            <div className="rounded-[8px] border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] dark:bg-muted/30 p-3 text-[12px] leading-relaxed text-[#6A7184] dark:text-muted-foreground">
-              该组件为旧版历史组件，仅保留只读兼容渲染，不再支持新增或参数编辑。如需调整可先隐藏或删除后使用「标准组件（文本 / 图片）」替代。
-            </div>
-          ) : (
-            <>
-              {/* 几何双列网格：X/Y · W/H · 横排/竖排 */}
-              <ComponentBoxGeometrySection
-                values={{
-                  x: activeWidget.x,
-                  y: activeWidget.y,
-                  width: activeWidget.width,
-                  height: activeWidget.height,
-                  writingMode: activeWidget.writingMode,
-                }}
-                disabled={!canWrite}
-                onChange={(patch) => updateWidget(activeWidget.id, patch)}
-              />
-
-              {/* 图层（显隐 + 不透明度）与背景填充 */}
-              <ComponentAppearanceSection
-                projectId={projectId}
-                values={{
-                  hidden: Boolean(activeWidget.hidden),
-                  opacity: activeWidget.opacity,
-                  backgroundColor: activeWidget.backgroundColor,
-                  backgroundImage: activeWidget.backgroundImage,
-                }}
-                disabled={!canWrite}
-                onToggleHidden={(hidden) =>
-                  updateWidget(activeWidget.id, { hidden })
-                }
-                onChangeAppearance={(patch) =>
-                  updateWidget(activeWidget.id, patch)
-                }
-              />
-
-              {/* 文本组件个性化：文本样式 + 填充 + 内容 */}
-              {isTextWidget && (
-                <>
-                  <ComponentTextStyleSection
-                    labelPrefix="文本"
-                    values={{
-                      color: activeWidget.color,
-                      fontFamily: activeWidget.fontFamily ?? 'song',
-                      fontSize: activeWidget.fontSize ?? 16,
-                      textAlign:
-                        activeWidget.textAlign ?? activeWidget.align ?? 'left',
-                      fontWeight: activeWidget.fontWeight ?? 'normal',
-                      fontStyle: activeWidget.fontStyle ?? 'normal',
-                      letterSpacing: activeWidget.letterSpacing ?? 0,
-                    }}
-                    disabled={!canWrite}
-                    onChange={(patch) =>
-                      updateWidget(activeWidget.id, {
-                        ...patch,
-                        ...(patch.textAlign ? { align: patch.textAlign } : {}),
-                      })
-                    }
-                  />
-
-                  <InspectorSection title="文本内容">
-                    <InspectorMultilineTextDrillRow
-                      drillId={`canvas-widget-text-${activeWidget.id}`}
-                      rowLabel="内容"
-                      title="文本内容"
-                      testId="canvas-widget-text-body-input"
-                      value={activeWidget.body ?? ''}
-                      placeholder="请输入文本内容"
-                      disabled={!canWrite}
-                      onChange={(next) =>
-                        updateWidget(activeWidget.id, { body: next })
-                      }
-                    />
-                  </InspectorSection>
-                </>
-              )}
-
-              {/* 图片组件个性化：图片来源 + 填充方式 */}
-              {isImageWidget && (
-                <ComponentImageFieldsSection
-                  projectId={projectId}
-                  imageUrl={activeWidget.imageUrl}
-                  imageFit={activeWidget.imageFit ?? 'cover'}
-                  disabled={!canWrite}
-                  onChange={(patch) => updateWidget(activeWidget.id, patch)}
-                />
-              )}
-            </>
-          )}
-
-          {/* 层级顺序与快捷操作 */}
-          <InspectorSection title="操作">
-            {isLegacy && (
-              <InspectorSwitchRow
-                label="隐藏"
-                checked={Boolean(activeWidget.hidden)}
-                disabled={!canWrite}
-                onCheckedChange={(hidden) =>
-                  updateWidget(activeWidget.id, { hidden })
-                }
-              />
-            )}
-
-            {canWrite && (
-              <div className="flex items-center gap-1.5">
-                {!isLegacy && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={idx <= 0}
-                      onClick={() => moveWidget(activeWidget.id, -1)}
-                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent disabled:opacity-35"
-                    >
-                      <ArrowUp size={13} aria-hidden="true" />
-                      <span>上移</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx < 0 || idx >= widgets.length - 1}
-                      onClick={() => moveWidget(activeWidget.id, 1)}
-                      className="yp-touch-target inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent disabled:opacity-35"
-                    >
-                      <ArrowDown size={13} aria-hidden="true" />
-                      <span>下移</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCopiedWidget(activeWidget)}
-                      title="复制组件以便跨页粘贴"
-                      className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border px-2.5 text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent"
-                    >
-                      <Copy size={13} aria-hidden="true" />
-                      <span>复制</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={() => removeWidget(activeWidget.id)}
-                  className={`yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-destructive/30 px-2.5 text-[12px] text-destructive transition-colors hover:bg-destructive/10 ${
-                    isLegacy ? 'w-full' : ''
-                  }`}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                  <span>删除</span>
-                </button>
-              </div>
-            )}
-          </InspectorSection>
-        </div>
-      </div>
+      <BookStandardWidgetInspector
+        projectId={projectId}
+        widgets={widgets}
+        activeWidget={activeWidget}
+        canWrite={canWrite}
+        onUpdateWidgets={(nextWidgets) => onUpdateNode({ widgets: nextWidgets })}
+        onClearSelection={() => onSelectWidget(null)}
+      />
     );
   }
 

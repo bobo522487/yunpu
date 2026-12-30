@@ -355,6 +355,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           book: activeBook.id,
           target: serializeWorkspaceTargetParam(nextTarget),
           node: nextNodeParam,
+          panel: undefined,
         },
         { replace: true },
       );
@@ -472,6 +473,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       activePreviewPages={activePreviewPages}
       selectedTargetKey={resolveChecklistKeyFromTarget(selectedTarget)}
       lockHighlightToSelection={!launchPreviewOpen}
+      tocHidden={(liveEdition.layoutSnapshot ?? activeBook.layoutConfig).showToc === false}
       lineageTree={lineageTree}
       personsByChart={personsByChart}
       graphIndexByChart={graphIndexByChart}
@@ -553,6 +555,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               target={selectedTarget}
               canvasPageNode={activeCanvasPageNode}
               frontMatterSpecs={sidebarFrontMatterSpecs}
+              frontMatterWidgets={
+                selectedTarget.kind === 'front_matter'
+                  ? (activeBook.layoutConfig.publishingMeta?.customPageWidgets?.[
+                      selectedTarget.pageKey
+                    ] ?? [])
+                  : undefined
+              }
               layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
               canWrite={canWrite}
               selectedComponentId={canvasActions.selectedComponentId}
@@ -576,6 +585,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                 })
               }
               onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
+              onRequestAddFrontMatterWidget={
+                canvasActions.openAddFrontMatterWidgetModal
+              }
+              onUpdateFrontMatterWidgets={
+                canvasActions.handleUpdateFrontMatterWidgets
+              }
               onDispatchCatalogCommand={(command) =>
                 dispatchCatalogCommand(activeBook.id, command)
               }
@@ -717,6 +732,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             allPages={liveEdition.pages}
             enabledFixedPages={enabledFixedPages}
             familyAssetCounts={familyAssetCounts}
+            focusedTargetKind={canvasTarget.kind}
             focusedSlice={focusedSlice}
             focusedSubIndex={focusedSubIndex}
             onChangeSubIndex={setFocusedSubIndex}
@@ -796,6 +812,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               setChapterArticleModal({ volumeId, chapter })
             }
             onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
+            onUpdateFrontMatterWidgets={
+              canvasActions.handleUpdateFrontMatterWidgets
+            }
             selectedComponentId={canvasActions.selectedComponentId}
             onSelectComponent={canvasActions.handleSelectCanvasComponent}
             onClearComponentSelection={() =>

@@ -751,3 +751,51 @@ export const CompiledCanvasPageBody: React.FC<CompiledCanvasPageBodyProps> = ({
     </div>
   );
 };
+
+const EMPTY_CANVAS_SCENE_STUB: CanvasPageScene = {
+  kind: 'canvas_page',
+  sourceNodeId: '__front_matter__',
+  title: '',
+  gridLayout: 'single',
+  widgets: [],
+  stats: { members: 0, generations: 0, charts: 0, articles: 0 },
+};
+
+/**
+ * 装帧页（封一/封二/扉页/版权页/封三/封底）叠加渲染用户添加的标准组件（文本、图片）。
+ * 每个组件挂载 `data-field="widget:<id>"`，直接复用 `BookCanvasDesignOverlay` 选中、拖拽与缩放交互。
+ */
+export const FrontMatterCustomWidgetsOverlay: React.FC<{
+  widgets?: readonly BookWidgetInstance[];
+}> = ({ widgets }) => {
+  const visibleWidgets = (widgets ?? []).filter((w) => !w.hidden);
+  if (visibleWidgets.length === 0) return null;
+  return (
+    <div
+      data-testid="front-matter-custom-widgets-overlay"
+      className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+    >
+      {visibleWidgets.map((widget) => {
+        const style = buildWidgetContainerStyle(widget);
+        return (
+          <div
+            key={widget.id}
+            data-field={`widget:${widget.id}`}
+            data-testid={`front-matter-widget-${widget.id}`}
+            className="pointer-events-auto"
+            style={{
+              position: 'absolute',
+              left: widget.x !== undefined ? `${widget.x}mm` : '24mm',
+              top: widget.y !== undefined ? `${widget.y}mm` : '24mm',
+              width: widget.width !== undefined ? `${widget.width}mm` : '68mm',
+              height: widget.height !== undefined ? `${widget.height}mm` : undefined,
+              ...style,
+            }}
+          >
+            {renderWidgetContent(widget, EMPTY_CANVAS_SCENE_STUB)}
+          </div>
+        );
+      })}
+    </div>
+  );
+};

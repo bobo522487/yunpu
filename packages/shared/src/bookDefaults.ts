@@ -260,6 +260,7 @@ export const FAMILY_FRONT_MATTER_DEFAULT_KEYS = [
   "customPageImages",
   "customPageBackgroundColors",
   "customPageDirections",
+  "customPageWidgets",
   "showCopyrightQr",
   "copyrightQrImageUrl",
   "hiddenFields",
@@ -503,6 +504,7 @@ export const FRONT_MATTER_OVERRIDE_KEYS = [
   "customPageImages",
   "customPageBackgroundColors",
   "customPageDirections",
+  "customPageWidgets",
   "showCopyrightQr",
   "copyrightQrImageUrl",
   "hiddenFields",
@@ -628,6 +630,10 @@ export function composeBookLayoutConfig(
     frontMatterDefaults?.customPageDirections,
     bookMeta.customPageDirections,
   );
+  const mergedCustomPageWidgets = mergeDefinedRecord(
+    frontMatterDefaults?.customPageWidgets,
+    bookMeta.customPageWidgets,
+  );
   const effectiveCoverPattern = bookMeta.coverPattern ?? familyCoverPattern;
   const effectiveCoverTitleSlipStyle =
     bookMeta.coverTitleSlipStyle ?? familyCoverTitleSlipStyle;
@@ -665,6 +671,7 @@ export function composeBookLayoutConfig(
     customPageImages: _ignoredBgImages,
     customPageBackgroundColors: _ignoredBgColors,
     customPageDirections: _ignoredPageDirections,
+    customPageWidgets: _ignoredPageWidgets,
     pageTemplates: _ignoredPageTemplates,
     fieldStyles: _ignoredFieldStyles,
     coverPattern: _ignoredCoverPattern,
@@ -749,6 +756,9 @@ export function composeBookLayoutConfig(
       : {}),
     ...(mergedCustomPageDirections
       ? { customPageDirections: mergedCustomPageDirections }
+      : {}),
+    ...(mergedCustomPageWidgets
+      ? { customPageWidgets: mergedCustomPageWidgets }
       : {}),
     ...(mergedPageTemplates ? { pageTemplates: mergedPageTemplates } : {}),
     ...(mergedFieldStyles ? { fieldStyles: mergedFieldStyles } : {}),

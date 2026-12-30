@@ -7,6 +7,7 @@ import type { CoreFrontMatterPayload } from '@yunpu/genealogy-core';
 import type {
   BookFrontMatterStyle,
   BookRecord,
+  BookWidgetInstance,
   CompiledPage,
 } from '../types';
 import {
@@ -119,6 +120,7 @@ export interface CoverInsideScene {
   kind: 'cover_inside' | 'back_cover_inside';
   payload: CoreFrontMatterPayload;
   background: FrontMatterBackground;
+  customWidgets?: readonly BookWidgetInstance[];
 }
 
 export interface CoverScene {
@@ -144,6 +146,7 @@ export interface CoverScene {
   coverPattern: CoverPatternId;
   coverTitleSlipStyle: CoverTitleSlipStyle;
   fieldStyles: CoreFrontMatterPayload['fieldStyles'];
+  customWidgets?: readonly BookWidgetInstance[];
 }
 
 export interface BackCoverScene {
@@ -161,6 +164,7 @@ export interface BackCoverScene {
   custodyNote: string;
   sealText: string;
   coverPattern: CoverPatternId;
+  customWidgets?: readonly BookWidgetInstance[];
 }
 
 export interface TitlePageScene {
@@ -179,6 +183,7 @@ export interface TitlePageScene {
   compilationDate: string;
   receiptNo: string;
   fieldStyles: CoreFrontMatterPayload['fieldStyles'];
+  customWidgets?: readonly BookWidgetInstance[];
 }
 
 export interface CopyrightPageScene {
@@ -201,6 +206,7 @@ export interface CopyrightPageScene {
   titleFontFamily: ReturnType<typeof resolveFieldTypography>['fontFamily'];
   titleFontWeight: 400 | 600;
   fieldStyles: CoreFrontMatterPayload['fieldStyles'];
+  customWidgets?: readonly BookWidgetInstance[];
 }
 
 export type FrontMatterScene =
@@ -383,6 +389,8 @@ export function resolveFrontMatterScene(options: {
         payload.backgroundColor || '#FFFFFF',
         payload.backgroundImageUrl,
       ),
+      customWidgets:
+        book.layoutConfig.publishingMeta?.customPageWidgets?.[page.type],
     };
   }
 
@@ -458,6 +466,7 @@ export function resolveFrontMatterScene(options: {
       coverPattern,
       coverTitleSlipStyle,
       fieldStyles,
+      customWidgets: book.layoutConfig.publishingMeta?.customPageWidgets?.cover,
     };
   }
 
@@ -493,6 +502,8 @@ export function resolveFrontMatterScene(options: {
       custodyNote: (payload.custodyNote ?? '').trim(),
       sealText: (payload.sealText ?? '').trim(),
       coverPattern,
+      customWidgets:
+        book.layoutConfig.publishingMeta?.customPageWidgets?.back_cover,
     };
   }
 
@@ -525,6 +536,8 @@ export function resolveFrontMatterScene(options: {
       compilationDate: (payload.compilationDate ?? '').trim(),
       receiptNo: (payload.receiptNo ?? '').trim(),
       fieldStyles,
+      customWidgets:
+        book.layoutConfig.publishingMeta?.customPageWidgets?.title_page,
     };
   }
 
@@ -573,5 +586,7 @@ export function resolveFrontMatterScene(options: {
         ? 400
         : 600,
     fieldStyles,
+    customWidgets:
+      book.layoutConfig.publishingMeta?.customPageWidgets?.copyright,
   };
 }

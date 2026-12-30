@@ -10,6 +10,7 @@ import type {
   CatalogLineageNode,
   CompiledPage,
   FixedBookPageKey,
+  FrontMatterBgPageKey,
 } from '../types';
 import {
   resolveCanvasComponentSpec,
@@ -40,6 +41,11 @@ export type BookInspectorUpperPane =
   | {
       kind: 'component_detail';
       spec: CanvasComponentSpec;
+    }
+  | {
+      kind: 'front_matter_widget';
+      pageKey: FrontMatterBgPageKey;
+      widgetId: string;
     }
   | {
       kind: 'canvas_page';
@@ -174,6 +180,23 @@ export function resolveBookInspectorState(
     spec?.category === 'front_matter_field' ? spec : null;
 
   // 1. 互斥优先：选中画布组件时，上半区仅展示「组件设置」（不与页面设置并存）
+  if (
+    target.kind === 'front_matter' &&
+    selectedComponentId &&
+    selectedComponentId.startsWith('widget:')
+  ) {
+    return {
+      breadcrumb,
+      fixedPageKey,
+      bottomComponents,
+      upperPane: {
+        kind: 'front_matter_widget',
+        pageKey: target.pageKey,
+        widgetId: selectedComponentId.slice('widget:'.length),
+      },
+    };
+  }
+
   if (focusedCanvasSpec && target.kind !== 'canvas_page') {
     return {
       breadcrumb,
@@ -322,7 +345,10 @@ export function resolveBookInspectorState(
 export function resolveInspectorEscapeAction(
   state: BookInspectorState,
 ): InspectorEscapeAction {
-  if (state.upperPane.kind === 'component_detail') {
+  if (
+    state.upperPane.kind === 'component_detail' ||
+    state.upperPane.kind === 'front_matter_widget'
+  ) {
     return { type: 'clear_component' };
   }
   if (

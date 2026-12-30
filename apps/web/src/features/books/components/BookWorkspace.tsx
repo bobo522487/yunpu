@@ -276,6 +276,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   });
 
   const setHasComponents = useBookSidebarSlotStore((s) => s.setHasComponents);
+  const setActiveItemKey = useBookSidebarSlotStore((s) => s.setActiveItemKey);
 
   const activeCanvasPageNode = useMemo(() => {
     if (!activeBook || selectedTarget.kind !== 'canvas_page') return null;
@@ -291,12 +292,24 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     [selectedTarget],
   );
 
+  const activeChecklistKey = useMemo(
+    () => resolveChecklistKeyFromTarget(selectedTarget),
+    [selectedTarget],
+  );
+
   useEffect(() => {
     setHasComponents(activeBook?.id ?? null, Boolean(activeBook));
     return () => {
       setHasComponents(null, false);
     };
   }, [activeBook, setHasComponents]);
+
+  useEffect(() => {
+    setActiveItemKey(activeBook?.id ?? null, activeChecklistKey);
+    return () => {
+      setActiveItemKey(null, null);
+    };
+  }, [activeBook?.id, activeChecklistKey, setActiveItemKey]);
 
   const handleActivePagesChange = useCallback((pages1Based: number[]) => {
     setActivePreviewPages(pages1Based);

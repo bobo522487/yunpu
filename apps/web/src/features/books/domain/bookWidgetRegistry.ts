@@ -56,7 +56,7 @@ export const BOOK_WIDGET_DEFINITIONS: readonly BookWidgetDefinition[] = [
       id,
       type: 'text',
       span: 2,
-      body: '',
+      body: '文本组件',
       textAlign: 'left',
       fontFamily: 'song',
       fontSize: 16,

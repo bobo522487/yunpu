@@ -9,6 +9,8 @@ import { BookFocusedCanvasStage } from './BookFocusedCanvasStage';
 import { BookPageCommonPropertySections } from './BookPageCommonPropertySections';
 import { BookSidebarComponentTree } from './BookSidebarComponentTree';
 import { BookSidebarTree } from './BookSidebarTree';
+import { BookCanvasDesignOverlay } from './BookCanvasDesignOverlay';
+import { FrontMatterCustomWidgetsOverlay } from './CompiledCanvasPageBody';
 import { FrontMatterPage } from './FrontMatterPage';
 
 function makeTestBook(overrides?: Partial<BookRecord>): BookRecord {
@@ -240,6 +242,8 @@ describe('Book sidebar, front-matter & TOC polish real-browser tests (ADR-0219)'
       '[data-testid="front-matter-widget-fm-w-1"]',
     );
     expect(overlayWidget).not.toBeNull();
+    expect(overlayWidget!.getAttribute('data-canvas-widget')).toBe('fm-w-1');
+    expect(overlayWidget!.getAttribute('data-canvas-widget-type')).toBe('text');
     expect(overlayWidget!.textContent).toContain('敬宗收族');
 
     await unmount();
@@ -279,6 +283,93 @@ describe('Book sidebar, front-matter & TOC polish real-browser tests (ADR-0219)'
     expect(landscapeImg!.getAttribute('src')).toBe(
       TITLE_TEMPLATE_VISUALS.song_landscape.bgImageUrl,
     );
+
+    await unmount();
+  });
+
+  it('selects and highlights text and image standard widgets inside FrontMatterCustomWidgetsOverlay (ADR-0224)', async () => {
+    const book = makeTestBook();
+    const onSelectComponent = vi.fn();
+    const widgets: BookWidgetInstance[] = [
+      {
+        id: 'w-text-std',
+        type: 'text',
+        span: 2,
+        body: '文本组件',
+        x: 10,
+        y: 10,
+        width: 50,
+      },
+      {
+        id: 'w-img-std',
+        type: 'image',
+        span: 2,
+        imageFit: 'cover',
+        x: 10,
+        y: 40,
+        width: 50,
+        height: 40,
+      },
+    ];
+
+    const { container, rerender, unmount } = await render(
+      <div style={{ width: 600, height: 600, position: 'relative' }}>
+        <BookCanvasDesignOverlay
+          enabled
+          canWrite
+          book={book}
+          layout={book.layoutConfig}
+          resolvedHall="颍川堂"
+          selectedComponentId={null}
+          onSelectComponent={onSelectComponent}
+          onUpdateComponentBox={vi.fn()}
+        >
+          <FrontMatterCustomWidgetsOverlay widgets={widgets} />
+        </BookCanvasDesignOverlay>
+      </div>,
+    );
+
+    const textEl = container.querySelector(
+      '[data-canvas-widget="w-text-std"]',
+    ) as HTMLElement | null;
+    const imgEl = container.querySelector(
+      '[data-canvas-widget="w-img-std"]',
+    ) as HTMLElement | null;
+    expect(textEl).not.toBeNull();
+    expect(imgEl).not.toBeNull();
+    expect(textEl!.getAttribute('data-canvas-widget-type')).toBe('text');
+    expect(imgEl!.getAttribute('data-canvas-widget-type')).toBe('image');
+
+    textEl!.click();
+    expect(onSelectComponent).toHaveBeenCalledWith('widget:w-text-std');
+
+    imgEl!.click();
+    expect(onSelectComponent).toHaveBeenCalledWith('widget:w-img-std');
+
+    await rerender(
+      <div style={{ width: 600, height: 600, position: 'relative' }}>
+        <BookCanvasDesignOverlay
+          enabled
+          canWrite
+          book={book}
+          layout={book.layoutConfig}
+          resolvedHall="颍川堂"
+          selectedComponentId="widget:w-text-std"
+          onSelectComponent={onSelectComponent}
+          onUpdateComponentBox={vi.fn()}
+        >
+          <FrontMatterCustomWidgetsOverlay widgets={widgets} />
+        </BookCanvasDesignOverlay>
+      </div>,
+    );
+
+    const selectedFrame = container.querySelector(
+      '[data-testid="canvas-selected-frame-widget:w-text-std"]',
+    );
+    expect(selectedFrame).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="canvas-resize-handle-se"]'),
+    ).not.toBeNull();
 
     await unmount();
   });

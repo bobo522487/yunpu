@@ -18,6 +18,7 @@ import {
   redoBookHistory,
   undoBookHistory,
 } from '../hooks/useBookEditHistory';
+import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import type { BookRecord } from '../types';
 
 function makeBook(overrides?: Partial<BookRecord>): BookRecord {
@@ -169,10 +170,19 @@ describe('NocoDB 风格编辑态画布组件点选、样式覆盖与撤销栈（
     expect(isCanvasComponentHidden(custodySpec, enabledLayout)).toBe(false);
   });
 
-  it('新建空白文本组件默认正文为空字符串而非占位提示文案（#689）', () => {
+  it('新建标准文本组件默认正文为「文本组件」（ADR-0224）', () => {
     const textDef = BOOK_WIDGET_DEFINITIONS.find((d) => d.type === 'text')!;
     const widget = textDef.createDefault('w-text-1');
-    expect(widget.body).toBe('');
+    expect(widget.body).toBe('文本组件');
+  });
+
+  it('useBookSidebarSlotStore 同步子节点选中态用于侧栏单高亮收敛（ADR-0224）', () => {
+    const store = useBookSidebarSlotStore.getState();
+    store.setActiveItemKey('book-1', 'node:art-1');
+    expect(useBookSidebarSlotStore.getState().activeItemBookId).toBe('book-1');
+    expect(useBookSidebarSlotStore.getState().activeItemKey).toBe('node:art-1');
+    store.setActiveItemKey('book-1', null);
+    expect(useBookSidebarSlotStore.getState().activeItemKey).toBeNull();
   });
 
 });

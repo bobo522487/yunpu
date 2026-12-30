@@ -92,7 +92,7 @@ function renderWidgetContent(
       const textAlign = widget.textAlign ?? widget.align ?? 'left';
       return (
         <div
-          className="h-full w-full rounded-sm p-2.5"
+          className="h-full min-h-[36px] w-full rounded-sm p-2.5"
           style={{
             color: widget.color ?? '#1c1815',
             fontFamily: widget.fontFamily
@@ -114,7 +114,7 @@ function renderWidgetContent(
               : { writingMode: 'horizontal-tb' as const }),
           }}
         >
-          <p className="whitespace-pre-line leading-[1.75]">
+          <p className="min-h-[1.75em] whitespace-pre-line leading-[1.75]">
             {widget.body || ''}
           </p>
         </div>
@@ -763,7 +763,7 @@ const EMPTY_CANVAS_SCENE_STUB: CanvasPageScene = {
 
 /**
  * 装帧页（封一/封二/扉页/版权页/封三/封底）叠加渲染用户添加的标准组件（文本、图片）。
- * 每个组件挂载 `data-field="widget:<id>"`，直接复用 `BookCanvasDesignOverlay` 选中、拖拽与缩放交互。
+ * 每个组件挂载 `data-canvas-widget` / `data-canvas-widget-type`，直接复用 `BookCanvasDesignOverlay` 选中、拖拽与缩放交互。
  */
 export const FrontMatterCustomWidgetsOverlay: React.FC<{
   widgets?: readonly BookWidgetInstance[];
@@ -780,7 +780,8 @@ export const FrontMatterCustomWidgetsOverlay: React.FC<{
         return (
           <div
             key={widget.id}
-            data-field={`widget:${widget.id}`}
+            data-canvas-widget={widget.id}
+            data-canvas-widget-type={widget.type}
             data-testid={`front-matter-widget-${widget.id}`}
             className="pointer-events-auto"
             style={{

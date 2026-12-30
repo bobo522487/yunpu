@@ -382,7 +382,7 @@ export function generateDateSuggestions(
   }
 
   // 4. Original archival text fallback
-  if (enableOriginal && !explicitInvalidCalendarDate && !/[<>=`"{}\[\]\\|;$@%^&*a-zA-Z]/.test(normalized) && normalized.length <= 300) {
+  if (enableOriginal && !explicitInvalidCalendarDate && !/[<>=`"{}[\]\\|;$@%^&*a-zA-Z]/.test(normalized) && normalized.length <= 300) {
     const phraseDate = finalizeGenealogyDate({
       schemaVersion: 2,
       kind: 'phrase',

@@ -121,6 +121,9 @@ export function buildEventTypeGroups(params: {
   isEditingCouple: boolean;
   hasSpouses: boolean;
   currentType?: PersonEventType | '';
+  isLiving?: boolean;
+  includeVitalBirthDeath?: boolean;
+  existingSingletonTypes?: ReadonlySet<PersonEventType> | ReadonlyArray<PersonEventType>;
 }): EventTypeGroup[] {
   return buildCoreEventTypeGroups({
     mode: params.mode,
@@ -128,6 +131,9 @@ export function buildEventTypeGroups(params: {
     hasSpouses: params.hasSpouses,
     includeCouple: true,
     currentType: params.currentType,
+    isLiving: params.isLiving,
+    includeVitalBirthDeath: params.includeVitalBirthDeath,
+    existingSingletonTypes: params.existingSingletonTypes,
   });
 }
 
@@ -362,7 +368,9 @@ export function buildEventSaveMutation(
     payload.relationId ?? context.initialEvent.relationId,
   );
   const existingByVital =
-    normalizedType === 'birth' || normalizedType === 'death'
+    normalizedType === 'birth' ||
+    normalizedType === 'death' ||
+    normalizedType === 'burial'
       ? getPersonVitalEvent(targetPerson, normalizedType)
       : undefined;
   const targetEventId =

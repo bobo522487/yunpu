@@ -50,6 +50,7 @@ export interface SpouseOption {
 interface PersonEventSubViewProps {
   projectId?: string;
   context: EventEditContext;
+  person?: PersonDto;
   personDisplayName: string;
   allPersons: PersonDto[];
   spouseOptions?: SpouseOption[];
@@ -67,7 +68,7 @@ interface PersonEventSubViewProps {
 export function resolveEventSubViewTitle(context: EventEditContext): string {
   const initType = context.initialEvent.type;
   if (initType === 'birth') return '出生信息';
-  if (initType === 'death') return '死亡信息';
+  if (initType === 'death') return '逝世信息';
   if (initType === 'burial') return '安葬信息';
   if (context.mode === 'create') return '新增事件';
   return initType
@@ -82,6 +83,7 @@ export function resolveEventSubViewTitle(context: EventEditContext): string {
 export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   projectId,
   context,
+  person,
   allPersons,
   spouseOptions = [],
   personMediaItems = [],
@@ -132,6 +134,21 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   );
   const hasSpouses = spouseOptions.length > 0;
 
+  const existingSingletonTypes = useMemo(() => {
+    const out = new Set<PersonEventType>();
+    for (const ev of person?.events ?? []) {
+      if (ev.type === 'birth' || ev.type === 'death' || ev.type === 'burial') {
+        out.add(ev.type);
+      }
+    }
+    return out;
+  }, [person?.events]);
+
+  const isLivingPerson =
+    person !== undefined
+      ? Boolean(person.isLiving)
+      : context.initialIsLiving;
+
   const eventTypeGroups = useMemo(
     () =>
       buildEventTypeGroups({
@@ -139,8 +156,11 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
         isEditingCouple,
         hasSpouses,
         currentType: context.initialEvent.type,
+        isLiving: isLivingPerson,
+        includeVitalBirthDeath: context.mode === 'create',
+        existingSingletonTypes,
       }),
-    [context, isEditingCouple, hasSpouses],
+    [context, isEditingCouple, hasSpouses, isLivingPerson, existingSingletonTypes],
   );
 
   useEffect(() => {
@@ -379,7 +399,19 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
       onSubmit={(e) => void handleSubmit(e)}
       className="flex flex-col gap-5"
     >
-      {!isLockedVital && !isLockedBurial && (
+      {context.mode === 'edit' && !isLockedVital && !isLockedBurial && eventType && (
+        <div
+          data-testid="event-readonly-type"
+          className="flex items-center gap-2 text-[12.5px] text-[#6A7184] dark:text-muted-foreground"
+        >
+          <span>事件类型</span>
+          <span className="inline-flex items-center h-6 px-2 rounded-[6px] bg-[#F3F4F6] dark:bg-muted text-[12px] font-medium text-[#1F293A] dark:text-foreground">
+            {resolveEventDisplayTitle(eventType, subType)}
+          </span>
+        </div>
+      )}
+
+      {context.mode === 'create' && !isLockedVital && !isLockedBurial && (
         <div className="flex flex-col gap-3.5">
           <div
             role="radiogroup"
@@ -468,28 +500,73 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
             </div>
           )}
 
-          {showSubTypeField && (
-            <div>
-              <label htmlFor={subTypeInputId} className={labelClass}>
-                {isOtherType ? '类型名称' : '子类型'}
-                {isOtherType && (
-                  <span className="text-destructive ml-0.5" aria-hidden="true">
-                    *
-                  </span>
-                )}
-              </label>
-              <input
-                ref={subTypeInputRef}
-                id={subTypeInputId}
-                type="text"
-                required={isOtherType}
-                maxLength={80}
-                value={subType}
-                onChange={(e) => setSubType(e.target.value)}
-                className={INSPECTOR_INPUT_CLASS}
-              />
+        </div>
+      )}
+
+      {!isLockedVital && !isLockedBurial && context.mode === 'edit' && isCoupleEvent && (
+        <div>
+          <span className={labelClass}>配偶</span>
+          {spouseOptions.length > 0 ? (
+            <div
+              role="radiogroup"
+              aria-label="选择配偶"
+              data-testid="event-spouse-tiles"
+              className="flex flex-wrap gap-1.5"
+            >
+              {spouseOptions.map((sp) => {
+                const selected = resolvedRelationId === sp.relationId;
+                const locked = isEditingCouple && spouseOptions.length <= 1;
+                return (
+                  <button
+                    key={sp.relationId}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={locked}
+                    onClick={() => setRelationId(sp.relationId)}
+                    className={cn(
+                      'h-7 px-2.5 rounded-[6px] border text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70 disabled:cursor-default',
+                      selected
+                        ? 'border-primary bg-primary/8 text-primary'
+                        : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:bg-[#FAFAFB]',
+                    )}
+                  >
+                    {sp.spouseName}
+                  </button>
+                );
+              })}
             </div>
+          ) : (
+            <input
+              type="text"
+              readOnly
+              value={context.spouseDisplayName || '未关联配偶'}
+              className={`${INSPECTOR_INPUT_CLASS} bg-[#FAFAFB] text-[#6A7184]`}
+            />
           )}
+        </div>
+      )}
+
+      {!isLockedVital && !isLockedBurial && showSubTypeField && (
+        <div>
+          <label htmlFor={subTypeInputId} className={labelClass}>
+            {isOtherType ? '类型名称' : '子类型'}
+            {isOtherType && (
+              <span className="text-destructive ml-0.5" aria-hidden="true">
+                *
+              </span>
+            )}
+          </label>
+          <input
+            ref={subTypeInputRef}
+            id={subTypeInputId}
+            type="text"
+            required={isOtherType}
+            maxLength={80}
+            value={subType}
+            onChange={(e) => setSubType(e.target.value)}
+            className={INSPECTOR_INPUT_CLASS}
+          />
         </div>
       )}
 

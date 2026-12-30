@@ -1,12 +1,26 @@
 import React from 'react';
 import { ChevronRight, Plus } from 'lucide-react';
+import type { PersonDto } from '../api';
 import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
 import type { PersonDetailEventItem } from '../domain/lineageReadModel';
+import {
+  getPersonDateDisplay,
+  getPersonPlaceDisplay,
+  getPersonVitalEvent,
+} from '../utils/personDisplay';
 import type { PersonalEventItem } from '../utils/personEvents';
-import { InspectorSection } from './PersonInspectorPrimitives';
+import {
+  InspectorDrillButton,
+  InspectorPropertyRow,
+  InspectorSection,
+} from './PersonInspectorPrimitives';
 
 interface PersonEventsSectionProps {
+  person: PersonDto;
   events: ReadonlyArray<PersonDetailEventItem>;
+  onEditBirth: () => void;
+  onEditDeath: () => void;
+  onEditBurial: () => void;
   onCreateEvent: () => void;
   onEditPersonalEvent: (ev: PersonalEventItem) => void;
   onEditCoupleEvent: (
@@ -16,26 +30,67 @@ interface PersonEventsSectionProps {
   readOnly?: boolean;
 }
 
+function formatVitalSummary(
+  dateText: string,
+  placeText: string,
+  descText: string,
+): string {
+  return [dateText, placeText, descText].filter(Boolean).join(' · ');
+}
+
 /**
- * NocoDB 风格「事件」扁平分组（ADR-0198）：
- * 展示非生卒葬个人事件与夫妻事件，点击行内原地面包屑下钻至事件编辑子视图。
+ * NocoDB 风格「生平事件」扁平分组（ADR-0198 / ADR-0227）：
+ * - 置顶展示出生（在世）/ 出生・逝世・安葬（已故）槽位，未录入可点击添加，每类最多一条；
+ * - 下方展示其他个人事件与夫妻事件，点击行内原地面包屑下钻至事件编辑子视图。
  */
 export const PersonEventsSection: React.FC<PersonEventsSectionProps> = ({
+  person,
   events,
+  onEditBirth,
+  onEditDeath,
+  onEditBurial,
   onCreateEvent,
   onEditPersonalEvent,
   onEditCoupleEvent,
   readOnly = false,
 }) => {
-  if (readOnly && events.length === 0) {
+  const birthEv = getPersonVitalEvent(person, 'birth');
+  const birthSummary = formatVitalSummary(
+    getPersonDateDisplay(person, 'birth').trim(),
+    getPersonPlaceDisplay(person, 'birth').trim(),
+    birthEv?.description?.trim() || '',
+  );
+
+  const deathEv = getPersonVitalEvent(person, 'death');
+  const deathSummary = formatVitalSummary(
+    getPersonDateDisplay(person, 'death').trim(),
+    getPersonPlaceDisplay(person, 'death').trim(),
+    deathEv?.cause?.trim() || deathEv?.description?.trim() || '',
+  );
+
+  const burialEv = getPersonVitalEvent(person, 'burial');
+  const burialSummary = formatVitalSummary(
+    getPersonDateDisplay(person, 'burial').trim(),
+    getPersonPlaceDisplay(person, 'burial').trim(),
+    burialEv?.description?.trim() || '',
+  );
+
+  const hasAnyVitalContent = Boolean(
+    birthSummary ||
+      (!person.isLiving && (deathSummary || burialSummary)),
+  );
+
+  if (readOnly && !hasAnyVitalContent && events.length === 0) {
     return null;
   }
+
+  const emptyVitalPlaceholder = readOnly ? '未填写' : '未填写 · 点击添加';
 
   const addAction = !readOnly ? (
     <button
       type="button"
       data-testid="events-add-trigger"
-      aria-label="新增事件"
+      aria-label="新增生平事件"
       onClick={onCreateEvent}
       className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[6px] text-[12px] font-medium text-primary hover:bg-primary/8 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -45,9 +100,55 @@ export const PersonEventsSection: React.FC<PersonEventsSectionProps> = ({
   ) : null;
 
   return (
-    <InspectorSection testId="section-events" title="事件" action={addAction}>
+    <InspectorSection
+      testId="section-events"
+      title="生平事件"
+      action={addAction}
+    >
+      <div
+        data-testid="vital-event-slots"
+        className="flex flex-col gap-2"
+      >
+        <InspectorPropertyRow label="出生">
+          <InspectorDrillButton
+            testId="vital-cell-birth"
+            value={birthSummary}
+            placeholder={emptyVitalPlaceholder}
+            ariaLabel={birthSummary ? '编辑出生信息' : '添加出生信息'}
+            readOnly={readOnly}
+            onClick={onEditBirth}
+          />
+        </InspectorPropertyRow>
+
+        {!person.isLiving && (
+          <>
+            <InspectorPropertyRow label="逝世">
+              <InspectorDrillButton
+                testId="vital-cell-death"
+                value={deathSummary}
+                placeholder={emptyVitalPlaceholder}
+                ariaLabel={deathSummary ? '编辑逝世信息' : '添加逝世信息'}
+                readOnly={readOnly}
+                onClick={onEditDeath}
+              />
+            </InspectorPropertyRow>
+
+            <InspectorPropertyRow label="安葬">
+              <InspectorDrillButton
+                testId="vital-cell-burial"
+                value={burialSummary}
+                placeholder={emptyVitalPlaceholder}
+                ariaLabel={burialSummary ? '编辑安葬信息' : '添加安葬信息'}
+                readOnly={readOnly}
+                onClick={onEditBurial}
+              />
+            </InspectorPropertyRow>
+          </>
+        )}
+      </div>
+
       {events.length === 0 ? (
-        <p className="text-[12px] text-muted-foreground">暂无事件</p>
+        <p className="text-[12px] text-muted-foreground">暂无生平事件</p>
       ) : (
         <div data-testid="events-list" className="flex flex-col gap-1.5">
           {events.map((ev) => {

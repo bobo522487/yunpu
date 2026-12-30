@@ -321,4 +321,34 @@ describe("genealogy-core personDetail", () => {
       ),
     ).toBe(true);
   });
+
+  it("filters singleton vital types and hides death/burial when living (ADR-0227)", () => {
+    const livingGroups = buildCoreEventTypeGroups({
+      mode: "create",
+      isLiving: true,
+      includeVitalBirthDeath: true,
+      existingSingletonTypes: ["birth"],
+      hasSpouses: true,
+    });
+    expect(livingGroups[0]?.options.map((o) => o.value)).toEqual([
+      "reburial",
+      "cremation",
+      "adoption",
+    ]);
+
+    const deceasedMissingGroups = buildCoreEventTypeGroups({
+      mode: "create",
+      isLiving: false,
+      includeVitalBirthDeath: true,
+      existingSingletonTypes: ["burial"],
+      hasSpouses: true,
+    });
+    expect(deceasedMissingGroups[0]?.options.map((o) => o.value)).toEqual([
+      "birth",
+      "death",
+      "reburial",
+      "cremation",
+      "adoption",
+    ]);
+  });
 });

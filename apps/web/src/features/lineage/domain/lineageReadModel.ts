@@ -75,6 +75,7 @@ export interface LineageReadModel {
 const VITAL_EVENT_TYPES = new Set<PersonEventType>([
   'birth',
   'death',
+  'burial',
 ]);
 
 export interface BasicInfoAliasItem {
@@ -218,22 +219,9 @@ export function buildPersonDetailSections(params: {
     }
   }
 
-  let skippedImplicitPrimaryBurial = false;
+  void primaryBurialEventId;
   for (const ev of personalEvents) {
     if (VITAL_EVENT_TYPES.has(ev.eventType)) continue;
-    if (ev.eventType === 'burial') {
-      if (primaryBurialEventId !== undefined) {
-        if (
-          primaryBurialEventId &&
-          (ev.sourceId === primaryBurialEventId || ev.id === primaryBurialEventId)
-        ) {
-          continue;
-        }
-      } else if (!skippedImplicitPrimaryBurial) {
-        skippedImplicitPrimaryBurial = true;
-        continue;
-      }
-    }
     const evYear = extractGregorianYear(ev.structuredDate);
     const evYearText = evYear !== null ? String(evYear) : '—';
     const evDateKey = getFactComparableDateKey(ev.structuredDate);

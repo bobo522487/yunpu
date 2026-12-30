@@ -397,6 +397,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             <PersonEventSubView
               projectId={projectId}
               context={events.editContext}
+              person={person}
               personDisplayName={events.targetDisplayName}
               allPersons={allPersons}
               spouseOptions={events.spouseOptions}
@@ -586,7 +587,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 </div>
               )}
 
-              {/* 1. 基本资料（行内直编 + 分段控件 + 生卒葬下钻） */}
+              {/* 1. 基本资料（合并姓名点击双框直编 + 男/女分段控件 + 在世状态） */}
               <PersonVitalsSection
                 readOnly={readOnly}
                 person={person}
@@ -595,9 +596,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 onSaveVitalMutation={(mutation) =>
                   onUpdatePersonAggregate(person.id, mutation)
                 }
-                onEditBirth={vitals.openBirthEvent}
-                onEditDeath={vitals.openDeathEvent}
-                onEditBurial={vitals.openBurialEvent}
               />
 
               {/* 2. 详细资料（称谓 + 属性，点击下钻） */}
@@ -610,10 +608,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 onEditAttribute={attributes.openEdit}
               />
 
-              {/* 3. 事件（点击下钻） */}
+              {/* 3. 生平事件（置顶生卒葬槽位 + 其他个人/夫妻事件，点击下钻） */}
               <PersonEventsSection
                 readOnly={readOnly}
+                person={person}
                 events={detailSections.events}
+                onEditBirth={vitals.openBirthEvent}
+                onEditDeath={vitals.openDeathEvent}
+                onEditBurial={vitals.openBurialEvent}
                 onCreateEvent={events.openCreate}
                 onEditPersonalEvent={events.openEditPersonal}
                 onEditCoupleEvent={events.openEditCouple}

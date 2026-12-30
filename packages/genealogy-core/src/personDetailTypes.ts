@@ -166,6 +166,26 @@ const LIFECYCLE_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
   "adoption",
 ];
 
+const VITAL_AND_LIFECYCLE_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
+  "birth",
+  "death",
+  "burial",
+  "reburial",
+  "cremation",
+  "adoption",
+];
+
+const DECEASED_ONLY_EVENT_TYPES: ReadonlySet<CorePersonEventType> = new Set([
+  "death",
+  "burial",
+]);
+
+const SINGLETON_EVENT_TYPES: ReadonlySet<CorePersonEventType> = new Set([
+  "birth",
+  "death",
+  "burial",
+]);
+
 const EXPERIENCE_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
   "education",
   "career",
@@ -197,6 +217,11 @@ export function buildCoreEventTypeGroups(params: {
   hasSpouses?: boolean;
   includeCouple?: boolean;
   currentType?: CorePersonEventType | "" | null;
+  isLiving?: boolean;
+  includeVitalBirthDeath?: boolean;
+  existingSingletonTypes?:
+    | ReadonlySet<CorePersonEventType>
+    | ReadonlyArray<CorePersonEventType>;
 }): CoreEventTypeGroup[] {
   const {
     mode,
@@ -204,7 +229,15 @@ export function buildCoreEventTypeGroups(params: {
     hasSpouses = false,
     includeCouple = true,
     currentType = "",
+    isLiving,
+    includeVitalBirthDeath = false,
+    existingSingletonTypes,
   } = params;
+
+  const existingSingletons: ReadonlySet<CorePersonEventType> =
+    existingSingletonTypes instanceof Set
+      ? existingSingletonTypes
+      : new Set(existingSingletonTypes ?? []);
 
   const toOption = (value: CorePersonEventType): CoreEventTypeOption => ({
     value,
@@ -220,20 +253,41 @@ export function buildCoreEventTypeGroups(params: {
     ];
   }
 
+  const lifecycleCandidates =
+    mode === "create" && includeVitalBirthDeath
+      ? VITAL_AND_LIFECYCLE_PICKER_TYPES
+      : LIFECYCLE_PICKER_TYPES;
+
+  const allowLifecycle = (value: CorePersonEventType) => {
+    if (mode === "edit") return true;
+    if (isLiving === true && DECEASED_ONLY_EVENT_TYPES.has(value)) {
+      return false;
+    }
+    if (SINGLETON_EVENT_TYPES.has(value) && existingSingletons.has(value)) {
+      return false;
+    }
+    return true;
+  };
+
   const allowExperience = (value: CorePersonEventType) =>
     !COMPAT_EVENT_TYPES.has(value) ||
     (mode === "edit" && currentType === value);
 
-  const groups: CoreEventTypeGroup[] = [
-    {
+  const lifecycleOptions = lifecycleCandidates
+    .filter(allowLifecycle)
+    .map(toOption);
+
+  const groups: CoreEventTypeGroup[] = [];
+  if (lifecycleOptions.length > 0) {
+    groups.push({
       label: "生命周期",
-      options: LIFECYCLE_PICKER_TYPES.map(toOption),
-    },
-    {
-      label: "个人经历",
-      options: EXPERIENCE_PICKER_TYPES.filter(allowExperience).map(toOption),
-    },
-  ];
+      options: lifecycleOptions,
+    });
+  }
+  groups.push({
+    label: "个人经历",
+    options: EXPERIENCE_PICKER_TYPES.filter(allowExperience).map(toOption),
+  });
 
   if (mode === "create" && includeCouple) {
     groups.push({

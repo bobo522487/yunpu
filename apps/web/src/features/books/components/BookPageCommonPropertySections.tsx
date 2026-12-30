@@ -74,6 +74,7 @@ function renderPresetThumbnail(value: string) {
         aria-hidden="true"
       >
         <img
+          data-testid={`page-preset-thumb-img-${value}`}
           src={titleBgUrl}
           alt=""
           className="h-full w-full object-cover object-center"

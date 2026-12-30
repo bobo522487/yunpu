@@ -67,7 +67,7 @@ describe('Book sidebar, front-matter & TOC polish real-browser tests (ADR-0219)'
           onToggleFolderCollapse={vi.fn()}
           onExpandAllFolders={vi.fn()}
           onCollapseAllFolders={vi.fn()}
-          activeItemKey="article:art-node-1"
+          activeItemKey="node:art-node-1"
           pageRanges={{}}
           physicalPageRanges={{}}
           articlesByKey={{}}

@@ -185,6 +185,7 @@ function buildLeafTreeItem(
       hasIssue,
       issueTooltip,
       inToc: 'inToc' in leaf ? leaf.inToc : true,
+      testId: `book-checklist-item-${leaf.id}`,
     } satisfies BookSidebarTreeNodeData,
     children: [],
   };

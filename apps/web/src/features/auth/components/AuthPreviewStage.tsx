@@ -64,7 +64,7 @@ const TABS: {
 ];
 
 /**
- * NocoDB 登录 / 注册页左侧品牌蓝舞台（ADR-0213）：
+ * NocoDB 登录 / 注册页左侧品牌蓝舞台（ADR-0222）：
  * 白色品牌印记 + 主标题 + 三个领域预览胶囊（世系 / 谱文 / 谱书）与迷你应用窗口。
  */
 const AuthPreviewStage: React.FC = () => {

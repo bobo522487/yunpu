@@ -20,7 +20,7 @@ interface UnifiedAuthViewProps {
 }
 
 /**
- * NocoDB 认证页复刻视图（ADR-0213）：
+ * NocoDB 认证页复刻视图（ADR-0222）：
  * 顶部微信服务商按钮（点击展开内联扫码面板）+「或」+ 手机号验证码表单（默认）
  * 或密码表单（次级链接切换）；/login 与 /register 通过 mode 区分登录 / 注册双态。
  */

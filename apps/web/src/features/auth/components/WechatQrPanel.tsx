@@ -18,7 +18,7 @@ interface WechatQrPanelProps {
 type QrPhase = 'loading' | 'pending' | 'scanned' | 'expired' | 'error';
 
 /**
- * 微信扫码内联面板（ADR-0213）：挂载在「微信登录 / 微信注册」服务商按钮下方，
+ * 微信扫码内联面板（ADR-0222）：挂载在「微信登录 / 微信注册」服务商按钮下方，
  * 采用 NocoDB 认证页的细描边表面样式；未注册扫码自动建号。
  */
 export const WechatQrPanel: React.FC<WechatQrPanelProps> = ({

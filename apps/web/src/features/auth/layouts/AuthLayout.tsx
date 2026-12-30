@@ -75,7 +75,7 @@ const AuthThemeMenu: React.FC = () => {
 };
 
 /**
- * NocoDB 认证页复刻骨架（ADR-0213）：
+ * NocoDB 认证页复刻骨架（ADR-0222）：
  * 左侧品牌蓝预览舞台（lg 以上显示）+ 右侧浅灰画布居中 380px 认证列。
  */
 const AuthLayout: React.FC<AuthLayoutProps> = ({

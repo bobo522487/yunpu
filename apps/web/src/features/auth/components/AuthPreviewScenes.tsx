@@ -2,7 +2,7 @@ import React from 'react';
 import { WorkspaceLogoIcon } from '@/components/common/YunpuIcons';
 
 /**
- * 认证页左侧舞台的三套「迷你真实界面」静态示意（ADR-0213）：
+ * 认证页左侧舞台的三套「迷你真实界面」静态示意（ADR-0222）：
  * 世系（细线网格）、谱文（卷目 + 列表 + 正文）、谱书（统计卡 + 图表）。
  * 仅作视觉复刻展示：整块 pointer-events-none / select-none / aria-hidden。
  */

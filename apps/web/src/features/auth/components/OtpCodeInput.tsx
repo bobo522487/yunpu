@@ -9,7 +9,7 @@ interface OtpCodeInputProps {
   hasError?: boolean;
   length?: number;
   idPrefix?: string;
-  /** `auth` 采用 NocoDB 认证页字段样式（ADR-0213）。 */
+  /** `auth` 采用 NocoDB 认证页字段样式（ADR-0222）。 */
   tone?: 'default' | 'auth';
 }
 

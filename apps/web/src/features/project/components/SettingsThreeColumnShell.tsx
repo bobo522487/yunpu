@@ -99,7 +99,7 @@ export const SettingsThreeColumnShell: React.FC<SettingsThreeColumnShellProps> =
           <div
             role="separator"
             aria-orientation="vertical"
-            aria-label="拖动调整右侧属性抽屉宽度，双击恢复默认"
+            aria-label="拖动调整右侧属性抽屉宽度，双击重置宽度"
             aria-valuenow={Math.round(rightWidth)}
             aria-valuemin={minRightWidth}
             aria-valuemax={maxRightWidth}

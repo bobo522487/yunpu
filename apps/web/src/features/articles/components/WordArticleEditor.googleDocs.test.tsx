@@ -333,4 +333,44 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
 
     await unmount();
   });
+
+  it('renders clean 1px single-line tables with hover-only vertical resize bars (no giant black dots)', async () => {
+    let editorRef: Editor | null = null;
+    const { container, unmount } = await render(
+      <ToolbarAndOutlineHarness
+        onReady={(ed) => {
+          editorRef = ed;
+        }}
+      />,
+    );
+    await waitForPaint();
+    expect(editorRef).not.toBeNull();
+
+    editorRef!.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+    await waitForPaint();
+
+    const table = container.querySelector('table.table-plus') as HTMLElement | null;
+    expect(table).not.toBeNull();
+
+    const handles = Array.from(container.querySelectorAll('.handle')) as HTMLElement[];
+    expect(handles.length).toBeGreaterThanOrEqual(3);
+    // Inner column handles are transparent hover-only vertical bars (not 12px #353535 circles)
+    const firstHandleStyle = getComputedStyle(handles[0]);
+    expect(firstHandleStyle.borderRadius).toBe('0px');
+    expect(firstHandleStyle.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(firstHandleStyle.opacity).toBe('0');
+    // Trailing 100% right-edge handle is hidden
+    expect(getComputedStyle(handles[handles.length - 1]).display).toBe('none');
+
+    // Cells use clean 1px single-line borders (no 2px double-grid black borders)
+    const cell = table!.querySelector('td') as HTMLElement;
+    const cellStyle = getComputedStyle(cell);
+    expect(cellStyle.borderTopWidth).toBe('0px');
+    expect(cellStyle.borderLeftWidth).toBe('0px');
+    expect(cellStyle.borderRightWidth).toBe('1px');
+    expect(cellStyle.borderBottomWidth).toBe('1px');
+    expect(cellStyle.borderRightColor).not.toBe('rgb(0, 0, 0)');
+
+    await unmount();
+  });
 });

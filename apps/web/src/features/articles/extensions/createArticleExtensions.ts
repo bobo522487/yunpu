@@ -96,6 +96,14 @@ export function createArticleExtensions(options?: {
     InlineAnnotation,
     TablePlus.configure({
       resizable: true,
+      borderColor: 'var(--border)',
+      resizeHandleStyle: {
+        background: 'transparent',
+        width: '9px',
+        height: '100%',
+        borderRadius: '0px',
+        zIndex: '5',
+      },
     }),
     TableRowPlus,
     TableHeaderPlus,

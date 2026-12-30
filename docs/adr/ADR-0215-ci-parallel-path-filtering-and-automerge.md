@@ -32,3 +32,9 @@
 
 - **速度**：纯文档 PR ~15 秒；单端（纯前端或纯后端）PR ~1.5 分钟；前后端全量 PR ~2 分钟（较此前 5.5–7 分钟提速 150%–300%）；人工合并确认与等待时间降为 **0**。
 - **权衡**：路径过滤存在跨目录隐式依赖漏测的极低概率，因此所有共享目录（`packages/*`、`contracts/`、`package.json`、`pnpm-lock.yaml`、`.github/workflows/verify.yml`）均保守触发关联测试，且合入 `main` 后自动执行全量 CI 兜底。
+
+## 2026-12-30 增补修订（ADR-0225：门禁闭环补齐）
+
+- **禁止直推 main**：`main` 分支保护开启 `enforce_admins=true`，仍仅要求 `ci-gate`；ADR-0215 的脱手流程限定为「分支 → PR → Auto-Merge」，不再允许直接 `git push origin main` 绕过门禁。
+- **PR 静态守卫全覆盖**：`verify.yml` 新增 `guards` Job（`apps/**`、`packages/**`、`tests/**`、`docs/**`、`scripts/**` 等变更触发），运行全部纯文件系统静态守卫（含 `lineage-wording` 禁词、`glossary-single-source` 等），并入 `ci-gate`；此前纯前端 PR 因 `api` 路径过滤不包含 `apps/web/**` 导致 `tests/runtime` 守卫只在 main 全量兜底才运行。
+- **合并后失败自动重开 Issue**：新增 `post-merge-verify.yml` 监听 main 的 `verify` 失败，解析关联 PR 的 closing keyword，评论失败任务链接并重开已关闭的关联 Issue，确保 Issue 关闭与「已合入 main 且验证通过」等价。

@@ -63,7 +63,7 @@ function makeBook(): BookRecord {
         },
       },
     } as unknown as BookRecord['layoutConfig'],
-  } as BookRecord;
+  } as unknown as BookRecord;
 }
 
 describe('ADR-0227 pageWidgetHost deep module', () => {

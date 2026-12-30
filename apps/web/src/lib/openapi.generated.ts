@@ -1357,6 +1357,8 @@ export interface OpenApiComponents {
     latestUpdates: Array<OpenApiComponents["LatestUpdateItemSchema"]>;
     subscribedPersonIds: Array<OpenApiComponents["Uuid"]>;
     highlight: OpenApiComponents["FamilyReminderHighlightSchema"] | null;
+    unreadCount?: number;
+    lastReadAt?: string | null;
   };
   FixedBookPageKeySchema: "cover" | "title_page" | "toc" | "index" | "back_cover";
   FolderIdParamsSchema: {
@@ -1714,6 +1716,7 @@ export interface OpenApiComponents {
     targetId: string | null;
     lineageId: OpenApiComponents["Uuid"] | null;
     announcementContent: string | null;
+    isUnread?: boolean;
   };
   LineageDirectoryPayloadSchema: {
     folders: Array<OpenApiComponents["FolderSchema"]>;
@@ -1780,6 +1783,9 @@ export interface OpenApiComponents {
     month?: number | null;
     isLeapMonth?: boolean;
     day?: number | null;
+  };
+  MarkRemindersReadResponseSchema: {
+    lastReadAt: string;
   };
   MediaAssetSchema: {
     id: OpenApiComponents["Uuid"];
@@ -3433,6 +3439,16 @@ export interface OpenApiOperations {
       };
       body: undefined;
       response: Shared.SchemaOutput<typeof Shared.FamilyRemindersOverviewSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/reminders/read": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.MarkRemindersReadResponseSchema>;
     };
   };
   "/api/v1/projects/{projectId}/reminder-subscriptions": {

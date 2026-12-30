@@ -65,7 +65,39 @@ function mapActivityTag(type: FamilyActivity["type"]): LatestUpdateTag {
 
 export type LatestUpdateActivityInput = FamilyActivity & {
   targetArticleId?: string | null;
+  actorUserId?: string | null;
 };
+
+function computeIsUnread(params: {
+  occurredAt: string;
+  actorUserId: string | null | undefined;
+  currentUserId: string | null | undefined;
+  lastReadAtMs: number | null;
+}): boolean {
+  if (
+    params.actorUserId &&
+    params.currentUserId &&
+    params.actorUserId === params.currentUserId
+  ) {
+    return false;
+  }
+  if (params.lastReadAtMs === null) {
+    return true;
+  }
+  const occurredMs = new Date(params.occurredAt).getTime();
+  if (Number.isNaN(occurredMs)) {
+    return false;
+  }
+  return occurredMs > params.lastReadAtMs;
+}
+
+export function countUnreadLatestUpdates(items: LatestUpdateItem[]): number {
+  let count = 0;
+  for (const item of items) {
+    if (item.isUnread) count += 1;
+  }
+  return count;
+}
 
 function mapActivityTarget(act: LatestUpdateActivityInput): {
   targetKind: LatestUpdateItem["targetKind"];
@@ -103,9 +135,17 @@ export function composeLatestUpdates(input: {
   announcements: FamilyAnnouncement[];
   calendarEvents: FamilyCalendarEvent[];
   activities: LatestUpdateActivityInput[];
+  lastReadAt?: string | null;
+  currentUserId?: string | null;
 }): LatestUpdateItem[] {
   const pinned: RankedUpdate[] = [];
   const regular: RankedUpdate[] = [];
+  const shouldComputeUnread =
+    input.lastReadAt !== undefined || input.currentUserId !== undefined;
+  const parsedLastReadMs = input.lastReadAt
+    ? new Date(input.lastReadAt).getTime()
+    : NaN;
+  const lastReadAtMs = Number.isNaN(parsedLastReadMs) ? null : parsedLastReadMs;
 
   for (const ann of input.announcements) {
     const trimmedContent = ann.content.trim();
@@ -127,6 +167,16 @@ export function composeLatestUpdates(input: {
       targetId: ann.id,
       lineageId: null,
       announcementContent: ann.content,
+      ...(shouldComputeUnread
+        ? {
+            isUnread: computeIsUnread({
+              occurredAt: ann.createdAt,
+              actorUserId: ann.createdBy,
+              currentUserId: input.currentUserId,
+              lastReadAtMs,
+            }),
+          }
+        : {}),
     };
     const annDate = toShanghaiDateIso(ann.createdAt);
     const ranked: RankedUpdate = {
@@ -164,6 +214,7 @@ export function composeLatestUpdates(input: {
       targetId: ev.personId,
       lineageId: ev.lineageId,
       announcementContent: null,
+      ...(shouldComputeUnread ? { isUnread: false } : {}),
     };
     regular.push({
       item,
@@ -190,6 +241,16 @@ export function composeLatestUpdates(input: {
       targetId: target.targetId,
       lineageId: act.lineageId,
       announcementContent: null,
+      ...(shouldComputeUnread
+        ? {
+            isUnread: computeIsUnread({
+              occurredAt: act.createdAt,
+              actorUserId: act.actorUserId ?? null,
+              currentUserId: input.currentUserId,
+              lastReadAtMs,
+            }),
+          }
+        : {}),
     };
     const actDate = toShanghaiDateIso(act.createdAt);
     regular.push({

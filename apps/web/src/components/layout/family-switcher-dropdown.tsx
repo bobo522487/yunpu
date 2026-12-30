@@ -23,7 +23,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { FamilySwitcherModal } from '@/features/dashboard/components/FamilySwitcherModal'
 import {
   useFamilyLayoutConfigQuery,
   useProjectQuery,
@@ -48,7 +47,6 @@ export function FamilySwitcherDropdown({
   const navigate = useNavigate()
   const pathname = useLocation({ select: (location) => location.pathname })
   const [copied, setCopied] = useState(false)
-  const [switcherModalOpen, setSwitcherModalOpen] = useState(false)
 
   const { data: activeProject } = useProjectQuery(projectId || null)
   const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(
@@ -224,7 +222,7 @@ export function FamilySwitcherDropdown({
           </div>
           <DropdownMenuItem
             data-testid='nc-family-switcher-manage-all'
-            onSelect={() => setSwitcherModalOpen(true)}
+            onSelect={() => void navigate({ to: '/projects' })}
             className='mt-0.5 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-muted-foreground'
           >
             <FolderKanban size={14} aria-hidden='true' />
@@ -342,11 +340,6 @@ export function FamilySwitcherDropdown({
           )}
       </DropdownMenuContent>
     </DropdownMenu>
-    <FamilySwitcherModal
-      open={switcherModalOpen}
-      onClose={() => setSwitcherModalOpen(false)}
-      currentProjectId={projectId}
-    />
     </>
   )
 }

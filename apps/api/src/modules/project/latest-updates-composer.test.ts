@@ -6,6 +6,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import {
   composeLatestUpdates,
+  countUnreadLatestUpdates,
   type LatestUpdateActivityInput,
 } from "./latest-updates-composer";
 
@@ -245,5 +246,86 @@ describe("composeLatestUpdates (ADR-0139)", () => {
       "新入谱族人：陈小花", // 2 days ago
       "陈小明生日", // 5 days away
     ]);
+  });
+
+  it("computes isUnread from lastReadAt cursor excluding calendar and self items (ADR-0221)", () => {
+    const items = composeLatestUpdates({
+      referenceDate: "2026-12-30",
+      currentUserId: "user-self",
+      lastReadAt: "2026-12-25T00:00:00.000Z",
+      announcements: [
+        {
+          id: "ann-other-new",
+          projectId: "p1",
+          title: "他人新公告",
+          content: "内容",
+          isPinned: true,
+          createdBy: "user-other",
+          createdAt: "2026-12-26T00:00:00.000Z",
+          updatedAt: "2026-12-26T00:00:00.000Z",
+        },
+        {
+          id: "ann-self-new",
+          projectId: "p1",
+          title: "本人新公告",
+          content: "内容",
+          isPinned: false,
+          createdBy: "user-self",
+          createdAt: "2026-12-27T00:00:00.000Z",
+          updatedAt: "2026-12-27T00:00:00.000Z",
+        },
+        {
+          id: "ann-other-old",
+          projectId: "p1",
+          title: "旧公告",
+          content: "内容",
+          isPinned: false,
+          createdBy: "user-other",
+          createdAt: "2026-12-24T00:00:00.000Z",
+          updatedAt: "2026-12-24T00:00:00.000Z",
+        },
+      ],
+      calendarEvents: [
+        {
+          id: "cal-bday",
+          kind: "birthday",
+          solarDate: "2026-12-30",
+          lunarLabel: "",
+          daysUntil: 0,
+          isMilestone: false,
+          personId: "person-1",
+          lineageId: null,
+          personName: "张三",
+          age: 40,
+          xuSui: 41,
+          calendarOrigin: "gregorian",
+          title: "生辰提醒",
+          subtitle: "",
+        },
+      ],
+      activities: [
+        {
+          id: "act-other-new",
+          projectId: "p1",
+          type: "book_published",
+          lineageId: null,
+          targetPersonId: null,
+          targetBookId: "book-1",
+          targetEditionId: null,
+          actorUserId: "user-other",
+          title: "发布谱书",
+          summary: "",
+          createdAt: "2026-12-28T00:00:00.000Z",
+        },
+      ],
+    });
+
+    const byId = new Map(items.map((item) => [item.id, item]));
+    expect(byId.get("ann:ann-other-new")?.isUnread).toBe(true);
+    expect(byId.get("ann:ann-self-new")?.isUnread).toBe(false);
+    expect(byId.get("ann:ann-other-old")?.isUnread).toBe(false);
+    expect(byId.get("cal:cal-bday")?.isUnread).toBe(false);
+    expect(byId.get("act:act-other-new")?.isUnread).toBe(true);
+    expect(countUnreadLatestUpdates(items)).toBe(2);
   });
 });

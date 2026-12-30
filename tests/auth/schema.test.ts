@@ -33,6 +33,7 @@ const PUBLIC_TABLES = [
   "reminder_dispatch_log",
   "reminder_person_subscription",
   "reminder_person_subscription_state",
+  "reminder_read_state",
   "reminder_subscription",
   "schema_migrations",
 ];

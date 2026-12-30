@@ -4,6 +4,7 @@ import {
   person,
   personEvent,
   projectPersonBinding,
+  reminderReadState,
 } from "@yunpu/db";
 import type {
   FamilyActivity,
@@ -26,7 +27,10 @@ import {
   computeUpcomingCalendarEvents,
   getShanghaiTodayIso,
 } from "./family-calendar-engine";
-import { composeLatestUpdates } from "./latest-updates-composer";
+import {
+  composeLatestUpdates,
+  countUnreadLatestUpdates,
+} from "./latest-updates-composer";
 import {
   ensureInitialWufuSubscriptions,
   listSubscribedPersonIdsInTx,
@@ -502,6 +506,7 @@ export async function getFamilyRemindersOverview(
           targetPersonId: familyActivity.targetPersonId,
           targetBookId: familyActivity.targetBookId,
           targetEditionId: familyActivity.targetEditionId,
+          actorUserId: familyActivity.actorUserId,
           title: familyActivity.title,
           summary: familyActivity.summary,
           metadata: familyActivity.metadata,
@@ -558,15 +563,33 @@ export async function getFamilyRemindersOverview(
         return {
           ...activities[idx],
           targetArticleId,
+          actorUserId: row.actorUserId,
         };
       });
+
+      const readStateRows = await db
+        .select({
+          lastReadAt: isoTimestamp(reminderReadState.lastReadAt),
+        })
+        .from(reminderReadState)
+        .where(
+          and(
+            eq(reminderReadState.projectId, projectId),
+            eq(reminderReadState.userId, userId),
+          ),
+        )
+        .limit(1);
+      const lastReadAt = readStateRows[0]?.lastReadAt ?? null;
 
       const latestUpdates = composeLatestUpdates({
         referenceDate,
         announcements,
         calendarEvents,
         activities: activitiesWithTargets,
+        lastReadAt,
+        currentUserId: userId,
       });
+      const unreadCount = countUnreadLatestUpdates(latestUpdates);
 
       return {
         windowDays,
@@ -578,9 +601,48 @@ export async function getFamilyRemindersOverview(
         latestUpdates,
         subscribedPersonIds,
         highlight: buildHighlight(calendarEvents, activities, announcements),
+        unreadCount,
+        lastReadAt,
       };
     },
     // 首次访问时需惰性写入五服默认订阅与初始化标记（ADR-0139），不可用只读事务
+    { readOnly: false },
+  );
+}
+
+/**
+ * 推进当前用户在指定家族的「最新动态」已读游标（ADR-0221）。
+ */
+export async function markFamilyRemindersRead(
+  userId: string,
+  projectId: string,
+): Promise<{ lastReadAt: string }> {
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      const now = new Date();
+      const rows = await db
+        .insert(reminderReadState)
+        .values({
+          projectId,
+          userId,
+          lastReadAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [reminderReadState.projectId, reminderReadState.userId],
+          set: {
+            lastReadAt: now,
+            updatedAt: now,
+          },
+        })
+        .returning({
+          lastReadAt: isoTimestamp(reminderReadState.lastReadAt),
+        });
+      return { lastReadAt: rows[0]?.lastReadAt ?? now.toISOString() };
+    },
     { readOnly: false },
   );
 }

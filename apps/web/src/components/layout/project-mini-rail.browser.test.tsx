@@ -54,6 +54,14 @@ vi.mock('@/features/census/queries', () => ({
   useCensusPendingCountQuery: () => ({ data: { pendingCount: 0 } }),
 }))
 
+vi.mock('./updates-bell', () => ({
+  UpdatesBell: () => (
+    <button type='button' data-testid='nc-mini-sidebar-updates-bell'>
+      动态
+    </button>
+  ),
+}))
+
 vi.mock('@/components/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
   TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -108,8 +116,14 @@ describe('图标导航条滑动书签指示器（Seam A/D）', () => {
 
       const active = screen.getByTestId('nc-mini-sidebar-lineage')
       await expect.element(active).toHaveAttribute('aria-current', 'page')
-      const home = screen.getByTestId('nc-mini-sidebar-home')
-      expect(home.element().getAttribute('aria-current')).toBeNull()
+      expect(
+        document.querySelector('[data-testid="nc-mini-sidebar-home"]')
+      ).toBeNull()
+      const articles = screen.getByTestId('nc-mini-sidebar-articles')
+      expect(articles.element().getAttribute('aria-current')).toBeNull()
+      expect(
+        document.querySelector('[data-testid="nc-mini-sidebar-updates-bell"]')
+      ).not.toBeNull()
 
       const settingsDivider = document.querySelector(
         '[data-testid="nc-mini-rail-settings-divider"]'

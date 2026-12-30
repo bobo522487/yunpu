@@ -36,7 +36,10 @@ import {
   listFamilyAnnouncements,
   updateFamilyAnnouncement,
 } from "./family-announcements";
-import { getFamilyRemindersOverview } from "./family-reminders";
+import {
+  getFamilyRemindersOverview,
+  markFamilyRemindersRead,
+} from "./family-reminders";
 import {
   confirmInviteSelfVerify,
   previewInvite,
@@ -348,6 +351,15 @@ route(
     const data = await getFamilyRemindersOverview(user.id, params.projectId, {
       windowDays: Number.isFinite(windowDays) ? windowDays : undefined,
     });
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/reminders/read",
+  async (c, { user, params }) => {
+    const data = await markFamilyRemindersRead(user.id, params.projectId);
     return c.json({ ok: true, data });
   },
 );

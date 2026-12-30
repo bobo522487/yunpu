@@ -1,20 +1,11 @@
 import {
   BookOpenText,
-  Home,
   LibraryBig,
   Settings,
 } from 'lucide-react';
 import { LineageTreeIcon } from '@/components/icons/lineage-tree-icon';
 
 export const railItems = [
-  {
-    key: 'home',
-    label: '首页',
-    accessibleLabel: '首页',
-    to: '/projects/:projectId',
-    icon: Home,
-    requiresProject: true,
-  },
   {
     key: 'lineage',
     label: '世系',

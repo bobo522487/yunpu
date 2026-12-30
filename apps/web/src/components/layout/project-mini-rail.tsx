@@ -6,6 +6,7 @@ import { WorkspaceLogoIcon } from '@/components/common/YunpuIcons'
 import { railItems } from './project-mini-rail-items'
 import { useProjectQuery } from '@/features/dashboard/queries'
 import { ProfileDropdown } from '@/components/profile-dropdown'
+import { UpdatesBell } from './updates-bell'
 import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
 import {
   Tooltip,
@@ -41,7 +42,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
 
   const segments = pathname.split('/').filter(Boolean)
   const section =
-    segments[0] === 'projects' && segments[1] ? (segments[2] ?? 'home') : ''
+    segments[0] === 'projects' && segments[1] ? (segments[2] ?? 'lineage') : ''
   const activeKey = section
   const canAccessSettings = activeProject
     ? resolveProjectCapabilities(activeProject.myRole).canAccessSettings
@@ -90,7 +91,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
     ) : (
       <Link
         to={item.to.replace(':projectId', projectId)}
-        activeOptions={{ exact: item.key === 'home' }}
+        activeOptions={{ exact: false }}
         title={item.accessibleLabel}
         aria-label={item.accessibleLabel}
         aria-current={active ? 'page' : undefined}
@@ -151,11 +152,10 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
-              to={projectId ? '/projects/$projectId' : '/projects'}
-              params={projectId ? { projectId } : undefined}
+              to='/projects'
               activeOptions={{ exact: true }}
               activeProps={{ 'aria-current': undefined }}
-              aria-label='天天族谱 · 返回工作台首页'
+              aria-label='天天族谱 · 家族管理'
               data-testid='nc-mini-sidebar-current-family'
               className='flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
             >
@@ -163,7 +163,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
             </Link>
           </TooltipTrigger>
           <TooltipContent side='right' sideOffset={8}>
-            天天族谱 · 返回工作台首页
+            家族管理
           </TooltipContent>
         </Tooltip>
       </div>
@@ -200,7 +200,8 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         </div>
       </nav>
 
-      <div className='flex w-full shrink-0 items-center justify-center border-t border-border py-2'>
+      <div className='flex w-full shrink-0 flex-col items-center gap-1.5 border-t border-border py-2'>
+        <UpdatesBell />
         <ProfileDropdown />
       </div>
     </aside>

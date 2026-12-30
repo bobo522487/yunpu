@@ -1272,6 +1272,7 @@ export const LatestUpdateItemSchema = z.object({
   targetId: z.string().nullable(),
   lineageId: z.string().uuid().nullable(),
   announcementContent: z.string().nullable(),
+  isUnread: z.boolean().optional(),
 });
 export type LatestUpdateItem = z.infer<typeof LatestUpdateItemSchema>;
 
@@ -1310,9 +1311,18 @@ export const FamilyRemindersOverviewSchema = z.object({
   latestUpdates: z.array(LatestUpdateItemSchema),
   subscribedPersonIds: z.array(z.string().uuid()),
   highlight: FamilyReminderHighlightSchema.nullable(),
+  unreadCount: z.number().int().min(0).optional(),
+  lastReadAt: z.string().nullable().optional(),
 });
 export type FamilyRemindersOverview = z.infer<
   typeof FamilyRemindersOverviewSchema
+>;
+
+export const MarkRemindersReadResponseSchema = z.object({
+  lastReadAt: z.string(),
+});
+export type MarkRemindersReadResponse = z.infer<
+  typeof MarkRemindersReadResponseSchema
 >;
 
 export const REMINDER_SUBSCRIPTION_CHANNELS = ["calendar", "activity"] as const;

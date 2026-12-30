@@ -1,11 +1,11 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { FamilyHomePage } from '@/features/dashboard/pages/FamilyHomePage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_authenticated/projects/$projectId/')({
-  component: ProjectHomeRoute,
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/projects/$projectId/lineage',
+      params: { projectId: params.projectId },
+      replace: true,
+    })
+  },
 })
-
-function ProjectHomeRoute() {
-  const { projectId } = Route.useParams()
-  return <FamilyHomePage projectId={projectId} />
-}

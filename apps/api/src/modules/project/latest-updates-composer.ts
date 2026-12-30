@@ -145,9 +145,7 @@ export function composeLatestUpdates(input: {
   const parsedLastReadMs = input.lastReadAt
     ? new Date(input.lastReadAt).getTime()
     : NaN;
-  const lastReadAtMs = Number.isNaN(parsedLastReadMs)
-    ? null
-    : parsedLastReadMs;
+  const lastReadAtMs = Number.isNaN(parsedLastReadMs) ? null : parsedLastReadMs;
 
   for (const ann of input.announcements) {
     const trimmedContent = ann.content.trim();

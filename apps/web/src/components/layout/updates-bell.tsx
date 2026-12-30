@@ -116,61 +116,74 @@ export function UpdatesBell() {
     return visibleProjects.map((p) => ({ id: p.id, name: p.name }))
   }, [isFamilyScope, scopedProjectId, activeProject?.name, visibleProjects])
 
-  const reminderQueries = useQueries({
+  const {
+    items,
+    unreadCount,
+    projectIdsWithUnread,
+    queriesLoading,
+    isError,
+    isFetching,
+    firstError,
+    refetchAll,
+  } = useQueries({
     queries: targetProjects.map((proj) => ({
       queryKey: dashboardKeys.familyReminders(proj.id),
       queryFn: () => fetchFamilyRemindersOverview(proj.id),
       enabled: Boolean(proj.id),
       staleTime: 30_000,
     })),
+    combine: (results) => {
+      const merged: ScopedUpdateItem[] = []
+      let unread = 0
+      const unreadProjects: string[] = []
+
+      results.forEach((query, idx) => {
+        const proj = targetProjects[idx]
+        const data = query.data
+        if (!proj || !data) return
+
+        const projUnread = data.unreadCount ?? 0
+        if (projUnread > 0) {
+          unread += projUnread
+          unreadProjects.push(proj.id)
+        }
+
+        for (const item of data.latestUpdates) {
+          merged.push({
+            ...item,
+            sourceProjectId: proj.id,
+            sourceProjectName: proj.name,
+          })
+        }
+      })
+
+      merged.sort((a, b) => {
+        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
+        const aTime = new Date(a.occurredAt).getTime() || 0
+        const bTime = new Date(b.occurredAt).getTime() || 0
+        return bTime - aTime
+      })
+
+      return {
+        items: merged,
+        unreadCount: unread,
+        projectIdsWithUnread: unreadProjects,
+        queriesLoading:
+          targetProjects.length > 0 && results.every((q) => q.isLoading),
+        isError: targetProjects.length > 0 && results.every((q) => q.isError),
+        isFetching: results.some((q) => q.isFetching),
+        firstError: results.find((q) => q.error)?.error,
+        refetchAll: () => {
+          for (const q of results) {
+            void q.refetch()
+          }
+        },
+      }
+    },
   })
 
   const isLoading =
-    (!isFamilyScope && visibleProjectsQuery.isLoading) ||
-    (targetProjects.length > 0 && reminderQueries.every((q) => q.isLoading))
-  const isError =
-    targetProjects.length > 0 && reminderQueries.every((q) => q.isError)
-  const isFetching = reminderQueries.some((q) => q.isFetching)
-  const firstError = reminderQueries.find((q) => q.error)?.error
-
-  const { items, unreadCount, projectIdsWithUnread } = useMemo(() => {
-    const merged: ScopedUpdateItem[] = []
-    let unread = 0
-    const unreadProjects: string[] = []
-
-    reminderQueries.forEach((query, idx) => {
-      const proj = targetProjects[idx]
-      const data = query.data
-      if (!proj || !data) return
-
-      const projUnread = data.unreadCount ?? 0
-      if (projUnread > 0) {
-        unread += projUnread
-        unreadProjects.push(proj.id)
-      }
-
-      for (const item of data.latestUpdates) {
-        merged.push({
-          ...item,
-          sourceProjectId: proj.id,
-          sourceProjectName: proj.name,
-        })
-      }
-    })
-
-    merged.sort((a, b) => {
-      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
-      const aTime = new Date(a.occurredAt).getTime() || 0
-      const bTime = new Date(b.occurredAt).getTime() || 0
-      return bTime - aTime
-    })
-
-    return {
-      items: merged,
-      unreadCount: unread,
-      projectIdsWithUnread: unreadProjects,
-    }
-  }, [reminderQueries, targetProjects])
+    (!isFamilyScope && visibleProjectsQuery.isLoading) || queriesLoading
 
   const canAccessSettings = activeProject
     ? resolveProjectCapabilities(activeProject.myRole).canAccessSettings
@@ -214,9 +227,7 @@ export function UpdatesBell() {
     if (!isFamilyScope) {
       void visibleProjectsQuery.refetch()
     }
-    for (const q of reminderQueries) {
-      void q.refetch()
-    }
+    refetchAll()
   }
 
   const handleItemClick = (item: ScopedUpdateItem) => {

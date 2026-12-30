@@ -1935,6 +1935,38 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/reminders/read": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_reminders_read",
+        "summary": "推进当前用户在指定家族的最新动态已读游标",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "推进当前用户在指定家族的最新动态已读游标",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/MarkRemindersReadResponseSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error response",
+            "content": {
+              "application/json": {"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/reminder-subscriptions": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_reminder_subscriptions",
@@ -7552,7 +7584,9 @@
           "announcements": {"type":"array","items":{"$ref":"#/components/schemas/FamilyAnnouncementSchema"}},
           "latestUpdates": {"type":"array","items":{"$ref":"#/components/schemas/LatestUpdateItemSchema"}},
           "subscribedPersonIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}},
-          "highlight": {"anyOf":[{"$ref":"#/components/schemas/FamilyReminderHighlightSchema"},{"type":"null"}]}
+          "highlight": {"anyOf":[{"$ref":"#/components/schemas/FamilyReminderHighlightSchema"},{"type":"null"}]},
+          "unreadCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "lastReadAt": {"type":["string","null"]}
         },
         "required": ["windowDays","referenceDate","scope","calendarEvents","activities","announcements","latestUpdates","subscribedPersonIds","highlight"]
       },
@@ -8060,6 +8094,11 @@
         },
         "required": ["id","projectId","inviteId","userId","userName","userEmail","userPhone","role","status","note","reviewedAt","createdAt"]
       },
+      "MarkRemindersReadResponseSchema": {
+        "type": "object",
+        "properties": {"lastReadAt":{"type":"string"}},
+        "required": ["lastReadAt"]
+      },
       "LatestUpdateItemSchema": {
         "type": "object",
         "properties": {
@@ -8077,7 +8116,8 @@
           "targetKind": {"type":"string","enum":["announcement","person","book","article","calendar"]},
           "targetId": {"type":["string","null"]},
           "lineageId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
-          "announcementContent": {"type":["string","null"]}
+          "announcementContent": {"type":["string","null"]},
+          "isUnread": {"type":"boolean"}
         },
         "required": ["id","tag","tagLabel","title","summary","isPinned","occurredAt","daysUntil","isMilestone","targetKind","targetId","lineageId","announcementContent"]
       },

@@ -335,3 +335,8 @@ export type FamilyRemindersOverview = Awaited<
   ReturnType<typeof fetchFamilyRemindersOverview>
 >;
 export type LatestUpdateItem = FamilyRemindersOverview['latestUpdates'][number];
+
+export const markFamilyRemindersRead = (projectId: string) =>
+  contractRequest('POST', '/api/v1/projects/{projectId}/reminders/read', {
+    params: { projectId },
+  });

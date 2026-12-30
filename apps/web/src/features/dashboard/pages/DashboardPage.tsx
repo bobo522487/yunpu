@@ -1,18 +1,14 @@
-import { resolveProjectCapabilities } from '@yunpu/shared';
 import React, { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  ArrowRight,
   BookOpen,
   GitBranch,
   Plus,
-  Sparkles,
   Ticket,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { FamilyIcon } from '@/components/common/FamilyIcon';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -41,10 +37,6 @@ import {
   FamilyCard,
   type FamilyCardSubPath,
 } from '../components/FamilyCard';
-import {
-  deriveFamilyProgress,
-  formatFamilyProgressStats,
-} from '../domain/familyProgress';
 import { toCreateProjectPayload } from '../projectPayload';
 import {
   dashboardKeys,
@@ -70,25 +62,6 @@ const DashboardPage: React.FC = () => {
     }
     return items[0]?.id ?? '';
   }, [activeProjectId, items]);
-
-  const effectiveCurrentProject = useMemo(
-    () => items.find((p) => p.id === effectiveCurrentId) ?? null,
-    [items, effectiveCurrentId],
-  );
-
-  const currentProgress = useMemo(() => {
-    if (!effectiveCurrentProject) return null;
-    const canWrite = !resolveProjectCapabilities(
-      effectiveCurrentProject.myRole,
-    ).isViewer;
-    return deriveFamilyProgress({
-      personCount: effectiveCurrentProject.personCount ?? 0,
-      lineageCount: effectiveCurrentProject.lineageCount ?? 0,
-      articleCount: effectiveCurrentProject.articleCount ?? 0,
-      bookCount: effectiveCurrentProject.bookCount ?? 0,
-      canWrite,
-    });
-  }, [effectiveCurrentProject]);
 
   // 单一扁平列表：按创建时间倒序稳定排列（激活当前家族或编辑资料不改变卡片位置）
   const sortedItems = useMemo(() => {
@@ -129,12 +102,7 @@ const DashboardPage: React.FC = () => {
     subPath: FamilyCardSubPath,
   ) => {
     setActiveProjectId(project.id);
-    if (subPath === '/home') {
-      void navigate({
-        to: '/projects/$projectId',
-        params: { projectId: project.id },
-      });
-    } else if (subPath === '/lineage') {
+    if (subPath === '/lineage') {
       void navigate({
         to: '/projects/$projectId/lineage',
         params: { projectId: project.id },
@@ -201,7 +169,7 @@ const DashboardPage: React.FC = () => {
       setModalOpen(false);
       toast.success(`已创建家族「${created.name}」，接下来按引导开始修谱吧`);
       void navigate({
-        to: '/projects/$projectId',
+        to: '/projects/$projectId/lineage',
         params: { projectId: created.id },
       });
     } catch (err) {
@@ -238,7 +206,7 @@ const DashboardPage: React.FC = () => {
         res.projectName ? `已加入家族「${res.projectName}」` : '已加入家族',
       );
       void navigate({
-        to: '/projects/$projectId',
+        to: '/projects/$projectId/lineage',
         params: { projectId: res.projectId },
       });
     } catch (err) {
@@ -249,16 +217,12 @@ const DashboardPage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-8">
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-5xl px-6 py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            我的家族
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            选择一个家族进入修谱首页，或新建一个家族从零开始修谱
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          我的家族
+        </h1>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
@@ -361,64 +325,7 @@ const DashboardPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="mt-6 space-y-7">
-          {/* 当前家族「继续修谱」聚焦条（ADR-0174） */}
-          {effectiveCurrentProject && currentProgress && (
-            <section
-              data-testid="dashboard-continue-card"
-              className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.06] via-card to-card p-4 sm:p-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between shadow-2xs"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="shrink-0">
-                  <FamilyIcon project={effectiveCurrentProject} size="md" />
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
-                      <span>继续修谱</span>
-                    </span>
-                    <h2 className="text-base font-bold text-foreground truncate">
-                      {effectiveCurrentProject.name}
-                    </h2>
-                  </div>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {formatFamilyProgressStats(effectiveCurrentProject)} ·{' '}
-                    {currentProgress.badgeText}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Button
-                  size="sm"
-                  data-testid="dashboard-continue-primary-btn"
-                  onClick={() => {
-                    setActiveProjectId(effectiveCurrentProject.id);
-                    void navigate({
-                      to: currentProgress.primaryAction.to,
-                      params: { projectId: effectiveCurrentProject.id },
-                    });
-                  }}
-                  className="gap-1.5"
-                >
-                  <span>{currentProgress.primaryAction.label}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  data-testid="dashboard-continue-home-btn"
-                  onClick={() =>
-                    handleNavigate(effectiveCurrentProject, '/home')
-                  }
-                >
-                  进入家族首页
-                </Button>
-              </div>
-            </section>
-          )}
-
+        <div className="mt-6">
           {/* 家族书架网格 */}
           <div
             id="familyCardList"
@@ -516,6 +423,7 @@ const DashboardPage: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 };

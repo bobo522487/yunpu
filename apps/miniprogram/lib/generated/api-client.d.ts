@@ -913,6 +913,8 @@ export interface ApiComponents {
     latestUpdates: Array<ApiComponents["LatestUpdateItemSchema"]>;
     subscribedPersonIds: Array<ApiComponents["Uuid"]>;
     highlight: ApiComponents["FamilyReminderHighlightSchema"] | null;
+    unreadCount?: number;
+    lastReadAt?: string | null;
   };
   FixedBookPageKeySchema: "cover" | "title_page" | "toc" | "index" | "back_cover";
   FolderSchema: {
@@ -1161,6 +1163,7 @@ export interface ApiComponents {
     targetId: string | null;
     lineageId: ApiComponents["Uuid"] | null;
     announcementContent: string | null;
+    isUnread?: boolean;
   };
   LineageDirectoryPayloadSchema: {
     folders: Array<ApiComponents["FolderSchema"]>;

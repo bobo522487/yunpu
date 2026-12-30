@@ -7,12 +7,18 @@ import { formatFamilyProgressStats } from '../domain/familyProgress';
 import { buildFamilyCoverPreview } from './familyCoverPreview';
 
 export type FamilyCardSubPath =
-  | '/home'
   | '/lineage'
   | '/articles'
   | '/books'
   | '/info'
   | '/settings';
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: '所有者',
+  admin: '管理者',
+  editor: '编辑者',
+  viewer: '查看者',
+};
 
 export interface FamilyCardProps {
   project: ProjectRecord;
@@ -85,12 +91,12 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
         isCurrent ? 'ring-2 ring-primary/60' : 'ring-1 ring-border/70'
       }`}
     >
-      {/* 100% 纯净谱书封面（零位移不抖动，不含卷号），点击直达单家族首页（ADR-0174） */}
+      {/* 100% 纯净谱书封面（零位移不抖动，不含卷号），点击直达家族世系（ADR-0221） */}
       <button
         type="button"
-        onClick={() => onNavigate(project, '/home')}
-        title={`进入「${project.name}」家族首页`}
-        aria-label={`进入「${project.name}」家族首页`}
+        onClick={() => onNavigate(project, '/lineage')}
+        title={`进入「${project.name}」`}
+        aria-label={`进入「${project.name}」`}
         className="relative block w-full cursor-pointer overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <div
@@ -123,11 +129,18 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
           <span className="truncate text-xs text-muted-foreground">
             {progressSummary}
           </span>
-          {isCurrent && (
-            <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-              当前
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-1">
+            {project.myRole && ROLE_LABELS[project.myRole] && (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {ROLE_LABELS[project.myRole]}
+              </span>
+            )}
+            {isCurrent && (
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                当前
+              </span>
+            )}
+          </div>
         </div>
       </button>
 

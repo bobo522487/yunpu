@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test for the desktop dev & test environment (ADR-0233).
+# Smoke test for the desktop dev & test environment (ADR-0234).
 # Verifies the dev API, the Vite proxy, the public dev tunnel, and the test API.
 #
 # Env:

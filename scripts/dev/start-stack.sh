@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ordered boot start for the desktop dev & test environment (ADR-0233).
+# Ordered boot start for the desktop dev & test environment (ADR-0234).
 # Run by the user-level systemd unit `yunpu-dev-stack.service` on machine boot;
 # safe to run manually. Order:
 #   1. scripts/env.sh containers development  (postgres + silo + roles + migrations)

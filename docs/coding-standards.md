@@ -137,7 +137,7 @@
 | 命令 | 覆盖范围 |
 | :--- | :--- |
 | `scripts/env.sh up development` / `scripts/env.sh up test` | 启动 PostgreSQL 18 与 `pgsty/silo` 对象存储 |
-| `scripts/env.sh containers development` | 仅启动开发库与 `pgsty/silo` 并迁移，不启动 API（供 `pnpm run dev` 与开机单元使用，ADR-0233） |
+| `scripts/env.sh containers development` | 仅启动开发库与 `pgsty/silo` 并迁移，不启动 API（供 `pnpm run dev` 与开机单元使用，ADR-0234） |
 | `scripts/dev/install-host-boot.sh` | 开发机安装并启用用户级 `yunpu-dev-stack.service`（开机有序拉起开发 API/Vite、dev 隧道与测试环境） |
 | `systemctl --user status\|restart yunpu-dev-stack.service` | 查看 / 重启托管中的开发与测试栈（日志：`journalctl --user -u yunpu-dev-stack`） |
 | `pnpm test` | 环境检查、迁移、认证与 `apps/api/test` 基础测试 |

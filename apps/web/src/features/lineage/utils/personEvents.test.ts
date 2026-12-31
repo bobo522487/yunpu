@@ -8,6 +8,7 @@ import {
   buildEventSaveMutation,
   getEventFieldVisibility,
   buildEventTypeGroups,
+  getExistingSingletonEventTypes,
   PERSONAL_TYPE_RANK,
   sortUnifiedFacts,
   buildPersonalEvents,
@@ -616,5 +617,123 @@ describe('ADR-0158: 13 类事件字段矩阵与 place/cause/agency 持久化', (
     assert.equal(mutation.events?.create?.[0]?.agency, '贵州移动公司');
     assert.equal(mutation.events?.create?.[0]?.source, '民国二十四年老谱卷三');
     assert.equal(mutation.events?.create?.[0]?.description, '任技术总监');
+  });
+
+  test('ADR-0228: 在世人物仅允许添加出生并过滤逝世/安葬；已存在单例类型从新建列表隐藏，迁葬保持独立', () => {
+    const livingGroups = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: false,
+      isLiving: true,
+      existingTypes: [],
+    });
+    assert.deepEqual(
+      livingGroups[0]!.options.map((o) => o.value),
+      ['birth', 'reburial', 'cremation', 'adoption'],
+    );
+
+    const livingWithBirthGroups = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: false,
+      isLiving: true,
+      existingTypes: ['birth'],
+    });
+    assert.deepEqual(
+      livingWithBirthGroups[0]!.options.map((o) => o.value),
+      ['reburial', 'cremation', 'adoption'],
+    );
+
+    const deceasedGroups = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: false,
+      isLiving: false,
+      existingTypes: ['birth', 'death'],
+    });
+    assert.deepEqual(
+      deceasedGroups[0]!.options.map((o) => o.value),
+      ['burial', 'reburial', 'cremation', 'adoption'],
+    );
+
+    const deceasedAllGroups = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: false,
+      isLiving: false,
+      existingTypes: ['birth', 'death', 'burial'],
+    });
+    assert.deepEqual(
+      deceasedAllGroups[0]!.options.map((o) => o.value),
+      ['reburial', 'cremation', 'adoption'],
+    );
+  });
+
+  test('ADR-0228: getExistingSingletonEventTypes 仅统计出生/逝世/安葬，忽略迁葬与夫妻事件；burial 保存查重更新', () => {
+    const person = makePerson('p-228', '陈启明', {
+      isLiving: false,
+      events: [
+        makeEventDto({ id: 'e-b', type: 'birth' }),
+        makeEventDto({ id: 'e-d', type: 'death' }),
+        makeEventDto({ id: 'e-u', type: 'burial', place: '旧山' }),
+        makeEventDto({ id: 'e-rb', type: 'reburial', place: '新山' }),
+        makeEventDto({ id: 'e-m', type: 'marriage', relationId: 'rel-1' }),
+      ],
+    });
+    const existing = getExistingSingletonEventTypes(person);
+    assert.deepEqual([...existing].sort(), ['birth', 'burial', 'death']);
+
+    const burialMutation = buildEventSaveMutation(
+      person,
+      {
+        type: 'burial',
+        structuredDate: null,
+        place: '祖山',
+        structuredPlace: null,
+        description: '更正安葬地',
+      },
+      {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: person.id,
+        initialEvent: {
+          type: 'burial',
+          structuredDate: null,
+          place: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.equal(burialMutation.events?.create, undefined);
+    assert.equal(burialMutation.events?.update?.[0]?.id, 'e-u');
+    assert.equal(burialMutation.events?.update?.[0]?.place, '祖山');
+
+    const reburialMutation = buildEventSaveMutation(
+      person,
+      {
+        type: 'reburial',
+        structuredDate: null,
+        place: '新坟',
+        structuredPlace: null,
+        description: '二次迁葬',
+      },
+      {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: person.id,
+        initialEvent: {
+          type: 'reburial',
+          structuredDate: null,
+          place: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.equal(reburialMutation.events?.update, undefined);
+    assert.equal(reburialMutation.events?.create?.[0]?.type, 'reburial');
   });
 });

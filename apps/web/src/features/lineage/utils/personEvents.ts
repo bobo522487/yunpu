@@ -6,6 +6,7 @@ import {
   PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
   resolveEventPlaceText as coreResolveEventPlaceText,
   resolveEventTitle,
+  SINGLETON_VITAL_EVENT_TYPES,
 } from '@yunpu/genealogy-core';
 import {
   type GenealogyDateInput,
@@ -116,11 +117,32 @@ export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
  * 构建事件类型三大分类（生命周期 / 个人经历 / 家庭事件），
  * 复用 @yunpu/genealogy-core 单一真相源（ADR-0148）。
  */
+export { SINGLETON_VITAL_EVENT_TYPES };
+
+/** 收集单个人物已存在的单例生命周期事件类型（出生/逝世/安葬；迁葬 reburial 不计入）。 */
+export function getExistingSingletonEventTypes(
+  person: Pick<PersonDto, 'events'> | null | undefined,
+): Set<PersonEventType> {
+  const result = new Set<PersonEventType>();
+  for (const ev of person?.events ?? []) {
+    if (ev.relationId) continue;
+    const normalized = normalizeEventType(ev.type);
+    if (SINGLETON_VITAL_EVENT_TYPES.has(normalized)) {
+      result.add(normalized);
+    }
+  }
+  return result;
+}
+
 export function buildEventTypeGroups(params: {
   mode: 'create' | 'edit';
   isEditingCouple: boolean;
   hasSpouses: boolean;
   currentType?: PersonEventType | '';
+  isLiving?: boolean;
+  existingTypes?:
+    | ReadonlySet<PersonEventType>
+    | ReadonlyArray<PersonEventType>;
 }): EventTypeGroup[] {
   return buildCoreEventTypeGroups({
     mode: params.mode,
@@ -128,6 +150,8 @@ export function buildEventTypeGroups(params: {
     hasSpouses: params.hasSpouses,
     includeCouple: true,
     currentType: params.currentType,
+    isLiving: params.isLiving,
+    existingTypes: params.existingTypes,
   });
 }
 
@@ -361,10 +385,12 @@ export function buildEventSaveMutation(
   const relationId = nonEmptyOrUndefined(
     payload.relationId ?? context.initialEvent.relationId,
   );
-  const existingByVital =
-    normalizedType === 'birth' || normalizedType === 'death'
-      ? getPersonVitalEvent(targetPerson, normalizedType)
-      : undefined;
+  const existingByVital = SINGLETON_VITAL_EVENT_TYPES.has(normalizedType)
+    ? getPersonVitalEvent(
+        targetPerson,
+        normalizedType as 'birth' | 'death' | 'burial',
+      )
+    : undefined;
   const targetEventId =
     context.mode === 'edit'
       ? (context.sourceId ?? existingByVital?.id)

@@ -28,6 +28,8 @@ export interface CoreEventTypeGroup {
 }
 /** 历史兼容事件类型（ADR-0148）：新建选择器默认隐藏，仅编辑存量/导入记录时显式回显。 */
 export declare const COMPAT_EVENT_TYPES: ReadonlySet<CorePersonEventType>;
+/** 单例生命周期事件：每类在单个人物上最多出现一次（迁葬 reburial 独立可重复）。 */
+export declare const SINGLETON_VITAL_EVENT_TYPES: ReadonlySet<CorePersonEventType>;
 /**
  * 构建个人详情页事件分类（ADR-0148 统一三大分类与纯 2 字词表）：
  * - 生命周期：安葬、火葬、收养（出生/去世统一在「重要资料」维护，不重复列出）
@@ -40,6 +42,8 @@ export declare function buildCoreEventTypeGroups(params: {
     hasSpouses?: boolean;
     includeCouple?: boolean;
     currentType?: CorePersonEventType | "" | null;
+    isLiving?: boolean;
+    existingTypes?: ReadonlySet<CorePersonEventType> | ReadonlyArray<CorePersonEventType>;
 }): CoreEventTypeGroup[];
 /** 事件类型同日期排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
 export declare const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>>;

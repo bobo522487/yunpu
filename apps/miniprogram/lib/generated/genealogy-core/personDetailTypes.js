@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ATTRIBUTE_KIND_LABELS = exports.COUPLE_TIMELINE_TYPES = exports.PERSONAL_TIMELINE_TYPES = exports.PERSONAL_TYPE_RANK = exports.COMPAT_EVENT_TYPES = exports.EVENT_TYPE_LABELS = exports.PARENT_CHILD_RELATION_LABELS = exports.PARENT_CHILD_RELATION_OPTIONS = void 0;
+exports.ATTRIBUTE_KIND_LABELS = exports.COUPLE_TIMELINE_TYPES = exports.PERSONAL_TIMELINE_TYPES = exports.PERSONAL_TYPE_RANK = exports.SINGLETON_VITAL_EVENT_TYPES = exports.COMPAT_EVENT_TYPES = exports.EVENT_TYPE_LABELS = exports.PARENT_CHILD_RELATION_LABELS = exports.PARENT_CHILD_RELATION_OPTIONS = void 0;
 exports.isParentChildRelationKind = isParentChildRelationKind;
 exports.resolveParentChildRelationLabel = resolveParentChildRelationLabel;
 exports.resolveRelationKindFromChineseLabel = resolveRelationKindFromChineseLabel;
@@ -94,7 +94,17 @@ exports.COMPAT_EVENT_TYPES = new Set([
     "emigration",
     "immigration",
 ]);
+/** 单例生命周期事件：每类在单个人物上最多出现一次（迁葬 reburial 独立可重复）。 */
+exports.SINGLETON_VITAL_EVENT_TYPES = new Set(["birth", "death", "burial"]);
 const LIFECYCLE_PICKER_TYPES = [
+    "burial",
+    "reburial",
+    "cremation",
+    "adoption",
+];
+const LIFECYCLE_PICKER_WITH_VITALS = [
+    "birth",
+    "death",
     "burial",
     "reburial",
     "cremation",
@@ -124,7 +134,7 @@ const FAMILY_PICKER_TYPES = [
  * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
  */
 function buildCoreEventTypeGroups(params) {
-    const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, currentType = "", } = params;
+    const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, currentType = "", isLiving, existingTypes, } = params;
     const toOption = (value) => ({
         value,
         label: exports.EVENT_TYPE_LABELS[value],
@@ -137,12 +147,31 @@ function buildCoreEventTypeGroups(params) {
             },
         ];
     }
+    const existingSet = existingTypes ? new Set(existingTypes) : null;
+    const applyVitalFilters = mode === "create" && (isLiving !== undefined || existingSet !== null);
+    const lifecycleSource = applyVitalFilters
+        ? LIFECYCLE_PICKER_WITH_VITALS
+        : LIFECYCLE_PICKER_TYPES;
+    const lifecycleOptions = lifecycleSource
+        .filter((value) => {
+        if (!applyVitalFilters)
+            return true;
+        if (isLiving === true && (value === "death" || value === "burial")) {
+            return false;
+        }
+        if (exports.SINGLETON_VITAL_EVENT_TYPES.has(value) &&
+            existingSet?.has(value)) {
+            return false;
+        }
+        return true;
+    })
+        .map(toOption);
     const allowExperience = (value) => !exports.COMPAT_EVENT_TYPES.has(value) ||
         (mode === "edit" && currentType === value);
     const groups = [
         {
             label: "生命周期",
-            options: LIFECYCLE_PICKER_TYPES.map(toOption),
+            options: lifecycleOptions,
         },
         {
             label: "个人经历",

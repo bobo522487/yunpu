@@ -10,7 +10,7 @@ import {
   LINEAGE_PARENT_RELATION_KINDS,
   normalizeEventWritePatch,
 } from "@yunpu/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { conflict, notFound, validationError } from "../../lib/errors";
 import {
   assertCoupleRelationForPerson,
@@ -157,6 +157,30 @@ export async function updateRelationMutation(
     await clearPrimaryParentRelation(tx, toPersonId);
   }
 
+  if (
+    !nextIsCouple &&
+    nextType === "burial" &&
+    existing.type !== "burial"
+  ) {
+    const existingBurials = await tx.db
+      .select({ id: personEvent.id })
+      .from(personEvent)
+      .where(
+        and(
+          eq(personEvent.projectId, tx.projectId),
+          eq(personEvent.personId, personId),
+          eq(personEvent.type, "burial"),
+          ne(personEvent.id, eventId),
+        ),
+      )
+      .limit(1);
+    if (existingBurials.length > 0) {
+      throw validationError({
+        type: ["安葬事件最多只能记录一条，如需记录迁葬请使用「迁葬」类型"],
+      });
+    }
+  }
+
   const set: Record<string, unknown> = {
     updatedAt: sql`clock_timestamp()`,
     fromPersonId,
@@ -254,6 +278,24 @@ export async function createPersonEventMutation(
     throw validationError({
       relationId: ["个人事件不得绑定 relationId"],
     });
+  }
+  if (input.type === "burial") {
+    const existingBurials = await tx.db
+      .select({ id: personEvent.id })
+      .from(personEvent)
+      .where(
+        and(
+          eq(personEvent.projectId, tx.projectId),
+          eq(personEvent.personId, personId),
+          eq(personEvent.type, "burial"),
+        ),
+      )
+      .limit(1);
+    if (existingBurials.length > 0) {
+      throw validationError({
+        type: ["安葬事件最多只能记录一条，如需记录迁葬请使用「迁葬」类型"],
+      });
+    }
   }
   const rows = await tx.db
     .insert(personEvent)

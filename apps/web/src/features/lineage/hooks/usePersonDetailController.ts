@@ -249,7 +249,7 @@ export function usePersonDetailController({
   };
 
   const openVitalDeathEventModal = () => {
-    if (!person) return;
+    if (!person || person.isLiving) return;
     const deathEv = getPersonVitalEvent(person, 'death');
     const isDeceased = !person.isLiving;
     setAttributeModalContext(null);
@@ -274,7 +274,7 @@ export function usePersonDetailController({
   };
 
   const openVitalBurialEventModal = () => {
-    if (!person) return;
+    if (!person || person.isLiving) return;
     const burialEv = getPersonVitalEvent(person, 'burial');
     const hasBurial = Boolean(
       burialEv?.structuredDate ||
@@ -396,6 +396,13 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
+    if (
+      ctx.mode === 'create' &&
+      target.isLiving &&
+      (payload.type === 'death' || payload.type === 'burial')
+    ) {
+      return;
+    }
     const mutation = buildEventSaveMutation(target, payload, ctx);
     const ok = await onUpdatePersonAggregate(target.id, mutation);
     if (ok !== false) {

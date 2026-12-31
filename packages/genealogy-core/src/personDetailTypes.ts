@@ -159,7 +159,20 @@ export const COMPAT_EVENT_TYPES: ReadonlySet<CorePersonEventType> = new Set([
   "immigration",
 ]);
 
+/** 单例生命周期事件：每类在单个人物上最多出现一次（迁葬 reburial 独立可重复）。 */
+export const SINGLETON_VITAL_EVENT_TYPES: ReadonlySet<CorePersonEventType> =
+  new Set(["birth", "death", "burial"]);
+
 const LIFECYCLE_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
+  "burial",
+  "reburial",
+  "cremation",
+  "adoption",
+];
+
+const LIFECYCLE_PICKER_WITH_VITALS: ReadonlyArray<CorePersonEventType> = [
+  "birth",
+  "death",
   "burial",
   "reburial",
   "cremation",
@@ -197,6 +210,10 @@ export function buildCoreEventTypeGroups(params: {
   hasSpouses?: boolean;
   includeCouple?: boolean;
   currentType?: CorePersonEventType | "" | null;
+  isLiving?: boolean;
+  existingTypes?:
+    | ReadonlySet<CorePersonEventType>
+    | ReadonlyArray<CorePersonEventType>;
 }): CoreEventTypeGroup[] {
   const {
     mode,
@@ -204,6 +221,8 @@ export function buildCoreEventTypeGroups(params: {
     hasSpouses = false,
     includeCouple = true,
     currentType = "",
+    isLiving,
+    existingTypes,
   } = params;
 
   const toOption = (value: CorePersonEventType): CoreEventTypeOption => ({
@@ -220,6 +239,28 @@ export function buildCoreEventTypeGroups(params: {
     ];
   }
 
+  const existingSet = existingTypes ? new Set(existingTypes) : null;
+  const applyVitalFilters =
+    mode === "create" && (isLiving !== undefined || existingSet !== null);
+  const lifecycleSource = applyVitalFilters
+    ? LIFECYCLE_PICKER_WITH_VITALS
+    : LIFECYCLE_PICKER_TYPES;
+  const lifecycleOptions = lifecycleSource
+    .filter((value) => {
+      if (!applyVitalFilters) return true;
+      if (isLiving === true && (value === "death" || value === "burial")) {
+        return false;
+      }
+      if (
+        SINGLETON_VITAL_EVENT_TYPES.has(value) &&
+        existingSet?.has(value)
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .map(toOption);
+
   const allowExperience = (value: CorePersonEventType) =>
     !COMPAT_EVENT_TYPES.has(value) ||
     (mode === "edit" && currentType === value);
@@ -227,7 +268,7 @@ export function buildCoreEventTypeGroups(params: {
   const groups: CoreEventTypeGroup[] = [
     {
       label: "生命周期",
-      options: LIFECYCLE_PICKER_TYPES.map(toOption),
+      options: lifecycleOptions,
     },
     {
       label: "个人经历",

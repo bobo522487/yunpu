@@ -52,6 +52,10 @@ interface PersonEventSubViewProps {
   context: EventEditContext;
   personDisplayName: string;
   allPersons: PersonDto[];
+  isLiving?: boolean;
+  existingEventTypes?:
+    | ReadonlySet<PersonEventType>
+    | ReadonlyArray<PersonEventType>;
   spouseOptions?: SpouseOption[];
   personMediaItems?: PersonMediaLinkItem[];
   onPersonMediaChanged?: () => void;
@@ -67,7 +71,7 @@ interface PersonEventSubViewProps {
 export function resolveEventSubViewTitle(context: EventEditContext): string {
   const initType = context.initialEvent.type;
   if (initType === 'birth') return '出生信息';
-  if (initType === 'death') return '死亡信息';
+  if (initType === 'death') return '逝世信息';
   if (initType === 'burial') return '安葬信息';
   if (context.mode === 'create') return '新增事件';
   return initType
@@ -83,6 +87,8 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   projectId,
   context,
   allPersons,
+  isLiving,
+  existingEventTypes,
   spouseOptions = [],
   personMediaItems = [],
   onPersonMediaChanged,
@@ -132,6 +138,9 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   );
   const hasSpouses = spouseOptions.length > 0;
 
+  const isEditMode = context.mode === 'edit';
+  const showTypePicker = !isEditMode && !isLockedVital && !isLockedBurial;
+
   const eventTypeGroups = useMemo(
     () =>
       buildEventTypeGroups({
@@ -139,8 +148,10 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
         isEditingCouple,
         hasSpouses,
         currentType: context.initialEvent.type,
+        isLiving,
+        existingTypes: existingEventTypes,
       }),
-    [context, isEditingCouple, hasSpouses],
+    [context, isEditingCouple, hasSpouses, isLiving, existingEventTypes],
   );
 
   useEffect(() => {
@@ -379,50 +390,66 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
       onSubmit={(e) => void handleSubmit(e)}
       className="flex flex-col gap-5"
     >
-      {!isLockedVital && !isLockedBurial && (
+      {!showTypePicker && eventType && (
+        <div
+          data-testid="event-type-readonly"
+          className="flex items-center justify-between gap-2 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] dark:bg-muted/30 px-2.5 py-2"
+        >
+          <span className="text-[12px] font-medium text-[#6A7184] dark:text-muted-foreground">
+            事件类型
+          </span>
+          <span className="text-[13px] font-medium text-[#1F293A] dark:text-foreground">
+            {resolveEventDisplayTitle(eventType, subType || context.initialEvent.subType)}
+          </span>
+        </div>
+      )}
+
+      {(showTypePicker || isCoupleEvent || showSubTypeField) && (
         <div className="flex flex-col gap-3.5">
-          <div
-            role="radiogroup"
-            aria-label="事件类型"
-            data-testid="event-group-tiles"
-            className="flex flex-col gap-3"
-          >
-            {eventTypeGroups.map((group) => (
-              <div key={group.label}>
-                <div className="mb-1.5">
-                  <span className="text-[12px] font-medium text-[#6A7184] dark:text-muted-foreground">
-                    {group.label}
-                  </span>
+          {showTypePicker && (
+            <div
+              role="radiogroup"
+              aria-label="事件类型"
+              data-testid="event-group-tiles"
+              className="flex flex-col gap-3"
+            >
+              {eventTypeGroups.map((group) => (
+                <div key={group.label}>
+                  <div className="mb-1.5">
+                    <span className="text-[12px] font-medium text-[#6A7184] dark:text-muted-foreground">
+                      {group.label}
+                    </span>
+                  </div>
+                  <div
+                    data-testid="event-type-tiles"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {group.options.map((opt) => {
+                      const selected = eventType === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={opt.disabled}
+                          onClick={() => handleSelectEventType(opt.value)}
+                          className={cn(
+                            'h-7 px-2.5 rounded-[6px] border text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed',
+                            selected
+                              ? 'border-primary bg-primary/8 text-primary'
+                              : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:bg-[#FAFAFB]',
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div
-                  data-testid="event-type-tiles"
-                  className="flex flex-wrap gap-1.5"
-                >
-                  {group.options.map((opt) => {
-                    const selected = eventType === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        disabled={opt.disabled}
-                        onClick={() => handleSelectEventType(opt.value)}
-                        className={cn(
-                          'h-7 px-2.5 rounded-[6px] border text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed',
-                          selected
-                            ? 'border-primary bg-primary/8 text-primary'
-                            : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:bg-[#FAFAFB]',
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           {isCoupleEvent && (
             <div>

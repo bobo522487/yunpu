@@ -310,4 +310,42 @@ describe('modern horizontal three-column lineage table v2 (ADR-0195)', () => {
     ).toBe('/api/v1/projects/proj-1/media/existing.png');
     expect(resolveBookPortraitUrl('proj-1', { avatarKey: null })).toBeUndefined();
   });
+
+  it('fills modern_horizontal_table pages tightly and keeps principal+spouse rows atomic across page breaks (ADR-0230)', () => {
+    // 10 pairs (20 rows) of short entries: calibrated 0.96 budget packs at least 12 rows on page 1
+    const pairedEntries: CompiledLineageEntry[] = [];
+    for (let i = 1; i <= 10; i++) {
+      pairedEntries.push({
+        id: `m-${i}`,
+        name: `族人${i}`,
+        fatherName: i === 1 ? '' : `族人${i - 1}`,
+        rank: i === 1 ? undefined : '长子',
+        generation: 1,
+        summaryText: '生于清嘉庆年间，勤勉持家，乐善好施。',
+        childrenNames: [],
+      });
+      pairedEntries.push({
+        id: `m-${i}-spouse-1`,
+        name: `张氏${i}`,
+        generation: 1,
+        isSpouseRow: true,
+        identityLabel: '配',
+        summaryText: '贤淑勤俭，相夫教子。',
+        childrenNames: [],
+      });
+    }
+    const pages = paginateLineageTableEntries(
+      pairedEntries,
+      MODERN_LAYOUT,
+      true,
+      false,
+    );
+    expect(pages.length).toBeGreaterThanOrEqual(2);
+    expect(pages[0].length).toBeGreaterThanOrEqual(12);
+    // Every page must never start with an orphaned spouse row
+    for (const page of pages) {
+      expect(page[0]?.isSpouseRow).not.toBe(true);
+    }
+    expect(pages.flat().map((e) => e.id)).toEqual(pairedEntries.map((e) => e.id));
+  });
 });

@@ -210,13 +210,14 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       : 'overflow-hidden';
   const isBanxinChrome =
     chrome.variant === 'modern_banxin' || chrome.variant === 'classical_banxin';
+  const useUnifiedContentPad = isArticlePage || isLineageTablePage;
   const bodyClassName = isBanxinChrome
-    ? isArticlePage || isEulerVerticalTable
+    ? useUnifiedContentPad
       ? `flex-1 min-h-0 min-w-0 ${overflowClass}`
       : `flex-1 min-h-0 p-5 min-w-0 ${overflowClass}`
     : `flex-1 min-h-0 ${overflowClass}`;
   const bodyStyle: React.CSSProperties | undefined =
-    isBanxinChrome && (isArticlePage || isEulerVerticalTable)
+    isBanxinChrome && useUnifiedContentPad
       ? { padding: `${previewGeometry.contentPadPx}px` }
       : undefined;
 
@@ -230,8 +231,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       chrome={chrome}
       surface="book"
       railWidthPx={
-        (isArticlePage || isEulerVerticalTable) &&
-        previewGeometry.railWidthPx > 0
+        useUnifiedContentPad && previewGeometry.railWidthPx > 0
           ? previewGeometry.railWidthPx
           : undefined
       }

@@ -388,6 +388,7 @@ export interface OpenApiComponents {
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     pageNumberStyle?: "chinese" | "arabic";
+    lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     registerStyle?: "euler_grid" | "flow" | "modern_table";

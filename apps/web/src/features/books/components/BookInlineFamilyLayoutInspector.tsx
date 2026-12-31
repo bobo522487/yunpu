@@ -1,9 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   composeBookLayoutConfig,
-  DEFAULT_FAMILY_LAYOUT,
-  extractFamilyLayoutConfig,
   type BookBorderStyle,
   type BookEulerChartMode,
   type BookGenerationTitleBorderStyle,
@@ -32,15 +29,7 @@ import {
   InspectorSwitchRow,
 } from '@/components/ui/inspector-primitives';
 import { cn } from '@/lib/utils';
-import { ApiError, errorMessage } from '../../../lib/api';
-import { updateFamilyLayoutConfig } from '../../dashboard/api';
-import { classifyFamilyMutationError } from '../../dashboard/familyMutationError';
-import {
-  dashboardKeys,
-  invalidateVisibleProjects,
-  useFamilyLayoutConfigQuery,
-} from '../../dashboard/queries';
-import { useAutoSaveQueue } from '../../project/hooks/useAutoSaveQueue';
+import { useFamilyLayoutPersistence } from '../../dashboard/useFamilyLayoutPersistence';
 import {
   BOOK_STYLE_PRESETS,
   EULER_CHART_MODE_OPTIONS,
@@ -62,7 +51,6 @@ import {
   resolveGenerationsForTreeStyle,
   switchFamilyPresetInstant,
 } from '../domain/bookLayoutPresets';
-import { invalidateBooksList } from '../queries';
 import type { BookLayoutConfig, BookRecord } from '../types';
 import {
   getAllowedPaperSizesForBinding,
@@ -280,95 +268,27 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 }) => {
   const isExternallyControlled =
     externalLayout !== undefined && onExternalLayoutChange !== undefined;
-  const queryClient = useQueryClient();
-  const layoutQuery = useFamilyLayoutConfigQuery(
-    isExternallyControlled ? null : projectId,
-  );
+  const {
+    layoutRecord,
+    currentLayout: persistedLayout,
+    saveError: visibleSaveError,
+    scheduleSave,
+    refresh,
+  } = useFamilyLayoutPersistence({
+    projectId,
+    canEdit,
+    enabled: !isExternallyControlled,
+  });
   const drill = useBookInspectorDrill();
-  const layoutRecord = layoutQuery.data;
 
-  const [saveError, setSaveError] = useState<{
-    projectId: string;
-    message: string;
-    canRefresh: boolean;
-  } | null>(null);
-  const [draftState, setDraftState] = useState<{
-    projectId: string;
-    layout: FamilyLayoutConfigInput;
-  } | null>(null);
   const [marginDialogOpen, setMarginDialogOpen] = useState(false);
-
-  const layoutVersionRef = useRef<number>(layoutRecord?.version ?? 1);
-  useEffect(() => {
-    if (layoutRecord?.version !== undefined) {
-      layoutVersionRef.current = layoutRecord.version;
-    }
-  }, [layoutRecord?.version]);
-
-  const serverLayout = useMemo<FamilyLayoutConfigInput>(
-    () =>
-      layoutRecord?.layoutConfig
-        ? extractFamilyLayoutConfig(layoutRecord.layoutConfig)
-        : { ...DEFAULT_FAMILY_LAYOUT },
-    [layoutRecord],
-  );
 
   const currentLayout = isExternallyControlled
     ? externalLayout
-    : draftState && draftState.projectId === projectId
-      ? draftState.layout
-      : serverLayout;
+    : persistedLayout;
 
   const familyLayoutRef = useRef(currentLayout);
   familyLayoutRef.current = currentLayout;
-
-  const visibleSaveError =
-    saveError && saveError.projectId === projectId ? saveError : null;
-
-  const persistLayout = useCallback(
-    async (nextLayout: FamilyLayoutConfigInput): Promise<boolean> => {
-      if (!canEdit || !layoutRecord) return true;
-      setSaveError(null);
-      try {
-        const updated = await updateFamilyLayoutConfig(projectId, {
-          version: layoutVersionRef.current,
-          layoutConfig: nextLayout,
-        });
-        layoutVersionRef.current = updated.version;
-        queryClient.setQueryData(
-          dashboardKeys.familyLayoutConfig(projectId),
-          updated,
-        );
-        setDraftState((prev) => (prev?.projectId === projectId ? null : prev));
-        void Promise.all([
-          invalidateBooksList(queryClient, projectId),
-          invalidateVisibleProjects(queryClient),
-          queryClient.invalidateQueries({
-            queryKey: dashboardKeys.project(projectId),
-          }),
-        ]);
-        return true;
-      } catch (err) {
-        const classified = classifyFamilyMutationError(
-          err instanceof ApiError ? err.code : undefined,
-          '家族体例设置已被他人修改，请刷新后重试',
-        );
-        setSaveError({
-          projectId,
-          message:
-            classified.kind === 'version_conflict'
-              ? classified.message
-              : errorMessage(err),
-          canRefresh: classified.kind === 'version_conflict',
-        });
-        return false;
-      }
-    },
-    [canEdit, layoutRecord, projectId, queryClient],
-  );
-
-  const autoSave = useAutoSaveQueue(persistLayout);
-  const scheduleAutoSave = autoSave.schedule;
 
   const activePresetId = resolveBookStylePresetId(currentLayout);
   const activePreset =
@@ -385,10 +305,9 @@ export const BookInlineFamilyLayoutInspector: React.FC<
         onExternalLayoutChange(next, delayMs);
         return;
       }
-      setDraftState({ projectId, layout: next });
-      scheduleAutoSave(next, delayMs);
+      scheduleSave(next, delayMs);
     },
-    [isExternallyControlled, onExternalLayoutChange, projectId, scheduleAutoSave],
+    [isExternallyControlled, onExternalLayoutChange, scheduleSave],
   );
 
   const handleSwitchPreset = useCallback(
@@ -449,10 +368,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
   );
 
   const handleRefreshLatest = () => {
-    autoSave.cancel();
-    setDraftState(null);
-    setSaveError(null);
-    void layoutQuery.refetch();
+    refresh();
   };
 
   const composedLayout = useMemo<BookLayoutConfig>(

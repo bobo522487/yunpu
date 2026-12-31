@@ -30,14 +30,12 @@ import {
 import type { ArticleDocument } from '../types';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useArticleStore } from '../../../store/useArticleStore';
-import { useProjectMembersQuery } from '../../dashboard/queries';
-import { useAuthStore } from '../../auth/useAuthStore';
 import { extractArticleMetrics } from '../domain/articleContentCodec';
 import {
   downloadArticleHtml,
   downloadArticleMarkdown,
 } from '../domain/articleExport';
-import type { BookLayoutConfig, BookRecord } from '../../books/types';
+import type { BookLayoutConfig } from '../../books/types';
 import {
   getArticleSheetSpecKey,
   resolveArticleSheetSpec,
@@ -66,39 +64,15 @@ function formatReadableTimestamp(raw?: string): string {
 
 interface WordArticleEditorProps {
   article: ArticleDocument;
-  familyName?: string;
   bookName?: string;
   volumeNo?: string;
-  hallName?: string;
   bookLayout?: BookLayoutConfig | null;
-  activeBook?: BookRecord | null;
-  projectBooks?: readonly BookRecord[];
-  activeBookId?: string;
-  switchableBooks?: ReadonlyArray<{
-    id: string;
-    bookName: string;
-    paperSizeLabel: string;
-  }>;
-  onSelectReferenceBook?: (bookId: string) => void;
   toolbarTrailingSlot?: React.ReactNode;
   headerActionsHost?: HTMLDivElement | null;
   readOnly?: boolean;
-  onCommitMeta?: (updates: {
-    title?: string;
-    subtitle?: string;
-    author?: string;
-  }) => void;
   onEditMeta?: () => void;
   onDuplicateArticle?: () => void;
   onDeleteArticle?: () => void;
-  onUpdateArticle?: (
-    updates: Partial<
-      Pick<
-        ArticleDocument,
-        'title' | 'subtitle' | 'author' | 'contentJson' | 'citations' | 'status'
-      >
-    >,
-  ) => void;
 }
 
 export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
@@ -109,7 +83,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   toolbarTrailingSlot,
   headerActionsHost,
   readOnly = false,
-  onCommitMeta,
   onEditMeta,
   onDuplicateArticle,
   onDeleteArticle,
@@ -219,7 +192,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     imageLibraryOpen,
     setImageLibraryOpen,
     flushPendingEdits,
-    flushIfPending,
     handleCanvasScroll,
     handleFitWidth,
     handleResetZoom,
@@ -239,14 +211,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     onArticleScopeSwitched: () => syncPageSetupFromContent(article.contentJson),
     onExternalContentSynced: syncPageSetupFromContent,
   });
-
-  useEffect(() => {
-    const onBeforeUnload = () => {
-      flushIfPending();
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [flushIfPending]);
 
   const persistPageSetup = useCallback(
     (next: ArticlePageSetup) => {
@@ -342,26 +306,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     }
     return article.wordCount;
   }, [editor, article.wordCount, selectionTick]);
-
-  const authUser = useAuthStore((s) => s.user);
-  const { data: projectMembersData } = useProjectMembersQuery(activeProjectId, {
-    enabled: Boolean(activeProjectId && article.updatedBy),
-  });
-
-  const updatedByName = useMemo(() => {
-    const updaterId = article.updatedBy?.trim();
-    if (updaterId) {
-      const matched = projectMembersData?.items?.find(
-        (m) => m.userId === updaterId,
-      );
-      if (matched?.name?.trim()) return matched.name.trim();
-      if (matched?.email?.trim()) return matched.email.trim();
-      if (authUser && authUser.id === updaterId) {
-        return authUser.name?.trim() || authUser.email?.trim() || '当前用户';
-      }
-    }
-    return authUser?.name?.trim() || '家族编委会';
-  }, [article.updatedBy, projectMembersData?.items, authUser]);
 
   const formattedUpdatedAt = useMemo(
     () => formatReadableTimestamp(article.updatedAt),
@@ -510,10 +454,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           <FlowArticleStage
             editor={editor}
             scrollContainerRef={scrollContainerRef}
-            title={article.title}
-            updatedByName={updatedByName}
-            updatedAt={formattedUpdatedAt}
-            isSaving={isSaving}
             readOnly={readOnly}
             isPreview={isPreview}
             fullWidth={pageSetup.pagelessWidth === 'full'}
@@ -526,7 +466,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             contextMenu={contextMenu}
             onDismissContextMenu={() => setContextMenu(null)}
             onOpenContextMenu={setContextMenu}
-            onCommitMeta={onCommitMeta}
           />
         )}
 

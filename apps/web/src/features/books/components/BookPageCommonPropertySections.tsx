@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { InspectorSection } from '@/components/ui/inspector-primitives';
 import { TITLE_TEMPLATE_VISUALS } from '../domain/bookCover';
-import type { BookWritingDirection } from '../types';
 
 export interface PagePresetOption {
   value: string;
@@ -155,31 +154,17 @@ function renderPresetThumbnail(value: string) {
 export interface BookPageCommonPropertySectionsProps {
   /** 唯一标识前缀，用于 data-testid */
   pageId: string;
-  projectId?: string;
   disabled: boolean;
 
   /** 页面 · 预设缩略图网格（传入 options 且非空时展示） */
   presetOptions?: readonly PagePresetOption[];
   presetValue?: string;
   onChangePreset?: (value: string) => void;
-
-  /** 兼容保留的属性（ADR-0211 精简页面属性区后不再在右侧冗余展示标题/排向/背景图） */
-  titleValue?: string;
-  titlePlaceholder?: string;
-  titleReadOnly?: boolean;
-  onChangeTitle?: (value: string) => void;
-  onBlurTitle?: () => void;
-  extraPageRows?: React.ReactNode;
-  directionValue?: BookWritingDirection;
-  onChangeDirection?: (direction: BookWritingDirection) => void;
   extraLayoutRows?: React.ReactNode;
 
   /** 背景颜色 */
   backgroundColor?: string;
   onChangeBackgroundColor: (color: string | undefined) => void;
-  backgroundImage?: string;
-  onChangeBackgroundImage?: (url: string | undefined) => void;
-  onUploadFile?: (file: File) => Promise<string | undefined>;
 }
 
 /**

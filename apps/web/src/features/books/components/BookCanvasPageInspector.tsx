@@ -374,30 +374,13 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 flex flex-col gap-5">
         <BookPageCommonPropertySections
           pageId={`canvas-${node.id}`}
-          projectId={projectId}
           disabled={!canWrite}
           presetOptions={CANVAS_PAGE_PRESET_OPTIONS}
           presetValue={node.preset ?? 'blank'}
           onChangePreset={(preset) => onUpdateNode({ preset })}
-          titleValue={node.displayTitle}
-          onChangeTitle={(displayTitle) => onUpdateNode({ displayTitle })}
-          extraPageRows={
-            <InspectorSwitchRow
-              label="收录目录"
-              checked={node.inToc !== false}
-              disabled={!canWrite}
-              onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
-            />
-          }
-          directionValue={node.direction ?? 'horizontal'}
-          onChangeDirection={(direction) => onUpdateNode({ direction })}
           backgroundColor={node.backgroundColor}
           onChangeBackgroundColor={(backgroundColor) =>
             onUpdateNode({ backgroundColor })
-          }
-          backgroundImage={node.backgroundImage}
-          onChangeBackgroundImage={(backgroundImage) =>
-            onUpdateNode({ backgroundImage })
           }
         />
 

@@ -10,10 +10,6 @@ import type {
 export interface FlowArticleStageProps {
   editor: Editor | null;
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
-  title?: string;
-  updatedByName?: string;
-  updatedAt?: string;
-  isSaving?: boolean;
   readOnly: boolean;
   isPreview: boolean;
   fullWidth: boolean;
@@ -24,7 +20,6 @@ export interface FlowArticleStageProps {
   contextMenu: ArticleContextMenuState | null;
   onDismissContextMenu: () => void;
   onOpenContextMenu: (position: ArticleContextMenuState) => void;
-  onCommitMeta?: (updates: { title?: string }) => void;
 }
 
 /**

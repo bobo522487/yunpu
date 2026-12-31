@@ -29,7 +29,6 @@ import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { useBookStore } from '../../../store/useBookStore';
 import { useBooksQuery } from '../../books/queries';
-import { PAPER_SIZE_SHORT_LABELS } from '../../books/bookFormat';
 import {
   resolveActiveBookForArticle,
   resolveArticleHeaderMeta,
@@ -41,6 +40,7 @@ import {
   useArticleActions,
   useProjectArticlesSnapshot,
 } from '../queries';
+import { useArticlePersistenceGuard } from '../hooks/useArticlePersistenceGuard';
 import { WordArticleEditor } from '../components/WordArticleEditor';
 import { ArticleConflictDialog } from '../components/ArticleConflictDialog';
 import { ArticleMetaModal } from '../components/ArticleMetaModal';
@@ -84,52 +84,26 @@ const ArticlesPage: React.FC = () => {
   const selectedBookIdByProject = useBookStore(
     (s) => s.selectedBookIdByProject,
   );
-  const selectBook = useBookStore((s) => s.selectBook);
   const {
     addFolder: addArticleFolder,
     addArticle,
     hasPendingArticleEdit,
+    flushArticleEdit,
     retryArticleSave,
     hasFailedArticleSave,
-    updateArticleContent,
     updateArticleMeta,
     duplicateNode,
     removeNode,
     chooseArticleConflictResolution,
   } = useArticleActions(activeProjectId);
 
-  useEffect(() => {
-    if (!saveError) return;
-    toast.error(`谱文保存失败：${saveError}`, {
-      action: {
-        label: '重试',
-        onClick: () => {
-          retryArticleSave();
-        },
-      },
-    });
-  }, [saveError, retryArticleSave]);
-
-  useEffect(() => {
-    const handleOnline = () => {
-      if (hasFailedArticleSave()) {
-        retryArticleSave();
-      }
-    };
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
-  }, [hasFailedArticleSave, retryArticleSave]);
-
-  useEffect(() => {
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (saveError || hasPendingArticleEdit() || hasFailedArticleSave()) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [saveError, hasPendingArticleEdit, hasFailedArticleSave]);
+  useArticlePersistenceGuard({
+    saveError,
+    hasPendingArticleEdit,
+    hasFailedArticleSave,
+    retryArticleSave,
+    flushArticleEdit,
+  });
 
   useEffect(() => {
     if (activeProjectId && routeSearch.articleId) {
@@ -195,17 +169,6 @@ const ArticlesPage: React.FC = () => {
       activeProjectId,
     ],
   );
-
-  const switchableBooks = useMemo(() => {
-    if (referencingBooks.length < 2) return undefined;
-    return referencingBooks.map((b) => ({
-      id: b.id,
-      bookName: b.bookName,
-      paperSizeLabel:
-        PAPER_SIZE_SHORT_LABELS[b.layoutConfig.paperSize] ??
-        b.layoutConfig.paperSize,
-    }));
-  }, [referencingBooks]);
 
   const activeHeaderMeta = useMemo(
     () =>
@@ -412,37 +375,11 @@ const ArticlesPage: React.FC = () => {
       >
         <WordArticleEditor
           article={activeArticleDoc}
-          familyName={activeProject?.name}
           bookName={activeHeaderMeta.bookName}
           volumeNo={activeHeaderMeta.volumeNo}
-          hallName={activeHeaderMeta.hallName}
           bookLayout={effectiveBookLayout}
-          activeBook={activeBook}
-          projectBooks={projectBooks}
-          activeBookId={activeBook?.id}
-          switchableBooks={switchableBooks}
-          onSelectReferenceBook={
-            activeProjectId
-              ? (bookId) => selectBook(activeProjectId, bookId)
-              : undefined
-          }
           headerActionsHost={headerActionsHost}
           readOnly={!canWrite}
-          onCommitMeta={
-            canWrite
-              ? (updates) => {
-                  void updateArticleMeta(activeArticleDoc.id, {
-                    title: updates.title ?? activeArticleDoc.title,
-                    subtitle: updates.subtitle ?? activeArticleDoc.subtitle,
-                    author: updates.author ?? activeArticleDoc.author,
-                  }).catch((err) =>
-                    toast.error(
-                      `更新谱文信息失败：${err instanceof Error ? err.message : '未知错误'}`,
-                    ),
-                  );
-                }
-              : undefined
-          }
           onEditMeta={
             canWrite ? () => setIsEditArticleMetaOpen(true) : undefined
           }
@@ -461,11 +398,6 @@ const ArticlesPage: React.FC = () => {
           }
           onDeleteArticle={
             canWrite ? () => setIsDeleteArticleOpen(true) : undefined
-          }
-          onUpdateArticle={
-            canWrite
-              ? (updates) => updateArticleContent(activeArticleDoc.id, updates)
-              : undefined
           }
         />
 

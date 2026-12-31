@@ -1,0 +1,16 @@
+[Unit]
+Description=Yunpu production stack ordered start (Podman)
+Documentation=https://github.com/bobo522487/yunpu/blob/main/docs/adr/ADR-0232-boot-resilient-prod-podman-ordered-start.md
+Wants=network-online.target
+After=network-online.target local-fs.target
+ConditionPathExists=@REPO_ROOT@/scripts/prod/start-stack.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=420
+ExecStart=@REPO_ROOT@/scripts/prod/start-stack.sh
+ExecStop=@REPO_ROOT@/scripts/prod/stop-stack.sh
+
+[Install]
+WantedBy=multi-user.target

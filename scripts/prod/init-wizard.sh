@@ -209,6 +209,7 @@ DEPLOY_ENV="${YUNPU_ENV_DIR}/deploy.env"
 POSTGRES_ENV="${YUNPU_ENV_DIR}/postgres.env"
 MIGRATE_ENV="${YUNPU_ENV_DIR}/migrate.env"
 API_ENV="${YUNPU_ENV_DIR}/api.env"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 _rand_hex() {
   local bytes="${1:-24}"
@@ -253,6 +254,13 @@ if [[ "${SWAP_KB}" -lt 1500000 ]]; then
     grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
     sudo sysctl -w vm.swappiness=10 >/dev/null
     echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-yunpu-swap.conf >/dev/null
+    # systemd-sysctl applies /etc/sysctl.conf after /etc/sysctl.d/*.conf; the Aliyun
+    # image ships vm.swappiness = 0 there and silently overrode the drop-in.
+    if grep -qE '^[[:space:]]*vm\.swappiness[[:space:]]*=' /etc/sysctl.conf 2>/dev/null; then
+      sudo sed -i -E 's/^[[:space:]]*vm\.swappiness[[:space:]]*=.*/vm.swappiness=10/' /etc/sysctl.conf
+    else
+      echo 'vm.swappiness=10' | sudo tee -a /etc/sysctl.conf >/dev/null
+    fi
     say "✓ 已开启 2 GiB Swap 与 vm.swappiness=10"
   else
     SKIPPED+=("开启 2 GiB Swap（/swapfile）与 vm.swappiness=10")
@@ -261,13 +269,17 @@ else
   say "✓ Swap 检查通过（$((SWAP_KB / 1024)) MiB）"
 fi
 
-if confirm "启用 podman-restart.service（重启自恢复）并放开非特权 80 端口（rootless 必须）？"; then
-  sudo systemctl enable --now podman-restart.service || warn "启用 podman-restart.service 失败，请手动检查 systemd"
+if confirm "安装开机有序自启单元 yunpu-prod.service（含 swappiness 持久化与每日备份 cron）并放开非特权 80 端口？"; then
+  if [[ -f "${REPO_ROOT}/scripts/prod/install-host-boot.sh" ]]; then
+    sudo bash "${REPO_ROOT}/scripts/prod/install-host-boot.sh" || warn "install-host-boot.sh 执行失败，请手动检查"
+  else
+    warn "未找到 ${REPO_ROOT}/scripts/prod/install-host-boot.sh，请手动安装开机自启单元"
+  fi
   sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80 >/dev/null || true
   echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-yunpu-podman.conf >/dev/null || true
-  say "✓ 已配置 Podman 重启自恢复与 80/443 端口权限"
+  say "✓ 已安装开机启动单元与 80/443 端口权限"
 else
-  SKIPPED+=("sudo systemctl enable --now podman-restart.service & ip_unprivileged_port_start=80")
+  SKIPPED+=("sudo scripts/prod/install-host-boot.sh & ip_unprivileged_port_start=80")
 fi
 
 # ── Stage 2: 域名与阿里云 ACR 个人版 ──────────────────────────────────────
@@ -397,8 +409,7 @@ say ""
 say "下一步操作："
 step "1. 在 GitHub Actions 触发 release-prod-images（或推送 v1.0.0 标签）构建并推送镜像。"
 step "2. 在本机执行：scripts/prod/deploy.sh <IMAGE_TAG>"
-step "3. 配置每日 03:30 备份（crontab -e）："
-note "   30 3 * * * $(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/prod/backup-postgres.sh daily >> ${YUNPU_ENV_DIR}/backups/backup.log 2>&1"
+step "3. 在宿主机执行：sudo /root/yunpu/scripts/prod/install-host-boot.sh（安装 yunpu-prod.service 开机自启、swappiness 持久化与每日 03:30 备份 cron）"
 pause "按 Enter 查看配置汇总"
 
 ENV_FILE="${YUNPU_ENV_DIR}/{deploy,postgres,migrate,api}.env"

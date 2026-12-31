@@ -74,6 +74,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 - **Caddy 2 替代 Nginx**：单容器同时负责自动 HTTPS（ACME HTTP-01/TLS-ALPN-01）、静态托管与 `/api` 反代，免维护 `certbot` 定时续期脚本，且默认透传 `X-Forwarded-Proto`、`X-Forwarded-For`。
 - **阿里云 OSS 替代自建 `pgsty/silo`**：释放 ~80–100 MiB 内存与磁盘 I/O，天然具备高持久性与生命周期清理。
 - **API 严格单副本**：登录失败限流计数为进程内状态，编排固定 `replicas: 1`。
+- **Cloudflare 隧道容器化**：`cloudflared` 作为 `compose.prod.yaml` 的常驻服务（host 网络、`TUNNEL_TOKEN` 来自 `/opt/yunpu/cloudflared.env`），公网流量经隧道进入本机 Caddy `127.0.0.1:443`，不再手工 `podman run`（ADR-0232）。
 
 ---
 
@@ -102,11 +103,14 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
    sudo sysctl -w vm.swappiness=10
    echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-yunpu-swap.conf
    ```
-2. **Podman 宿主机基线配置**（开机自启 + 80/443 端口 + 日志限额）：
-   - 开启重启恢复服务（Podman 无常驻守护进程，必须启用此服务，`restart: unless-stopped` 才会在 ECS 重启后生效）：
-     ```bash
-     sudo systemctl enable --now podman-restart.service
-     ```
+   > 阿里云镜像的 `/etc/sysctl.conf` 自带 `vm.swappiness = 0`，而 systemd-sysctl 在全部 `/etc/sysctl.d/*.conf` 之后才读取 `/etc/sysctl.conf`，会静默覆盖 `99-yunpu-swap.conf`。必须同时把 `/etc/sysctl.conf` 的该项改为 `10`（或直接运行下方 `install-host-boot.sh`）。
+2. **一键安装宿主机基线**（开机有序自启 + swappiness 持久化 + 每日备份 cron，幂等）：
+   ```bash
+   sudo /root/yunpu/scripts/prod/install-host-boot.sh
+   ```
+   - 安装并启用 `yunpu-prod.service`：开机执行 `scripts/prod/start-stack.sh`，按 `postgres → api（等 /api/ready）→ web（Caddy 本地 200）→ cloudflared → 冒烟` 有序拉起；`ExecStop` 逆序停止（ADR-0232）。
+   - 容器策略保持 `restart: unless-stopped`：运行期崩溃由 conmon 自愈；`podman-restart.service` 只匹配 `restart-policy=always`，不会也不能拉起本栈容器（无需依赖它）。
+   - 安装 `/etc/cron.d/yunpu-backup`：每日 03:30 执行 `backup-postgres.sh daily`。
    - 若以 **rootless Podman** 运行并监听 80/443，放开非特权端口起点：
      ```bash
      sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
@@ -223,8 +227,21 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 | `migrate` | `${ACR_REGISTRY}/yunpu-api:${IMAGE_TAG}` | 无 | `256m` | `profiles: ["tools"]`，仅发布脚本显式 `docker compose run --rm migrate` |
 | `api` | `${ACR_REGISTRY}/yunpu-api:${IMAGE_TAG}` | 内部 `3001` | `384m` | `replicas: 1`，`NODE_OPTIONS=--max-old-space-size=256`，`env_file: /opt/yunpu/api.env` |
 | `web` | `${ACR_REGISTRY}/yunpu-web:${IMAGE_TAG}` | `80:80`, `443:443` | `64m` | `caddy:2-alpine` + SPA 产物，挂载 `caddy_data` 与 `caddy_config` 命名卷 |
+| `cloudflared` | `docker.io/cloudflare/cloudflared@sha256:cfe9861…`（digest 钉死） | host 网络（不暴露端口） | `64m` | Cloudflare Tunnel 入站；`network_mode: host` 指向本机 `127.0.0.1:443`，`TUNNEL_TOKEN` 来自 `/opt/yunpu/cloudflared.env`（chmod 600） |
 
-> 所有密钥文件存放于宿主机 `/opt/yunpu/`（权限 `chmod 600`），不进 Git、不进镜像；`MIGRATE_DATABASE_URL` 仅放在 `/opt/yunpu/migrate.env` 中，绝不注入 `api` 容器。
+> 所有密钥文件存放于宿主机 `/opt/yunpu/`（权限 `chmod 600`），不进 Git、不进镜像；`MIGRATE_DATABASE_URL` 仅放在 `/opt/yunpu/migrate.env` 中，绝不注入 `api` 容器；`TUNNEL_TOKEN` 仅放在 `/opt/yunpu/cloudflared.env`，不得写进 compose 或容器命令行（CI 守卫校验）。
+
+### 7.3 宿主机重启自启与冒烟（ADR-0232）
+
+- 四个常驻服务均为 `restart: unless-stopped`：运行期崩溃由 conmon 自动重启，**开机自启由 systemd 单元 `yunpu-prod.service` 独占负责**（`scripts/prod/yunpu-prod.service`，由 `install-host-boot.sh` 安装并 `enable`）。
+- 开机启动顺序（`scripts/prod/start-stack.sh`，与 `deploy.sh` 共用 `/opt/yunpu/deploy.lock` 互斥）：`postgres`（等 `pg_isready`）→ `api`（等 `/api/ready`）→ `web`（Caddy 本地 200）→ `cloudflared` → `scripts/prod/smoke.sh` 冒烟（本地 `https://127.0.0.1` 与公网 `https://<domain>` 的 `/api/health`、`/api/ready`、`/` 均须 200；公网端点最多等待 90 秒）。任一环节失败脚本非零退出，单元进入 failed 状态，`systemctl --failed` 与 `journalctl -u yunpu-prod` 可查。
+- 手动验收/运维命令：
+  ```bash
+  systemctl start yunpu-prod.service      # 幂等：已运行的容器直接跳过，缺失的容器按序拉起
+  systemctl stop yunpu-prod.service       # 逆序停止 cloudflared -> web -> api -> postgres
+  /root/yunpu/scripts/prod/smoke.sh       # 独立冒烟（本地 + 公网）
+  journalctl -u yunpu-prod.service -b     # 本次开机启动日志
+  ```
 
 ### 7.2 GitHub Actions → 阿里云 ACR 个人版
 
@@ -269,7 +286,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 
 | 事项 | 落地方式 |
 | --- | --- |
-| 每日数据库备份 | 宿主机 `cron` 每日凌晨 03:30 执行 `pg_dump -Fc` + `ossutil` 上传至 OSS `backups/postgres/`；OSS 配置生命周期规则保留 30 天自动过期 |
+| 每日数据库备份 | 宿主机 `/etc/cron.d/yunpu-backup`（由 `install-host-boot.sh` 安装）每日 03:30 执行 `scripts/prod/backup-postgres.sh daily`，`pg_dump -Fc` 后经 API 的 S3 客户端上传至 OSS `backups/postgres/`，本地保留 7 天；OSS 配置生命周期规则保留 30 天自动过期 |
 | 媒体 GC | 宿主机 `cron` 每周低峰期执行 `docker compose -f compose.prod.yaml --profile tools run --rm --entrypoint ... api` 跑 `gc:media`（限制内存 `256m`） |
 | 内存与磁盘告警 | 阿里云云监控配置免费基础告警：内存使用率 > 85%、Swap 使用率 > 50%、系统盘使用率 > 80% 推送短信/钉钉/微信 |
 | 日志 | `apps/api` 已输出单行 JSON，配合 Docker `10m × 3` 轮转，排查用 `docker compose logs --tail=200 api` |
@@ -305,6 +322,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 - 通过 `https://<domain>` 访问时 Caddy 自动签发证书，登录 `__Secure-` Cookie 正常保存，刷新不掉登录态。
 - 2C1G 宿主机上完成一次完整 `deploy.sh`（备份 → 停 API → 迁移 → 起 API → 更新 Web），全程无 OOM，`migrate` 重复执行 0 行变更。
 - 切回上一版本 `IMAGE_TAG` 回滚后应用读写正常。
+- 生产 ECS 真实 `reboot` 后无需人工介入：`systemctl is-active yunpu-prod.service` 为 `active`，`cloudflared`、`yunpu_postgres_1`、`yunpu_api_1`、`yunpu_web_1` 全部为运行态，`smoke.sh` 本地与公网端点全部 200，`sysctl -n vm.swappiness` 为 `10`，`/etc/cron.d/yunpu-backup` 存在（ADR-0232）。
 
 ## 域名切换与迁移核对清单（ADR-0095）
 

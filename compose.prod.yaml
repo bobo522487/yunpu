@@ -2,8 +2,11 @@
 # - Fully-qualified image names satisfy Podman short-name-mode=enforcing.
 # - Object storage uses external Aliyun OSS (S3_FORCE_PATH_STYLE=false); no local silo container.
 # - Images are prebuilt in GitHub Actions and pulled from Aliyun ACR Personal Edition.
-# - Enable `systemctl enable --now podman-restart.service` on the host so `restart: unless-stopped` survives reboots.
-# - Secret env files live outside the repo under /opt/yunpu/ (chmod 600).
+# - Boot start is owned by `yunpu-prod.service` -> scripts/prod/start-stack.sh (ADR-0232):
+#   containers stay `restart: unless-stopped` (conmon restarts crashes at runtime),
+#   while `podman-restart.service` only matches `restart-policy=always` and cannot start them.
+# - Secret env files live outside the repo under /opt/yunpu/ (chmod 600);
+#   cloudflared reads TUNNEL_TOKEN from /opt/yunpu/cloudflared.env.
 #
 # Release sequence (run via scripts/prod/deploy.sh <IMAGE_TAG>):
 #   1. Backup DB (pg_dump -Fc -> Aliyun OSS)
@@ -126,6 +129,25 @@ services:
         condition: service_healthy
     networks:
       - internal
+
+  # Cloudflare Tunnel ingress (host network -> Caddy on 127.0.0.1:443, see docs/production-docker-deployment.md).
+  # Image is digest-pinned so host boot never pulls from docker.io; override with CLOUDFLARED_IMAGE if needed.
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-docker.io/cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254}
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *podman-logging
+    network_mode: host
+    env_file:
+      - ${YUNPU_ENV_DIR:-/opt/yunpu}/cloudflared.env
+    environment:
+      TZ: Asia/Shanghai
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --protocol
+      - http2
+      - run
 
 volumes:
   postgres_data:

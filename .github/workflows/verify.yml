@@ -77,6 +77,8 @@ jobs:
               - '.github/workflows/verify.yml'
             prod_scripts:
               - 'scripts/prod/**'
+              - 'scripts/dev/**'
+              - 'scripts/env.sh'
               - 'compose.prod.yaml'
               - 'packages/db/migrations/**'
               - '.github/workflows/verify.yml'
@@ -382,8 +384,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Bash syntax check for production scripts
-        run: bash -n scripts/prod/*.sh
+      - name: Shell syntax check for production & dev scripts
+        run: |
+          bash -n scripts/prod/*.sh scripts/dev/*.sh
+          sh -n scripts/env.sh
 
       - name: Guardrail — migrations must not overwrite production role passwords
         run: |

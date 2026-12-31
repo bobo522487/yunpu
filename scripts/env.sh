@@ -1,11 +1,13 @@
 #!/bin/sh
-# Entry point for the local environment commands: up | down | reset | ready.
+# Entry point for the local environment commands: up | containers | down | reset | ready.
 # Names: development | test. Each name maps to its own Compose project,
 # ports, database name, and volumes, so the two can run side by side.
+# `containers` starts PostgreSQL + silo and runs migrations without starting
+# the API (for `pnpm run dev` and the desktop boot unit, see ADR-0233).
 set -eu
 
 if [ "$#" -ne 2 ]; then
-  printf '%s\n' "up|down|reset|ready" >&2
+  printf '%s\n' "up|containers|down|reset|ready" >&2
   printf '%s\n' "development|test" >&2
   exit 1
 fi
@@ -14,9 +16,9 @@ action=$1
 name=$2
 
 case $action in
-  up|down|reset|ready) ;;
+  up|containers|down|reset|ready) ;;
   *)
-    printf '%s\n' "up|down|reset|ready" >&2
+    printf '%s\n' "up|containers|down|reset|ready" >&2
     exit 1
     ;;
 esac
@@ -466,9 +468,25 @@ perform_up() {
   return 0
 }
 
+# Infra-only bring-up: Compose services, roles, migrations. Leaves the API to
+# the caller (scripts/dev.mjs / pnpm run dev) so the boot unit can run the
+# repo-root .env dev server without env.sh's own API racing for port 3001.
+perform_containers() {
+  check_ports_free
+
+  compose_up || return 1
+  wait_containers_healthy || return 1
+  bootstrap_db_roles || return 1
+  run_migrations || return 1
+}
+
 case $action in
   up)
     perform_up
+    exit $?
+    ;;
+  containers)
+    perform_containers
     exit $?
     ;;
   down)

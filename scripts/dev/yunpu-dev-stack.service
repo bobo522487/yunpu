@@ -1,0 +1,17 @@
+[Unit]
+Description=Yunpu development & test environment (rootless Podman + API/Vite + dev tunnel)
+Documentation=https://github.com/bobo522487/yunpu/blob/main/docs/adr/ADR-0233-dev-test-machine-boot-resilience.md
+ConditionPathExists=@REPO_ROOT@/scripts/dev/start-stack.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=420
+Environment=HOME=@HOME_DIR@
+Environment=PATH=@NODE_BIN_DIR@:@HOME_DIR@/.local/share/pnpm:@HOME_DIR@/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=@REPO_ROOT@
+ExecStart=@REPO_ROOT@/scripts/dev/start-stack.sh
+ExecStop=@REPO_ROOT@/scripts/dev/stop-stack.sh
+
+[Install]
+WantedBy=default.target

@@ -35,7 +35,10 @@ import type {
 } from '../types';
 import { collectBiographyHighlightNames } from './bookBiographyHighlight';
 import { resolveChartPersons } from './bookCompilerHelpers';
-import { computeIndexRowsPerPage } from './bookIndexLayout';
+import {
+  computeIndexRowsPerPage,
+  sortIndexRowsByGeneration,
+} from './bookIndexLayout';
 import { resolveBookLayoutOptions, type ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import { sortIndexRowsGlobally } from './chineseIndexGrouper';
 import {
@@ -819,19 +822,21 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     }
   } else if (emitInlineIndex) {
     const rowsPerPage = indexRowsPerPage;
-    const allInlineRows = sortIndexRowsGlobally(
-      sliced.map((p) => ({
-        name: getPersonGivenName(p),
-        generation: resolveGen(p.id),
-        fatherName:
-          (() => {
-            const pid = resolveParentId(p);
-            const parent = pid ? personById.get(pid) : undefined;
-            return parent ? getPersonGivenName(parent) : undefined;
-          })() || '—',
-        pageRef: shixiPageByPersonId.get(p.id) ?? firstShixiPageNo,
-      })),
-    );
+    const rawInlineRows = sliced.map((p) => ({
+      name: getPersonGivenName(p),
+      generation: resolveGen(p.id),
+      fatherName:
+        (() => {
+          const pid = resolveParentId(p);
+          const parent = pid ? personById.get(pid) : undefined;
+          return parent ? getPersonGivenName(parent) : undefined;
+        })() || '—',
+      pageRef: shixiPageByPersonId.get(p.id) ?? firstShixiPageNo,
+    }));
+    const allInlineRows =
+      resolvedIndexLayout.indexTableStyle === 'vertical'
+        ? sortIndexRowsByGeneration(rawInlineRows)
+        : sortIndexRowsGlobally(rawInlineRows);
     const totalIdxPages = Math.max(1, Math.ceil(allInlineRows.length / rowsPerPage));
     for (let i = 0; i < totalIdxPages; i++) {
       const pageNo = pages.length + 1;

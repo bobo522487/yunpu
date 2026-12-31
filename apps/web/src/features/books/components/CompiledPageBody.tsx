@@ -526,34 +526,37 @@ export const CompiledPageBody: React.FC<{
           )}
           <div
             className="flex-1 min-h-0 flex flex-col border-y border-[#a8a29e] divide-y divide-[#a8a29e]"
-            data-index-flow="rtl"
+            data-index-flow="ltr"
           >
             {verticalLayout.tiers.map((tier) => (
               <div
                 key={`idx-tier-${tier.tierIndex}`}
                 data-index-tier={tier.tierIndex}
-                className="flex-1 min-h-0 flex flex-row-reverse items-stretch px-1 py-1.5 gap-0.5 overflow-hidden"
+                className="flex-1 min-h-0 flex flex-row items-stretch px-1.5 py-2 gap-0.5 overflow-hidden"
               >
                 {tier.slots.map((slot) => {
                   const slotStyle: React.CSSProperties = {
                     width: `${100 / verticalLayout.slotsPerTier}%`,
                   };
 
-                  if (slot.kind === 'stroke') {
+                  if (slot.kind === 'generation' || slot.kind === 'stroke') {
                     return (
                       <div
                         key={slot.key}
                         style={slotStyle}
-                        className="min-w-0 shrink-0 flex items-center justify-center"
+                        data-index-plaque={slot.label}
+                        className="min-w-0 shrink-0 flex flex-col items-center justify-start pt-0.5"
                       >
-                        <div
-                          className="h-full max-h-full px-0.5 py-1 flex items-center justify-center font-bold text-[10px] tracking-[0.12em] bg-[#111111] text-white rounded-[2px]"
-                          style={{
-                            writingMode: 'vertical-rl',
-                            textOrientation: 'mixed',
-                          }}
-                        >
-                          {slot.label}
+                        <div className="h-[68%] min-h-[40px] max-h-full rounded-[6px] border border-[#111111] p-[1.5px] bg-white flex items-stretch justify-center">
+                          <div
+                            className="h-full px-[3px] py-1.5 flex items-center justify-center font-bold text-[10.5px] tracking-[0.18em] bg-[#111111] text-white rounded-[4px]"
+                            style={{
+                              writingMode: 'vertical-rl',
+                              textOrientation: 'upright',
+                            }}
+                          >
+                            {slot.label}
+                          </div>
                         </div>
                       </div>
                     );
@@ -576,17 +579,28 @@ export const CompiledPageBody: React.FC<{
                   const entryContent = (
                     <>
                       <span
-                        className="font-normal text-[#1c1815] text-[11px] leading-none tracking-[0.06em]"
+                        className="font-normal text-[#1c1815] text-[11.5px] leading-none tracking-[0.12em] shrink-0"
                         style={{
                           writingMode: 'vertical-rl',
-                          textOrientation: 'mixed',
+                          textOrientation: 'upright',
                         }}
                       >
                         {slot.name}
                       </span>
-                      <span className="text-[10px] tabular-nums font-normal text-[#1c1815] leading-none shrink-0">
-                        {slot.compactPageLabel}
-                      </span>
+                      <span
+                        aria-hidden="true"
+                        data-index-leader="dotted"
+                        className="flex-1 min-h-[10px] my-1 w-0 border-l-[1.25px] border-dotted border-[#4a4540]"
+                      />
+                      {slot.compactPageLabel && (
+                        <span
+                          data-index-page-unit="页"
+                          className="flex flex-col items-center text-[10px] tabular-nums font-normal text-[#1c1815] leading-[1.12] shrink-0"
+                        >
+                          <span>{slot.compactPageLabel}</span>
+                          <span>页</span>
+                        </span>
+                      )}
                     </>
                   );
 

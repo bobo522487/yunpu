@@ -93,22 +93,59 @@ export function drawLineageIndexPage(
       const innerBottom = tierTop + tierH - padY;
 
       tier.slots.forEach((slot, sIdx) => {
-        const rightEdge = box.x + box.w - sIdx * slotW;
-        const centerX = rightEdge - slotW / 2;
+        const leftEdge = box.x + sIdx * slotW;
+        const centerX = leftEdge + slotW / 2;
 
-        if (slot.kind === 'stroke') {
-          const boxW = Math.max(10, slotW * 0.78);
+        if (slot.kind === 'generation' || slot.kind === 'stroke') {
+          const boxW = Math.max(12, Math.min(slotW * 0.78, baseFont * 1.65));
           const bx = centerX - boxW / 2;
-          const bh = Math.max(16, innerBottom - innerTop);
+          const bh = Math.max(24, (innerBottom - innerTop) * 0.68);
+          const outerRadius = Math.min(5, boxW * 0.28);
+          const inset = Math.max(1.4, boxW * 0.09);
+          const innerRadius = Math.max(1.5, outerRadius - inset * 0.7);
+
+          // Outer rounded border
+          ctx.save();
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          if (typeof ctx.roundRect === 'function') {
+            ctx.roundRect(bx, innerTop, boxW, bh, outerRadius);
+          } else {
+            ctx.rect(bx, innerTop, boxW, bh);
+          }
+          ctx.stroke();
+
+          // Inner solid black rounded plaque
           ctx.fillStyle = '#111111';
-          ctx.fillRect(bx, innerTop, boxW, bh);
+          ctx.beginPath();
+          if (typeof ctx.roundRect === 'function') {
+            ctx.roundRect(
+              bx + inset,
+              innerTop + inset,
+              Math.max(4, boxW - inset * 2),
+              Math.max(8, bh - inset * 2),
+              innerRadius,
+            );
+          } else {
+            ctx.rect(
+              bx + inset,
+              innerTop + inset,
+              Math.max(4, boxW - inset * 2),
+              Math.max(8, bh - inset * 2),
+            );
+          }
+          ctx.fill();
+          ctx.restore();
+
           ctx.fillStyle = '#ffffff';
           const chars = Array.from(slot.label);
-          const strokeFont = baseFont * 0.92;
-          const stepY = baseFont * 1.15;
+          const plaqueFont = baseFont * 0.92;
+          const stepY = baseFont * 1.18;
           const textH = chars.length * stepY;
-          const textStartY = innerTop + Math.max(2, (bh - textH) / 2) + strokeFont * 0.85;
-          ctx.font = `700 ${strokeFont}px ${PDF_HEADING_FONT_STACK}`;
+          const textStartY =
+            innerTop + Math.max(2, (bh - textH) / 2) + plaqueFont * 0.85;
+          ctx.font = `700 ${plaqueFont}px ${PDF_HEADING_FONT_STACK}`;
           ctx.textAlign = 'center';
           drawVerticalColumn(
             ctx,
@@ -116,7 +153,7 @@ export function drawLineageIndexPage(
             centerX,
             textStartY,
             stepY,
-            innerBottom,
+            innerTop + bh,
           );
           return;
         }
@@ -129,7 +166,10 @@ export function drawLineageIndexPage(
           return;
         }
 
-        const nameStepY = baseFont * 1.08;
+        const pageBlockH = slot.compactPageLabel ? pageFont * 2.25 : 0;
+        const nameStepY = baseFont * 1.12;
+        const nameStartY = innerTop + baseFont * 0.88;
+        const nameMaxY = innerBottom - pageBlockH - 6;
         ctx.fillStyle = '#1c1815';
         ctx.font = `400 ${baseFont}px ${font}`;
         ctx.textAlign = 'center';
@@ -137,16 +177,49 @@ export function drawLineageIndexPage(
           ctx,
           slot.name,
           centerX,
-          innerTop + baseFont * 0.88,
+          nameStartY,
           nameStepY,
-          innerBottom - pageFont - 4,
+          nameMaxY,
         );
 
-        const pageY = innerBottom - 1;
-        ctx.fillStyle = '#1c1815';
-        ctx.font = `400 ${pageFont}px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(slot.compactPageLabel, centerX, pageY);
+        const drawnChars = Math.max(
+          1,
+          Math.min(
+            Array.from(slot.name).length,
+            Math.floor((nameMaxY - nameStartY) / nameStepY) + 1,
+          ),
+        );
+        const nameBottomY = nameStartY + (drawnChars - 1) * nameStepY + baseFont * 0.28;
+
+        if (slot.compactPageLabel) {
+          const unitY = innerBottom - 1;
+          const numY = unitY - pageFont * 1.08;
+          const leaderTopY = nameBottomY + 3;
+          const leaderBottomY = numY - pageFont * 0.95;
+
+          if (leaderBottomY - leaderTopY >= 6) {
+            ctx.save();
+            ctx.strokeStyle = '#4a4540';
+            ctx.lineWidth = 0.9;
+            if ('setLineDash' in ctx && typeof ctx.setLineDash === 'function') {
+              ctx.setLineDash([1.2, 2.4]);
+            }
+            ctx.beginPath();
+            ctx.moveTo(centerX, leaderTopY);
+            ctx.lineTo(centerX, leaderBottomY);
+            ctx.stroke();
+            if ('setLineDash' in ctx && typeof ctx.setLineDash === 'function') {
+              ctx.setLineDash([]);
+            }
+            ctx.restore();
+          }
+
+          ctx.fillStyle = '#1c1815';
+          ctx.font = `400 ${pageFont}px ${font}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(slot.compactPageLabel, centerX, numY);
+          ctx.fillText('页', centerX, unitY);
+        }
       });
     }
     return;

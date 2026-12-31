@@ -23,6 +23,7 @@ import {
   remapCompiledPageCrossRefs,
   type TocPageCapacity,
 } from './bookPageNumbering';
+import { sortIndexRowsByGeneration } from './bookIndexLayout';
 import { sortIndexRowsGlobally } from './chineseIndexGrouper';
 import type {
   ArticleLayoutOverride,
@@ -475,6 +476,7 @@ export interface FinalizeCompiledBookPagesParams {
   tocCapacity: TocPageCapacity;
   deferredIndexRows: NonNullable<CompiledPage['indexRows']>;
   indexRowsPerPage: number;
+  indexTableStyle?: 'horizontal' | 'vertical';
   lineageStartPageIndex: number | null;
   lineageTocInsertIndex: number | null;
   backPages: readonly CompiledPage[];
@@ -503,6 +505,7 @@ export function finalizeCompiledBookPages(
     tocCapacity,
     deferredIndexRows,
     indexRowsPerPage,
+    indexTableStyle = 'horizontal',
     lineageStartPageIndex,
     lineageTocInsertIndex,
     backPages,
@@ -536,7 +539,10 @@ export function finalizeCompiledBookPages(
       });
     }
 
-    const sortedDeferredRows = sortIndexRowsGlobally(deferredIndexRows);
+    const sortedDeferredRows =
+      indexTableStyle === 'vertical'
+        ? sortIndexRowsByGeneration(deferredIndexRows)
+        : sortIndexRowsGlobally(deferredIndexRows);
     const unifiedIndexPages: CompiledPage[] = [];
     for (let i = 0; i < totalIdxPages; i++) {
       const sliceRows = sortedDeferredRows

@@ -60,6 +60,12 @@ export type HorizontalIndexItem =
 
 export type VerticalIndexSlot =
   | {
+      kind: 'generation';
+      key: string;
+      generation: number;
+      label: string;
+    }
+  | {
       kind: 'stroke';
       key: string;
       strokeCount: number;
@@ -86,6 +92,7 @@ export interface VerticalIndexTier {
 }
 
 export interface VerticalIndexLayout {
+  flow: 'ltr';
   tierCount: number;
   slotsPerTier: number;
   tiers: VerticalIndexTier[];
@@ -229,45 +236,85 @@ export function buildHorizontalIndexColumns(
 }
 
 /**
- * Deterministic traditional tiered vertical index layout (上下分层 × 层内自右向左竖列):
- * modeled after classical Chinese genealogy / dictionary indexes (ADR-0188).
- * Reading order: Tier 0 (top) Right→Left → Tier 1 (middle) Right→Left → Tier 2 (bottom) Right→Left.
+ * Stable sort for vertical generation-grouped index tables:
+ * ascending generation order while preserving intra-generation lineage ordering.
+ */
+export function sortIndexRowsByGeneration<T extends { generation: number }>(
+  rows: readonly T[],
+): T[] {
+  return rows
+    .map((row, idx) => ({ row, idx }))
+    .sort((a, b) => {
+      const ga = Number.isFinite(a.row.generation) ? a.row.generation : 0;
+      const gb = Number.isFinite(b.row.generation) ? b.row.generation : 0;
+      if (ga !== gb) return ga - gb;
+      return a.idx - b.idx;
+    })
+    .map((item) => item.row);
+}
+
+function extractRowsFromVerticalInput(
+  input:
+    | readonly IndexLayoutRowInput[]
+    | readonly StrokeIndexGroup<IndexLayoutRowInput>[],
+): IndexLayoutRowInput[] {
+  if (input.length === 0) return [];
+  const first = input[0] as
+    | IndexLayoutRowInput
+    | StrokeIndexGroup<IndexLayoutRowInput>;
+  if ('initialGroups' in first) {
+    const out: IndexLayoutRowInput[] = [];
+    for (const g of input as readonly StrokeIndexGroup<IndexLayoutRowInput>[]) {
+      for (const ig of g.initialGroups) {
+        for (const r of ig.rows) out.push(r);
+      }
+    }
+    return out;
+  }
+  return [...(input as readonly IndexLayoutRowInput[])];
+}
+
+/**
+ * Deterministic tiered vertical index layout (上下分层 × 层内自左向右竖列 × 按世代牌匾分组):
+ * Reading order: Tier 0 (top) Left→Right → Tier 1 (middle) Left→Right → Tier 2 (bottom) Left→Right.
  * Shared 1:1 by Web Preview & PDF.
  */
 export function buildVerticalIndexTiers(
-  groups: readonly StrokeIndexGroup<IndexLayoutRowInput>[],
+  input:
+    | readonly IndexLayoutRowInput[]
+    | readonly StrokeIndexGroup<IndexLayoutRowInput>[],
   columns: number | undefined,
   pageNumberStyle: 'chinese' | 'arabic',
 ): VerticalIndexLayout {
   const colCount = normalizeIndexColumnCount(columns);
+  const sortedRows = sortIndexRowsByGeneration(
+    extractRowsFromVerticalInput(input),
+  );
   const flat: VerticalIndexSlot[] = [];
 
-  for (const g of groups) {
-    flat.push({
-      kind: 'stroke',
-      key: `v-stroke-${g.strokeCount}`,
-      strokeCount: g.strokeCount,
-      label: g.strokeLabel,
-    });
-    for (const ig of g.initialGroups) {
+  let currentGen: number | null = null;
+  sortedRows.forEach((r, idx) => {
+    const gen = Number.isFinite(r.generation) ? Math.round(r.generation) : 0;
+    const genLabel = formatCompactIndexGenLabel(gen) || '未分世';
+    if (currentGen !== gen) {
+      currentGen = gen;
       flat.push({
-        kind: 'initial',
-        key: `v-init-${g.strokeCount}-${ig.initial}`,
-        initial: ig.initial,
-      });
-      ig.rows.forEach((r, idx) => {
-        flat.push({
-          kind: 'entry',
-          key: `v-row-${g.strokeCount}-${ig.initial}-${r.name}-${r.generation}-${r.pageRef}-${idx}`,
-          name: r.name,
-          generation: r.generation,
-          generationLabel: formatCompactIndexGenLabel(r.generation),
-          pageRef: r.pageRef,
-          compactPageLabel: formatCompactPageNo(r.pageRef, pageNumberStyle),
-        });
+        kind: 'generation',
+        key: `v-gen-${gen}-${idx}`,
+        generation: gen,
+        label: genLabel,
       });
     }
-  }
+    flat.push({
+      kind: 'entry',
+      key: `v-row-${gen}-${r.name}-${r.pageRef}-${idx}`,
+      name: r.name,
+      generation: gen,
+      generationLabel: genLabel,
+      pageRef: r.pageRef,
+      compactPageLabel: formatCompactPageNo(r.pageRef, pageNumberStyle),
+    });
+  });
 
   const baseTiers = colCount >= 4 ? 3 : 2;
   const tierCount = flat.length <= 16 ? Math.min(2, baseTiers) : baseTiers;
@@ -283,7 +330,7 @@ export function buildVerticalIndexTiers(
   );
 
   if (flat.length === 0) {
-    return { tierCount, slotsPerTier, tiers };
+    return { flow: 'ltr', tierCount, slotsPerTier, tiers };
   }
 
   let tierIdx = 0;
@@ -291,7 +338,13 @@ export function buildVerticalIndexTiers(
     const slot = flat[i]!;
     const currentSlots = tiers[tierIdx]!.slots;
     const lookahead =
-      slot.kind === 'stroke' ? 3 : slot.kind === 'initial' ? 2 : 1;
+      slot.kind === 'generation'
+        ? 2
+        : slot.kind === 'stroke'
+          ? 3
+          : slot.kind === 'initial'
+            ? 2
+            : 1;
 
     if (
       tierIdx < tierCount - 1 &&
@@ -310,6 +363,7 @@ export function buildVerticalIndexTiers(
   );
 
   return {
+    flow: 'ltr',
     tierCount,
     slotsPerTier: actualMaxSlots,
     tiers,

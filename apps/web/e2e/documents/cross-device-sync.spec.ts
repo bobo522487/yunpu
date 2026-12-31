@@ -101,7 +101,14 @@ test.describe('Cross-device Cloud Persistence for Articles and Books', () => {
       await pageA.getByRole('button', { name: '确认创建' }).click();
       expect((await createBookRes).status()).toBe(201);
 
+      await expect(pageA.getByTestId('book-overview-hub')).toBeVisible({
+        timeout: 15_000,
+      });
       await expect(pageA.getByText('跨设备修谱集').first()).toBeVisible();
+      await pageA.getByTestId('book-overview-edit-btn').click();
+      await expect(pageA.getByTestId('book-workbench-unified')).toBeVisible({
+        timeout: 15_000,
+      });
 
       // Add 跨设备谱序 to book catalog
       await pageA.getByRole('button', { name: '添加谱文' }).first().click();
@@ -191,14 +198,19 @@ test.describe('Cross-device Cloud Persistence for Articles and Books', () => {
         await pageB.keyboard.type('第二设备补充修订。');
         expect((await patchArticleResB).status()).toBe(200);
 
-        // Device B verifies synced book, catalog article ref, and edition #1
+        // Device B verifies synced book, edition #1 on overview, and catalog article ref in editor
         await pageB.goto(`/projects/${projectId}/books`);
+        await expect(pageB.getByTestId('book-overview-hub')).toBeVisible({
+          timeout: 15_000,
+        });
         await expect(pageB.getByText('跨设备修谱集').first()).toBeVisible({
           timeout: 15_000,
         });
-        await expect(pageB.getByText('跨设备谱序').first()).toBeVisible();
-        await pageB.getByRole('button', { name: /第三步 查看谱例/ }).click();
-        await expect(pageB.getByText('谱例 #1')).toBeVisible({
+        await expect(
+          pageB.getByTestId('book-overview-edition-card').first(),
+        ).toBeVisible({ timeout: 15_000 });
+        await pageB.getByTestId('book-overview-edit-btn').click();
+        await expect(pageB.getByText('跨设备谱序').first()).toBeVisible({
           timeout: 15_000,
         });
 

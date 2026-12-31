@@ -13,7 +13,12 @@ export const BOOK_WORKSPACE_PANELS = [
 
 export type BookWorkspacePanel = (typeof BOOK_WORKSPACE_PANELS)[number];
 
-export const BOOK_WORKSPACE_VIEW_MODES = ['edit', 'preview', 'launch'] as const;
+export const BOOK_WORKSPACE_VIEW_MODES = [
+  'overview',
+  'edit',
+  'preview',
+  'launch',
+] as const;
 
 export type BookWorkspaceViewMode = (typeof BOOK_WORKSPACE_VIEW_MODES)[number];
 
@@ -101,21 +106,33 @@ export function isBookWorkspaceViewMode(
 }
 
 /**
- * 解析工作台视图模式（ADR-0188 / ADR-0200）：
- * - 显式 `?mode=edit|preview|launch` 优先；
- * - 兼容旧链接 `?panel=cover|layout` 自动落入 `'edit'`；
- * - 其余默认 `'preview'`。
+ * 解析工作台视图模式（ADR-0188 / ADR-0200 / ADR-0229）：
+ * - 显式 `?mode=overview|edit|preview|launch` 优先；
+ * - 兼容深链 `?panel=cover|layout`、`?target=...`、`?node=...` 自动落入 `'edit'`；
+ * - 兼容 `?step=editions` 落入 `'preview'`；
+ * - 其余默认 `'overview'`（谱书前置总览页）。
  */
 export function resolveBookWorkspaceViewMode(
-  search: Pick<BookWorkspaceSearch, 'mode' | 'panel'>,
+  search: Pick<
+    BookWorkspaceSearch,
+    'mode' | 'panel' | 'target' | 'node' | 'step'
+  >,
 ): BookWorkspaceViewMode {
   if (isBookWorkspaceViewMode(search.mode)) {
     return search.mode;
   }
-  if (search.panel === 'cover' || search.panel === 'layout') {
+  if (
+    search.panel === 'cover' ||
+    search.panel === 'layout' ||
+    Boolean(search.target) ||
+    Boolean(search.node)
+  ) {
     return 'edit';
   }
-  return 'preview';
+  if (search.step === 'editions') {
+    return 'preview';
+  }
+  return 'overview';
 }
 
 export function isBookWorkspaceUrlTarget(
@@ -128,8 +145,8 @@ export function isBookWorkspaceUrlTarget(
 }
 
 /**
- * 校验并规范化 `/projects/:projectId/books` 的 URL 搜索参数（ADR-0099 / ADR-0107 / ADR-0188 / ADR-0200）。
- * 仅保留白名单步骤、面板模式、编辑/预览/启动模式、选区 target 与谱书标识。
+ * 校验并规范化 `/projects/:projectId/books` 的 URL 搜索参数（ADR-0099 / ADR-0107 / ADR-0188 / ADR-0200 / ADR-0229）。
+ * 仅保留白名单步骤、面板模式、总览/编辑/预览/启动模式、选区 target 与谱书标识。
  */
 export function parseBookWorkspaceSearch(
   search: Record<string, unknown>,

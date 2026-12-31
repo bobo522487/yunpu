@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ArrowLeft,
   CheckCircle2,
   Eye,
   History,
@@ -17,6 +18,7 @@ import type { BookRecord } from '../types';
 
 export interface BookWorkspaceTopBarProps {
   book: BookRecord;
+  onBackToOverview?: () => void;
   saveState?: BookSaveEntry;
   onRetrySave?: () => void;
   onResetSave?: () => void;
@@ -41,6 +43,7 @@ export interface BookWorkspaceTopBarProps {
  */
 export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   book,
+  onBackToOverview,
   saveState,
   onRetrySave,
   onResetSave,
@@ -70,6 +73,18 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
       {/* Left: Book identity, quiet publish status & auto-save state */}
       <div className="flex min-w-0 items-center gap-2">
         {sidebarToggle}
+        {onBackToOverview && (
+          <button
+            type="button"
+            data-testid="book-back-to-overview-btn"
+            onClick={onBackToOverview}
+            title="返回谱书总览"
+            className="yp-touch-target inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <ArrowLeft size={13} aria-hidden="true" />
+            <span className="hidden sm:inline">总览</span>
+          </button>
+        )}
         <h1
           className="max-w-[240px] truncate text-[14px] font-semibold text-foreground"
           title={displayTitle}

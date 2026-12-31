@@ -40,3 +40,4 @@
 - 每次开机测试环境会按 `up test` 契约重建空基线；开发库数据保留（development 卷不被删除）。
 - 新增一个与 `scripts/env.sh up` 部分重叠的 `containers` 动作用于仅基础设施拉起；`tests/env` 既有契约（`up`/`down`/`reset`）不变。
 - 开发应用宿主从手工 shell 变为用户级 systemd 单元；`pnpm run dev` 的直接使用需先 `systemctl --user stop yunpu-dev-stack`。
+- **根 `.env` 的 `BETTER_AUTH_URL` 保持 `http://127.0.0.1:3001`**：Better Auth 按该 URL 的协议决定会话 Cookie 是否带 `Secure`/`__Secure-` 前缀。开发机同时提供 `http://10.10.10.45:3000`（LAN 明文）与 `https://yunpu-dev.t-plus.com.cn`（隧道）两个入口；若把 `BETTER_AUTH_URL` 设为 https dev 域名，浏览器会拒收明文 LAN 入口的 Secure Cookie，表现为登录接口成功但随后被踢回登录页并提示「登录状态已失效或浏览器未保存会话 Cookie」。隧道所需的公网配置放在 `PUBLIC_WEB_URL` 与 `CORS_ORIGINS`（均保留 https dev 域名）；`TRUST_PROXY=true` 下 HTTPS 入口仍会签发 Secure/SameSite=None Cookie，两个入口都能登录。

@@ -68,8 +68,12 @@ function makeBook(id: string, articleId = 'art-1'): BookRecord {
 }
 
 describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
-  it('defaults to preview mode and keeps legacy ?panel=cover|layout opening in edit mode', () => {
-    expect(resolveBookWorkspaceViewMode({})).toBe('preview');
+  it('defaults to overview mode (ADR-0229) and keeps deep-link ?panel|target|node opening in edit mode', () => {
+    expect(resolveBookWorkspaceViewMode({})).toBe('overview');
+    expect(resolveBookWorkspaceViewMode({ mode: 'overview' })).toBe('overview');
+    expect(resolveBookWorkspaceViewMode({ target: 'cover' })).toBe('edit');
+    expect(resolveBookWorkspaceViewMode({ node: 'n1' })).toBe('edit');
+    expect(resolveBookWorkspaceViewMode({ step: 'editions' })).toBe('preview');
     expect(resolveBookWorkspaceViewMode({ mode: 'edit' })).toBe('edit');
     expect(resolveBookWorkspaceViewMode({ mode: 'preview' })).toBe('preview');
     expect(resolveBookWorkspaceViewMode({ panel: 'cover' })).toBe('edit');

@@ -29,7 +29,10 @@ import {
   serializeWorkspaceTargetParam,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
-import type { BookWorkspaceSearch } from '../domain/bookWorkspaceStep';
+import {
+  resolveBookWorkspaceViewMode,
+  type BookWorkspaceSearch,
+} from '../domain/bookWorkspaceStep';
 import {
   invalidateBooksList,
   resetBookSave,
@@ -45,6 +48,8 @@ import type { BookWidgetInstance, FixedBookPageKey } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import { BookFocusedCanvasStage } from './BookFocusedCanvasStage';
+import { BookBasicInfoModal } from './BookBasicInfoModal';
+import { BookOverviewHub } from './BookOverviewHub';
 import { BookWorkspaceEmptyState } from './BookWorkspaceEmptyState';
 import { BookContentChecklist } from './BookContentChecklist';
 import { BookContextualEditPane } from './BookContextualEditPane';
@@ -295,12 +300,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     [selectedTarget],
   );
 
+  const isOverviewMode = resolveBookWorkspaceViewMode(search) === 'overview';
+
   useEffect(() => {
-    setHasComponents(activeBook?.id ?? null, Boolean(activeBook));
+    setHasComponents(
+      activeBook?.id ?? null,
+      Boolean(activeBook) && !isOverviewMode,
+    );
     return () => {
       setHasComponents(null, false);
     };
-  }, [activeBook, setHasComponents]);
+  }, [activeBook, isOverviewMode, setHasComponents]);
 
   useEffect(() => {
     setActiveItemKey(activeBook?.id ?? null, activeChecklistKey);
@@ -498,6 +508,58 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   };
   const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => setPendingRemoveFixedPage(pageKey);
 
+  if (isOverviewMode) {
+    return (
+      <>
+        <BookOverviewHub
+          projectId={activeProjectId}
+          books={books}
+          book={activeBook}
+          editions={bookEditions}
+          surname={projectSurname || undefined}
+          resolvedHall={resolvedHall}
+          livePageCount={totalPages}
+          livePages={liveEdition.pages}
+          liveContentHash={liveEdition.contentHash ?? undefined}
+          currentBookLayout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+          currentFamilyLayout={familyLayoutRecord?.layoutConfig}
+          auditIssues={catalogAuditIssues}
+          bookQrCode={bookQrCode}
+          onSelectBook={(nextBookId) => {
+            selectBook(activeProjectId, nextBookId);
+            onSearchChange({ book: nextBookId, mode: 'overview' });
+          }}
+          onOpenCreateBook={() => {
+            setCreateBookError(null);
+            setCreateModalOpen(true);
+          }}
+          onEnterEditor={() => {
+            onSearchChange({
+              book: activeBook.id,
+              mode: 'edit',
+            });
+          }}
+          onGenerateNewEdition={handleGenerateEdition}
+        />
+        <BookBasicInfoModal
+          open={createModalOpen}
+          mode="create"
+          familyName={activeProject?.name ?? ''}
+          familyHallName={activeProject?.hallName ?? ''}
+          familyJunwang={activeProject?.junwang ?? ''}
+          familyLayout={familyLayoutRecord?.layoutConfig}
+          existingBookCount={books.length}
+          submitting={creatingBook}
+          error={createBookError}
+          onClose={() => {
+            if (!creatingBook) setCreateModalOpen(false);
+          }}
+          onSubmit={handleEmptyCreateBook}
+        />
+      </>
+    );
+  }
+
   const renderChecklist = (variant: 'standalone' | 'sidebar-tree') => (
     <BookContentChecklist
       projectId={activeProjectId}
@@ -610,6 +672,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
       <BookWorkspaceTopBar
         book={activeBook}
+        onBackToOverview={() => {
+          onSearchChange({
+            book: activeBook.id,
+            mode: 'overview',
+            target: undefined,
+            node: undefined,
+            panel: undefined,
+            step: undefined,
+          });
+        }}
         saveState={saveState}
         onRetrySave={() => retryBookSave(activeProjectId, activeBook.id)}
         onResetSave={() => {

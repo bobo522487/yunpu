@@ -472,4 +472,49 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
     expect(backToEuler.presetProfiles?.su_horizontal?.borderStyle).toBe('single');
     expect(backToEuler.presetProfiles?.su_horizontal?.bindingStyle).toBe('thread');
   });
+
+  it('defaults lineageTreeStyle from each preset while honoring and persisting manual direction overrides per preset', () => {
+    const euler = switchFamilyPresetInstant(DEFAULT_FAMILY_LAYOUT, 'euler_vertical');
+    expect(euler.lineageTreeStyle).toBe('vertical');
+    expect(euler.lineageTreeVariant).toBe('euler');
+
+    // Manual override: vertical (euler) -> horizontal must downgrade euler -> style_1 while keeping euler_vertical preset active
+    const eulerHorizTree = patchFamilyPresetOptionInstant(
+      euler,
+      'euler_vertical',
+      { lineageTreeStyle: 'horizontal' },
+    );
+    expect(resolveBookStylePresetId(eulerHorizTree)).toBe('euler_vertical');
+    expect(eulerHorizTree.lineageTreeStyle).toBe('horizontal');
+    expect(eulerHorizTree.lineageTreeVariant).toBe('style_1');
+    expect(eulerHorizTree.presetProfiles?.euler_vertical?.lineageTreeStyle).toBe(
+      'horizontal',
+    );
+
+    // Switch to modern_horizontal: gets modern's default horizontal direction
+    const modern = switchFamilyPresetInstant(eulerHorizTree, 'modern_horizontal');
+    expect(modern.lineageTreeStyle).toBe('horizontal');
+    const modernStyle3Vert = patchFamilyPresetOptionInstant(
+      patchFamilyPresetOptionInstant(modern, 'modern_horizontal', {
+        lineageTreeVariant: 'style_3',
+      }),
+      'modern_horizontal',
+      { lineageTreeStyle: 'vertical' },
+    );
+    // Horizontal -> vertical keeps style_3 rather than clobbering user's chosen variant
+    expect(modernStyle3Vert.lineageTreeStyle).toBe('vertical');
+    expect(modernStyle3Vert.lineageTreeVariant).toBe('style_3');
+    expect(resolveBookStylePresetId(modernStyle3Vert)).toBe('modern_horizontal');
+
+    // Switch back to euler_vertical: restores user's manual horizontal override
+    const backToEuler = switchFamilyPresetInstant(
+      modernStyle3Vert,
+      'euler_vertical',
+    );
+    expect(backToEuler.lineageTreeStyle).toBe('horizontal');
+    expect(backToEuler.lineageTreeVariant).toBe('style_1');
+    expect(
+      backToEuler.presetProfiles?.modern_horizontal?.lineageTreeStyle,
+    ).toBe('vertical');
+  });
 });

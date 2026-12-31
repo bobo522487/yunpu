@@ -869,6 +869,7 @@ export const BookPresetProfileSchema = z.object({
     .optional(),
   headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
   pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES).optional(),
+  lineageTreeStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   lineageTreeVariant: z.enum(BOOK_LINEAGE_TREE_VARIANTS).optional(),
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
   registerStyle: z.enum(BOOK_REGISTER_STYLES).optional(),

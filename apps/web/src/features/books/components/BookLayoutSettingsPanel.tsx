@@ -1145,6 +1145,13 @@ export const BookLayoutSettingsPanel: React.FC<
         {!sharedOnly && (
           <>
             <SettingsValueRow
+              label="排布方向"
+              valueText={currentDirection === 'vertical' ? '竖排' : '横排'}
+              disabled={disabled || !effectiveShowDiaoxian}
+              testId="lineage-tree-direction-group"
+              onClick={() => openField({ kind: 'lineageDirection' })}
+            />
+            <SettingsValueRow
               label="图谱样式"
               valueText={lookupLabel(variantList, currentVariant)}
               disabled={disabled || !effectiveShowDiaoxian}

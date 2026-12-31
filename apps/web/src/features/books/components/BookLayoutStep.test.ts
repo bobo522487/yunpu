@@ -71,9 +71,9 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('>世系设置<');
     expect(html).toContain('>行传设置<');
 
-    // Single-row text items & switches inside 世系图 / 世系表（ADR-0193 收口重复排向开关）
+    // Single-row text items & switches inside 世系图 / 世系表（世系图保留独立排布方向覆写入口）
     expect(html).toContain('显示世系图');
-    expect(html).not.toContain('data-testid="lineage-tree-direction-group"');
+    expect(html).toContain('data-testid="lineage-tree-direction-group"');
     expect(html).toContain('data-testid="lineage-tree-variant-select"');
     expect(html).toContain('每页世数');
     expect(html).toContain('五世');
@@ -931,7 +931,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
       expect(html).not.toContain('data-testid="toc-style-group"');
       expect(html).not.toContain('data-testid="article-direction-group"');
       expect(html).not.toContain('data-testid="index-table-style-group"');
-      expect(html).not.toContain('data-testid="lineage-tree-direction-group"');
+      expect(html).toContain('data-testid="lineage-tree-direction-group"');
       expect(html).not.toContain('data-testid="register-style-group"');
       expect(html).not.toContain('data-testid="register-direction-group"');
       expect(html).toContain('data-testid="lineage-tree-variant-select"');

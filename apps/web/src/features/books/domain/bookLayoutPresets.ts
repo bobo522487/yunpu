@@ -371,7 +371,7 @@ export const PRESET_SUBTITLE_META: Readonly<Record<BookStylePresetId, string>> =
     su_horizontal: '苏式 · 横排 · 左开',
   };
 
-/** 归属「体例设置」按 5 套体例独立保存的 11 项个性化字段（ADR-0194）。 */
+/** 归属「体例设置」按 5 套体例独立保存的 12 项个性化字段（ADR-0194 / 修订补充世系图排布方向）。 */
 export const PER_PRESET_LAYOUT_KEYS = [
   'bindingStyle',
   'paperSize',
@@ -379,6 +379,7 @@ export const PER_PRESET_LAYOUT_KEYS = [
   'generationTitleBorderStyle',
   'headerStyle',
   'pageNumberStyle',
+  'lineageTreeStyle',
   'lineageTreeVariant',
   'lineageTreeGenerations',
   'registerStyle',
@@ -512,17 +513,33 @@ export function patchFamilyPresetOptionInstant(
     }
   }
 
-  if (nextPatch.lineageTreeVariant !== undefined) {
+  if (
+    nextPatch.lineageTreeStyle !== undefined ||
+    nextPatch.lineageTreeVariant !== undefined
+  ) {
     const direction: BookWritingDirection =
-      base.lineageTreeStyle === 'vertical' ||
+      nextPatch.lineageTreeStyle ??
+      (base.lineageTreeStyle === 'vertical' ||
       base.lineageTreeStyle === 'horizontal'
         ? base.lineageTreeStyle
         : base.openDirection === 'right'
           ? 'vertical'
-          : 'horizontal';
+          : 'horizontal');
+    const rawVariant: BookLineageTreeVariant =
+      nextPatch.lineageTreeVariant ?? base.lineageTreeVariant ?? 'style_1';
+    const effectiveVariant: BookLineageTreeVariant =
+      direction === 'horizontal' && rawVariant === 'euler'
+        ? 'style_1'
+        : rawVariant;
+    if (
+      nextPatch.lineageTreeStyle !== undefined &&
+      effectiveVariant !== rawVariant
+    ) {
+      nextPatch.lineageTreeVariant = effectiveVariant;
+    }
     nextPatch.lineageTreeGenerations = resolveGenerationsForTreeStyle(
       direction,
-      nextPatch.lineageTreeVariant,
+      effectiveVariant,
       nextPatch.lineageTreeGenerations ?? base.lineageTreeGenerations,
     );
   }

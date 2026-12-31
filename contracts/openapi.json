@@ -6203,6 +6203,7 @@
           "generationTitleBorderStyle": {"type":"string","enum":["style_1","style_2","style_3","style_4","style_5","style_6","style_7","style_8","none"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
           "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
+          "lineageTreeStyle": {"type":"string","enum":["vertical","horizontal"]},
           "lineageTreeVariant": {"type":"string","enum":["euler","style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "registerStyle": {"type":"string","enum":["euler_grid","flow","modern_table"]},

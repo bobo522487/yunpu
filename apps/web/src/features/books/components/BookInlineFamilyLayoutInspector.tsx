@@ -118,6 +118,19 @@ const BINDING_PILLS = [
   { value: 'hardcover', label: '精装' },
 ] as const;
 
+const LINEAGE_TREE_DIRECTION_OPTIONS = [
+  {
+    value: 'horizontal',
+    label: '横排',
+    testId: 'inline-preset-tree-direction-horizontal',
+  },
+  {
+    value: 'vertical',
+    label: '竖排',
+    testId: 'inline-preset-tree-direction-vertical',
+  },
+] as const;
+
 const DIRECTION_PILLS: ReadonlyArray<{
   value: BookWritingDirection;
   label: string;
@@ -450,10 +463,13 @@ export const BookInlineFamilyLayoutInspector: React.FC<
   );
 
   const treeDirection: BookWritingDirection =
-    currentLayout.lineageTreeStyle === 'vertical' ||
-    currentLayout.lineageTreeStyle === 'horizontal'
-      ? currentLayout.lineageTreeStyle
-      : activePreset.layoutPatch.lineageTreeStyle ?? 'horizontal';
+    effectiveProfile.lineageTreeStyle === 'vertical' ||
+    effectiveProfile.lineageTreeStyle === 'horizontal'
+      ? effectiveProfile.lineageTreeStyle
+      : currentLayout.lineageTreeStyle === 'vertical' ||
+          currentLayout.lineageTreeStyle === 'horizontal'
+        ? currentLayout.lineageTreeStyle
+        : activePreset.layoutPatch.lineageTreeStyle ?? 'horizontal';
   const variantList = LINEAGE_TREE_VARIANT_MATRIX[treeDirection];
   const currentVariant: BookLineageTreeVariant =
     effectiveProfile.lineageTreeVariant ?? variantList[0]!.value;
@@ -1215,6 +1231,21 @@ export const BookInlineFamilyLayoutInspector: React.FC<
       {mode === 'lineage_tree' && (
         <>
           <InspectorSection title="图谱样式">
+            <InspectorPropertyRow label="排布方向">
+              <InspectorSegmentedControl
+                testId="inline-preset-group-tree-direction"
+                ariaLabel="世系图排布方向"
+                disabled={isDisabled}
+                value={treeDirection}
+                options={LINEAGE_TREE_DIRECTION_OPTIONS}
+                onChange={(val) =>
+                  handlePatchPresetOption({
+                    lineageTreeStyle: val as BookWritingDirection,
+                  })
+                }
+              />
+            </InspectorPropertyRow>
+
             <InspectorPropertyRow label="每页世数">
               {variantSpec.allowedGenerations.length <= 3 ? (
                 <InspectorSegmentedControl

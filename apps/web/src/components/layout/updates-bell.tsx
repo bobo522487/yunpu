@@ -1,9 +1,6 @@
-import { useMemo, useState } from 'react'
-import { useQueries, useQueryClient } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import { resolveProjectCapabilities } from '@yunpu/shared'
+import { useState } from 'react'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { Bell, CheckCheck, Megaphone, Pin, RotateCw } from 'lucide-react'
-import { toast } from 'sonner'
 import {
   ModalBody,
   ModalFooter,
@@ -23,18 +20,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import {
-  fetchFamilyRemindersOverview,
-  markFamilyRemindersRead,
-  type LatestUpdateItem,
-} from '@/features/dashboard/api'
-import {
-  dashboardKeys,
-  useProjectQuery,
-  useVisibleProjectsQuery,
-} from '@/features/dashboard/queries'
+import type { LatestUpdateItem } from '@/features/dashboard/api'
 import { errorMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import {
+  formatUpdateTime,
+  useUpdatesFeed,
+  type ScopedUpdateItem,
+} from './useUpdatesFeed'
 
 const UPDATE_TAG_BADGE_CLASS: Record<LatestUpdateItem['tag'], string> = {
   announcement:
@@ -49,185 +42,35 @@ const UPDATE_TAG_BADGE_CLASS: Record<LatestUpdateItem['tag'], string> = {
   festival: 'border-primary/30 bg-primary/10 text-primary',
 }
 
-type ScopedUpdateItem = LatestUpdateItem & {
-  sourceProjectId: string
-  sourceProjectName: string
-}
-
-function formatUpdateTime(item: LatestUpdateItem): string {
-  if (typeof item.daysUntil === 'number') {
-    if (item.daysUntil === 0) return '今天'
-    if (item.daysUntil === 1) return '明天'
-    return `${item.daysUntil} 天后`
-  }
-  if (!item.occurredAt) return ''
-  const date = new Date(item.occurredAt)
-  if (Number.isNaN(date.getTime())) return ''
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  if (diffMs >= 0 && diffMs < 60_000) return '刚刚'
-  if (diffMs >= 0 && diffMs < 3_600_000) {
-    return `${Math.floor(diffMs / 60_000)} 分钟前`
-  }
-  if (diffMs >= 0 && diffMs < 86_400_000) {
-    return `${Math.floor(diffMs / 3_600_000)} 小时前`
-  }
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return y === now.getFullYear() ? `${m}-${d}` : `${y}-${m}-${d}`
-}
-
 export function UpdatesBell() {
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const pathname = useLocation({ select: (location) => location.pathname })
-
-  const segments = pathname.split('/').filter(Boolean)
-  const scopedProjectId =
-    segments[0] === 'projects' && segments[1] ? segments[1] : ''
-  const isFamilyScope = Boolean(scopedProjectId)
-
   const [open, setOpen] = useState(false)
-  const [markingRead, setMarkingRead] = useState(false)
   const [activeAnnouncement, setActiveAnnouncement] =
     useState<ScopedUpdateItem | null>(null)
 
-  const { data: activeProject } = useProjectQuery(scopedProjectId || null, {
-    enabled: isFamilyScope,
-  })
-  const visibleProjectsQuery = useVisibleProjectsQuery({
-    enabled: !isFamilyScope,
-  })
-  const visibleProjects = useMemo(
-    () => visibleProjectsQuery.data?.items ?? [],
-    [visibleProjectsQuery.data?.items]
-  )
-
-  const targetProjects = useMemo(() => {
-    if (isFamilyScope) {
-      return [
-        {
-          id: scopedProjectId,
-          name: activeProject?.name ?? '',
-        },
-      ]
-    }
-    return visibleProjects.map((p) => ({ id: p.id, name: p.name }))
-  }, [isFamilyScope, scopedProjectId, activeProject?.name, visibleProjects])
-
   const {
+    scopedProjectId,
+    isFamilyScope,
+    targetProjects,
+    canAccessSettings,
     items,
     unreadCount,
     projectIdsWithUnread,
-    queriesLoading,
+    isLoading,
     isError,
     isFetching,
     firstError,
-    refetchAll,
-  } = useQueries({
-    queries: targetProjects.map((proj) => ({
-      queryKey: dashboardKeys.familyReminders(proj.id),
-      queryFn: () => fetchFamilyRemindersOverview(proj.id),
-      enabled: Boolean(proj.id),
-      staleTime: 30_000,
-    })),
-    combine: (results) => {
-      const merged: ScopedUpdateItem[] = []
-      let unread = 0
-      const unreadProjects: string[] = []
-
-      results.forEach((query, idx) => {
-        const proj = targetProjects[idx]
-        const data = query.data
-        if (!proj || !data) return
-
-        const projUnread = data.unreadCount ?? 0
-        if (projUnread > 0) {
-          unread += projUnread
-          unreadProjects.push(proj.id)
-        }
-
-        for (const item of data.latestUpdates) {
-          merged.push({
-            ...item,
-            sourceProjectId: proj.id,
-            sourceProjectName: proj.name,
-          })
-        }
-      })
-
-      merged.sort((a, b) => {
-        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1
-        const aTime = new Date(a.occurredAt).getTime() || 0
-        const bTime = new Date(b.occurredAt).getTime() || 0
-        return bTime - aTime
-      })
-
-      return {
-        items: merged,
-        unreadCount: unread,
-        projectIdsWithUnread: unreadProjects,
-        queriesLoading:
-          targetProjects.length > 0 && results.every((q) => q.isLoading),
-        isError: targetProjects.length > 0 && results.every((q) => q.isError),
-        isFetching: results.some((q) => q.isFetching),
-        firstError: results.find((q) => q.error)?.error,
-        refetchAll: () => {
-          for (const q of results) {
-            void q.refetch()
-          }
-        },
-      }
-    },
-  })
-
-  const isLoading =
-    (!isFamilyScope && visibleProjectsQuery.isLoading) || queriesLoading
-
-  const canAccessSettings = activeProject
-    ? resolveProjectCapabilities(activeProject.myRole).canAccessSettings
-    : false
-
-  const advanceReadCursors = async (projectIds: string[]) => {
-    if (projectIds.length === 0 || markingRead) return
-    setMarkingRead(true)
-    try {
-      await Promise.all(projectIds.map((pid) => markFamilyRemindersRead(pid)))
-      await Promise.all(
-        projectIds.map((pid) =>
-          queryClient.invalidateQueries({
-            queryKey: dashboardKeys.familyReminders(pid),
-          })
-        )
-      )
-    } catch (err) {
-      toast.error(errorMessage(err))
-    } finally {
-      setMarkingRead(false)
-    }
-  }
+    markingRead,
+    advanceReadCursors,
+    markAllRead: handleMarkAllRead,
+    refetch: handleRefetch,
+  } = useUpdatesFeed()
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen)
     if (nextOpen && projectIdsWithUnread.length > 0) {
       void advanceReadCursors(projectIdsWithUnread)
     }
-  }
-
-  const handleMarkAllRead = () => {
-    const ids =
-      projectIdsWithUnread.length > 0
-        ? projectIdsWithUnread
-        : targetProjects.map((p) => p.id)
-    void advanceReadCursors(ids)
-  }
-
-  const handleRefetch = () => {
-    if (!isFamilyScope) {
-      void visibleProjectsQuery.refetch()
-    }
-    refetchAll()
   }
 
   const handleItemClick = (item: ScopedUpdateItem) => {

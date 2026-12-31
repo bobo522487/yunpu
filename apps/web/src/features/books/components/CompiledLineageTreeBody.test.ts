@@ -212,7 +212,7 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
     expect(html).toContain('五世');
   });
 
-  it('renders vertical style_1 top continuation band, omits 下接, and bottom-aligns spouses with sanitized /n', () => {
+  it('renders vertical style_1 top continuation band without P prefix, omits 下接, uses uniform font size, and top-aligns spouses with sanitized /n', () => {
     const html = renderToStaticMarkup(
       React.createElement(CompiledLineageTreeBody, {
         body: {
@@ -254,11 +254,14 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
 
     expect(html).toContain('data-testid="diaoxian-continuation-back"');
     expect(html).toContain('李渊之子');
-    expect(html).toContain('P2');
+    expect(html).not.toContain('P2');
+    expect(html).toContain('>2<');
     expect(html).toContain('bottom-full');
     expect(html).not.toContain('下接');
-    expect(html).toContain('left-full bottom-0');
-    expect(html).toContain('flex items-end');
+    expect(html).toContain('text-[13px]');
+    expect(html).not.toContain('text-[15px]');
+    expect(html).toContain('left-full top-0');
+    expect(html).toContain('flex items-start');
     expect(html).toContain('郑观音');
     expect(html).not.toContain('/n');
     expect(html).not.toContain('\n配');

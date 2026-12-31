@@ -214,7 +214,20 @@ export function buildHorizontalDiaoxianWindows(
         }
       }
       // Preserve original ordering so partners always precede their spouses
-      const anchors = persons.filter((p) => anchorIds.has(p.id));
+      const anchors = persons
+        .filter((p) => anchorIds.has(p.id))
+        .map((a) => {
+          if (a.fatherId && !a.parentContinuationName) {
+            const father = byIdAll.get(a.fatherId);
+            if (father) {
+              return {
+                ...a,
+                parentContinuationName: `承前页·${father.name}下`,
+              };
+            }
+          }
+          return a;
+        });
       // If any descendant has a generation-gap father (< startGen), mark it as a
       // generation-gap continuation with explicit father attribution so renderers draw
       // an isolated left stub instead of a full-height top_continuation spine that would
@@ -649,7 +662,20 @@ function buildOverlappingGenerationWindows(
           anchorIds.add(p.id);
         }
       }
-      const anchors = persons.filter((p) => anchorIds.has(p.id));
+      const anchors = persons
+        .filter((p) => anchorIds.has(p.id))
+        .map((a) => {
+          if (a.fatherId && !a.parentContinuationName) {
+            const father = byIdAll.get(a.fatherId);
+            if (father) {
+              return {
+                ...a,
+                parentContinuationName: `承前页·${father.name}下`,
+              };
+            }
+          }
+          return a;
+        });
       const normalizedDescendants = descendants.map((d) => {
         if (d.fatherId && !anchorIds.has(d.fatherId)) {
           const father = byIdAll.get(d.fatherId);
@@ -1950,7 +1976,7 @@ export function resolveDiaoxianNodeCaptions(params: {
     }
     continuationBackMeta = {
       fatherNote,
-      pageTag: `P${person.continuationFromPageRef}`,
+      pageTag: `${person.continuationFromPageRef}`,
     };
   }
 

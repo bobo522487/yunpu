@@ -637,17 +637,9 @@ export function drawLineageTreePage(
         const maxY = tierY + tierH - 10;
         const stepY = spouseFont * 1.12;
         const spouseSlice = captions.spouseItems.slice(0, 2);
-        const totalChars = spouseSlice.reduce(
-          (sum, sp) => sum + Array.from(sp.prefix).length + Array.from(sp.name).length,
-          0,
-        );
-        const gapSpan = Math.max(0, spouseSlice.length - 1) * Math.round(spouseFont * 0.25);
-        const spouseSpan = Math.max(0, totalChars - 1) * stepY + gapSpan;
-        const husbandBottomBaselineY = Math.min(
-          maxY,
-          nameEndY - node.nameFont * 1.12,
-        );
-        let cy = husbandBottomBaselineY - spouseSpan;
+        let cy =
+          (isTopTierEuler ? node.dotCenterY : node.dotCenterY + dotR + 3) +
+          spouseFont;
         ctx.textAlign = 'center';
         for (const sp of spouseSlice) {
           for (const ch of Array.from(sp.prefix)) {
@@ -802,7 +794,7 @@ export function drawLineageTreePage(
     ctx.font = `${captions.isMissingPlaceholder ? '400' : '700'} ${node.nameFont}px ${font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    const nameEndY = drawVerticalColumn(
+    drawVerticalColumn(
       ctx,
       p.name.slice(0, 3),
       node.x,
@@ -853,17 +845,7 @@ export function drawLineageTreePage(
       const maxY = tierY + tierH - 10;
       const stepY = spouseFont * 1.12;
       const spouseSlice = captions.spouseItems.slice(0, 2);
-      const totalChars = spouseSlice.reduce(
-        (sum, sp) => sum + Array.from(sp.prefix).length + Array.from(sp.name).length,
-        0,
-      );
-      const gapSpan = Math.max(0, spouseSlice.length - 1) * Math.round(spouseFont * 0.25);
-      const spouseSpan = Math.max(0, totalChars - 1) * stepY + gapSpan;
-      const husbandBottomBaselineY = Math.min(
-        maxY,
-        nameEndY - node.nameFont * 1.15,
-      );
-      let cy = husbandBottomBaselineY - spouseSpan;
+      let cy = node.dotCenterY + dotR + spouseFont + 3;
       ctx.textAlign = 'center';
       for (const sp of spouseSlice) {
         for (const ch of Array.from(sp.prefix)) {

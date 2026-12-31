@@ -809,9 +809,47 @@ describe('deepened diaoxian geometry IR helpers', () => {
     expect(vStyle1.continuationBack).toEqual({ pageNo: 3, label: '上承3页' });
     expect(vStyle1.continuationBackMeta).toEqual({
       fatherNote: '父名之子',
-      pageTag: 'P3',
+      pageTag: '3',
     });
     expect(vStyle1.continuationForward).toBeNull();
+  });
+
+  it('annotates overlapping startGen anchors with parentContinuationName so style_1 continuationBackMeta includes fatherNote', () => {
+    const chain: DiaoxianPerson[] = [
+      { id: 'g1', name: '一世祖', generation: 1, fatherId: null, sex: 'male' },
+      { id: 'g2', name: '二世祖', generation: 2, fatherId: 'g1', sex: 'male' },
+      { id: 'g3', name: '三世祖', generation: 3, fatherId: 'g2', sex: 'male' },
+      { id: 'g4', name: '四世祖', generation: 4, fatherId: 'g3', sex: 'male' },
+      { id: 'g5m', name: '五世男', generation: 5, fatherId: 'g4', sex: 'male' },
+      { id: 'g5f', name: '五世女', generation: 5, fatherId: 'g4', sex: 'female' },
+      { id: 'g6', name: '六世孙', generation: 6, fatherId: 'g5m', sex: 'male' },
+      { id: 'g6f', name: '六世外孙', generation: 6, fatherId: 'g5f', sex: 'male' },
+    ];
+    const windows = buildVerticalDiaoxianWindows(chain, 5, 16);
+    expect(windows.length).toBeGreaterThanOrEqual(2);
+    const secondWindow = windows[1]!;
+    const anchorMale = secondWindow.persons.find((p) => p.id === 'g5m');
+    const anchorFemale = secondWindow.persons.find((p) => p.id === 'g5f');
+    expect(anchorMale?.parentContinuationName).toBe('承前页·四世祖下');
+    expect(anchorFemale?.parentContinuationName).toBe('承前页·四世祖下');
+
+    const maleMeta = resolveDiaoxianNodeCaptions({
+      person: { ...anchorMale!, continuationFromPageRef: 2 },
+      direction: 'vertical',
+      variant: 'style_1',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    }).continuationBackMeta;
+    expect(maleMeta).toEqual({ fatherNote: '四世祖之子', pageTag: '2' });
+
+    const femaleMeta = resolveDiaoxianNodeCaptions({
+      person: { ...anchorFemale!, continuationFromPageRef: 2 },
+      direction: 'vertical',
+      variant: 'style_1',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    }).continuationBackMeta;
+    expect(femaleMeta).toEqual({ fatherNote: '四世祖之女', pageTag: '2' });
   });
 });
 

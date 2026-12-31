@@ -399,6 +399,13 @@ jobs:
             exit 1
           fi
 
+      - name: Guardrail — cloudflared token comes from /opt/yunpu/cloudflared.env, never compose
+        run: |
+          if grep -nE '(--token|eyJ)' compose.prod.yaml; then
+            echo "ERROR: TUNNEL_TOKEN must be injected via env_file /opt/yunpu/cloudflared.env, not written in compose.prod.yaml" >&2
+            exit 1
+          fi
+
       - name: Validate compose.prod.yaml syntax
         env:
           ACR_REGISTRY: example.com/ns
@@ -406,7 +413,7 @@ jobs:
           IMAGE_TAG: verify
         run: |
           env_dir="$(mktemp -d)"
-          touch "${env_dir}/postgres.env" "${env_dir}/migrate.env" "${env_dir}/api.env"
+          touch "${env_dir}/postgres.env" "${env_dir}/migrate.env" "${env_dir}/api.env" "${env_dir}/cloudflared.env"
           YUNPU_ENV_DIR="${env_dir}" docker compose -f compose.prod.yaml config -q
 
   ci-gate:

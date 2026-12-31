@@ -9,6 +9,8 @@ import {
   type BookFontFamily,
   type BookGenerationTitleBorderStyle,
   type BookLineageEntryOrder,
+  type BookLineageLineColor,
+  type BookLineagePersonPageRef,
   type BookLineageTreeVariant,
   type BookOpenDirection,
   type BookPaperSize,
@@ -33,7 +35,11 @@ import {
   getLineageTreeVariantSpec,
   INDEX_COLUMN_OPTIONS,
   LINEAGE_ENTRY_ORDER_OPTIONS,
+  LINEAGE_LINE_COLOR_OPTIONS,
+  LINEAGE_PERSON_PAGE_REF_OPTIONS,
   LINEAGE_TREE_VARIANT_MATRIX,
+  resolveEffectiveLineageLineColor,
+  resolveEffectiveLineagePersonPageRef,
   PAGE_BORDER_STYLE_OPTIONS,
   PAGE_NUMBER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
@@ -220,6 +226,8 @@ type ActiveDialog =
   | { kind: 'lineageDirection' }
   | { kind: 'lineageVariant' }
   | { kind: 'lineageGenerations' }
+  | { kind: 'lineageLineColor' }
+  | { kind: 'lineagePersonPageRef' }
   | { kind: 'chartMemberScope' }
   | { kind: 'eulerChartMode' }
   | { kind: 'registerStyle' }
@@ -404,6 +412,16 @@ export const BookLayoutSettingsPanel: React.FC<
         currentVariant,
         resolved.lineageTreeGenerations,
       ));
+  const effectiveLineColor = resolveEffectiveLineageLineColor(
+    currentDirection,
+    currentVariant,
+    resolved.lineageLineColor,
+  );
+  const effectivePersonPageRef = resolveEffectiveLineagePersonPageRef(
+    currentDirection,
+    currentVariant,
+    resolved.lineagePersonPageRef,
+  );
   const currentGenBorderStyle: BookGenerationTitleBorderStyle =
     resolved.generationTitleBorderStyle ??
     (currentDirection === 'horizontal' && currentVariant === 'style_1'
@@ -677,6 +695,22 @@ export const BookLayoutSettingsPanel: React.FC<
           label: GEN_NUM_LABELS[g] ?? `${g}世`,
         })),
         onSelect: (v) => onLayoutPatch({ lineageTreeGenerations: Number(v) }),
+      },
+      lineageLineColor: {
+        title: '垂丝线颜色',
+        value: effectiveLineColor,
+        options: [...LINEAGE_LINE_COLOR_OPTIONS],
+        onSelect: (v) =>
+          onLayoutPatch({ lineageLineColor: v as BookLineageLineColor }),
+      },
+      lineagePersonPageRef: {
+        title: '显示人物页码',
+        value: effectivePersonPageRef,
+        options: [...LINEAGE_PERSON_PAGE_REF_OPTIONS],
+        onSelect: (v) =>
+          onLayoutPatch({
+            lineagePersonPageRef: v as BookLineagePersonPageRef,
+          }),
       },
       chartMemberScope: {
         title: '收录范围',
@@ -1179,6 +1213,30 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="chart-member-scope-group"
           onClick={() => openField({ kind: 'chartMemberScope' })}
         />
+        {!sharedOnly && (
+          <>
+            <SettingsValueRow
+              label="垂丝线颜色"
+              valueText={lookupLabel(
+                LINEAGE_LINE_COLOR_OPTIONS,
+                effectiveLineColor,
+              )}
+              disabled={disabled || !effectiveShowDiaoxian}
+              testId="lineage-line-color-group"
+              onClick={() => openField({ kind: 'lineageLineColor' })}
+            />
+            <SettingsValueRow
+              label="显示人物页码"
+              valueText={lookupLabel(
+                LINEAGE_PERSON_PAGE_REF_OPTIONS,
+                effectivePersonPageRef,
+              )}
+              disabled={disabled || !effectiveShowDiaoxian}
+              testId="lineage-person-page-ref-group"
+              onClick={() => openField({ kind: 'lineagePersonPageRef' })}
+            />
+          </>
+        )}
         {!sharedOnly && resolved.chartGeometry === 'euler_grid' && (
           <SettingsValueRow
             label="图录形态"

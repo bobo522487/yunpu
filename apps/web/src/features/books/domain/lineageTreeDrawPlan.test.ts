@@ -351,4 +351,73 @@ describe('lineageTreeDrawPlan — horizontal PDF childColIdx & vertical lower-ti
     expect(line.y1).toBeGreaterThan(webPlan.canvas.tierH);
     expect(line.y1).toBeLessThan(line.y2);
   });
+
+  it('distributes 5/6/7/8 vertical generations evenly across full viewport height without bottom whitespace, even on sparse pages', () => {
+    for (const genCount of [5, 6, 7, 8]) {
+      const fixedGens = Array.from({ length: genCount }, (_, i) => i + 1);
+      const plan = buildVerticalLineageTreeDrawPlan(
+        {
+          persons: [
+            { id: 'p4', name: '上金', generation: 4, fatherId: null, sex: 'male' },
+          ],
+          variant: 'style_1',
+          generations: fixedGens,
+          pageNumberStyle: 'arabic',
+          showSpouse: false,
+        },
+        createWebVerticalTreeMetrics({ viewportHeight: 800 }),
+      );
+      expect(plan.tiers).toHaveLength(genCount);
+      expect(plan.isLeftBadge).toBe(true);
+      expect(plan.variantSpec.verticalMode).toBe('ltr_left');
+      expect(plan.canvas.lineColor).toBe('black');
+      expect(plan.canvas.strokeColor).toBe('#1c1815');
+      expect(plan.canvas.height).toBeCloseTo(800, 1);
+      expect(plan.canvas.tierH).toBeCloseTo(800 / genCount, 1);
+    }
+  });
+
+  it('supports lineageLineColor (black/red) and lineagePersonPageRef (below_arabic/beside_chinese/none) in vertical and horizontal draw plans', () => {
+    const vRedBeside = buildVerticalLineageTreeDrawPlan(
+      {
+        persons: [
+          { id: 'r1', name: '李渊', generation: 1, fatherId: null, sex: 'male', shixiPageRef: 12 },
+          { id: 'r2', name: '建成', generation: 2, fatherId: 'r1', sex: 'male', shixiPageRef: 15 },
+        ],
+        variant: 'style_1',
+        generations: [1, 2, 3, 4, 5],
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+        lineColor: 'red',
+        personPageRefMode: 'beside_chinese',
+      },
+      createWebVerticalTreeMetrics({ viewportHeight: 750 }),
+    );
+    expect(vRedBeside.canvas.lineColor).toBe('red');
+    expect(vRedBeside.canvas.strokeColor).toBe('#c81e1e');
+    expect(vRedBeside.nodes[0]?.captions.ancestorLabel).toBe('始祖');
+    expect(vRedBeside.nodes[0]?.captions.besidePageRef).toEqual({
+      pageNo: 12,
+      label: '十二',
+    });
+    expect(vRedBeside.nodes[0]?.captions.bottomCaption).toBeNull();
+
+    const vBlackBelow = buildVerticalLineageTreeDrawPlan(
+      {
+        persons: [
+          { id: 'r1', name: '李渊', generation: 1, fatherId: null, sex: 'male', shixiPageRef: 12 },
+        ],
+        variant: 'style_1',
+        generations: [1, 2, 3, 4, 5],
+        pageNumberStyle: 'chinese',
+        showSpouse: false,
+        lineColor: 'black',
+        personPageRefMode: 'below_arabic',
+      },
+      createWebVerticalTreeMetrics({ viewportHeight: 750 }),
+    );
+    expect(vBlackBelow.canvas.lineColor).toBe('black');
+    expect(vBlackBelow.nodes[0]?.captions.bottomCaption).toBe('12');
+    expect(vBlackBelow.nodes[0]?.captions.besidePageRef).toBeNull();
+  });
 });

@@ -603,7 +603,7 @@ describe('LINEAGE_TREE_VARIANT_MATRIX & formatCompactDiaoxianLifespan (ADR-0124 
     }
     expect(LINEAGE_TREE_VARIANT_MATRIX.vertical.map((s) => s.label)).toEqual([
       '欧式 · 素纸正交吊线',
-      '样式一 · 右标居中垂丝',
+      '样式一 · 左标直下吊线',
       '样式二 · 右标长子直下',
       '样式三 · 左标侧注排行',
     ]);

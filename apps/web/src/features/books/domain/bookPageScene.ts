@@ -17,6 +17,8 @@ import type {
   BookLayoutConfig,
   BookWidgetInstance,
   CanvasWidgetResolvedData,
+  BookLineageLineColor,
+  BookLineagePersonPageRef,
   BookLineageTreeVariant,
   BookRecord,
   CompiledLineageEntry,
@@ -187,6 +189,8 @@ export interface LineageTreePageScene {
   generationTitleBorderStyle?: BookGenerationTitleBorderStyle;
   generationsPerPage: number;
   showSpouse: boolean;
+  lineColor?: BookLineageLineColor;
+  personPageRefMode?: BookLineagePersonPageRef;
   persons: CompiledTreePerson[];
   typography: ResolvedBookProseTypography;
   generations?: number[];
@@ -582,6 +586,8 @@ export function buildPageRenderScene(options: {
       generationsPerPage:
         resolved.lineageTreeGenerations || (direction === 'horizontal' ? 6 : 5),
       showSpouse: resolved.showTreeSpouse,
+      ...(resolved.lineageLineColor ? { lineColor: resolved.lineageLineColor } : {}),
+      ...(resolved.lineagePersonPageRef ? { personPageRefMode: resolved.lineagePersonPageRef } : {}),
       persons: page.treePersons ?? [],
       typography: resolveBookProseTypography(layout),
       ...(page.treeGenerations ? { generations: page.treeGenerations } : {}),

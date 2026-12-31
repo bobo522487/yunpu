@@ -1,4 +1,9 @@
-import type { BookLineageTreeVariant, VerticalCrossPageBus } from '../types';
+import type {
+  BookLineageLineColor,
+  BookLineagePersonPageRef,
+  BookLineageTreeVariant,
+  VerticalCrossPageBus,
+} from '../types';
 import type { ChartGeometryKind } from './lineageStyleStrategy';
 import {
   alignSpouseGroupDotX,
@@ -30,6 +35,7 @@ export function computeDiaoxianFitMetrics(params: {
   minStepPx: number;
   extraPaddingPx?: number;
   availableHeightPx: number | null;
+  expandToFill?: boolean;
 }): DiaoxianFitMetrics {
   const safeCount = Math.max(1, params.count);
   const extra = params.extraPaddingPx ?? 0;
@@ -47,11 +53,12 @@ export function computeDiaoxianFitMetrics(params: {
   }
 
   const usableH = Math.max(1, params.availableHeightPx - extra);
-  const fittedStep = Math.floor(usableH / safeCount);
-  const stepPx = Math.max(
-    params.minStepPx,
-    Math.min(params.baseStepPx, fittedStep),
-  );
+  const fittedStep = params.expandToFill
+    ? usableH / safeCount
+    : Math.floor(usableH / safeCount);
+  const stepPx = params.expandToFill
+    ? Math.max(params.minStepPx, fittedStep)
+    : Math.max(params.minStepPx, Math.min(params.baseStepPx, fittedStep));
   const contentHeightPx = Math.max(stepPx, safeCount * stepPx + extra);
   const scale =
     contentHeightPx > params.availableHeightPx
@@ -113,6 +120,8 @@ export interface HorizontalLineageTreeDrawPlanInput {
   variant?: BookLineageTreeVariant;
   pageNumberStyle: 'chinese' | 'arabic';
   showSpouse: boolean;
+  lineColor?: BookLineageLineColor;
+  personPageRefMode?: BookLineagePersonPageRef;
 }
 
 export interface WebHorizontalTreeMetrics {
@@ -224,6 +233,8 @@ export interface HorizontalLineageTreeDrawPlan {
     plaqueHeight: number;
     plaqueFont: number;
     refFont: number;
+    lineColor: BookLineageLineColor;
+    strokeColor: string;
   };
   generationPlaques: HorizontalGenerationPlaquePlan[];
   nodes: HorizontalDrawNode[];
@@ -373,6 +384,7 @@ export function buildHorizontalLineageTreeDrawPlan(
           variant,
           pageNumberStyle: input.pageNumberStyle,
           showSpouse: input.showSpouse,
+          personPageRefMode: input.personPageRefMode,
         });
         return {
           person,
@@ -414,6 +426,8 @@ export function buildHorizontalLineageTreeDrawPlan(
         plaqueHeight: 20,
         plaqueFont: 10,
         refFont: 8.5,
+        lineColor: input.lineColor ?? 'red',
+        strokeColor: (input.lineColor ?? 'red') === 'black' ? '#1c1815' : '#c81e1e',
       },
       generationPlaques,
       nodes,
@@ -618,6 +632,8 @@ export function buildHorizontalLineageTreeDrawPlan(
       plaqueHeight: plaqueH,
       plaqueFont,
       refFont: metrics.refFontPx,
+      lineColor: input.lineColor ?? 'red',
+      strokeColor: (input.lineColor ?? 'red') === 'black' ? '#1c1815' : '#c81e1e',
     },
     generationPlaques,
     nodes,
@@ -638,6 +654,8 @@ export interface VerticalLineageTreeDrawPlanInput {
   crossPageBuses?: VerticalCrossPageBus[];
   pageNumberStyle: 'chinese' | 'arabic';
   showSpouse: boolean;
+  lineColor?: BookLineageLineColor;
+  personPageRefMode?: BookLineagePersonPageRef;
 }
 
 export interface WebVerticalTreeMetrics {
@@ -768,6 +786,8 @@ export interface VerticalLineageTreeDrawPlan {
     refFont: number;
     eulerTopDotPad: number;
     eulerSubDotPad: number;
+    lineColor: BookLineageLineColor;
+    strokeColor: string;
   };
   tiers: VerticalTierPlan[];
   nodes: VerticalDrawNode[];
@@ -799,7 +819,7 @@ export function buildVerticalLineageTreeDrawPlan(
     {
       showSpouse: input.showSpouse,
       isEulerChart: isEulerGrid,
-      ...(isEulerGrid && input.generations?.length
+      ...(input.generations?.length
         ? { fixedGenerations: input.generations }
         : {}),
     },
@@ -816,6 +836,7 @@ export function buildVerticalLineageTreeDrawPlan(
         pageNumberStyle: input.pageNumberStyle,
         showSpouse: input.showSpouse,
         isEulerClassic: isEulerGrid,
+        personPageRefMode: input.personPageRefMode,
       }),
     );
   }
@@ -879,7 +900,11 @@ export function buildVerticalLineageTreeDrawPlan(
         const probe = computeVerticalNodeAnchorMetrics({
           tierTopY: 0,
           tierHeightPx: 400,
-          hasTopCaption: Boolean(captions.topCaption),
+          hasTopCaption: Boolean(
+            captions.topCaption ||
+              captions.ancestorLabel ||
+              captions.continuationBackMeta,
+          ),
           hasBottomCaption: Boolean(captions.bottomCaption),
           nameLength: Array.from(n.person.name).length,
           isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
@@ -898,6 +923,7 @@ export function buildVerticalLineageTreeDrawPlan(
       minStepPx: maxRequiredTierH,
       extraPaddingPx: 0,
       availableHeightPx: metrics.viewportHeight,
+      expandToFill: true,
     });
     tierH = fit.stepPx;
     height = Math.max(tierH, vLayout.generations.length * tierH);
@@ -973,7 +999,11 @@ export function buildVerticalLineageTreeDrawPlan(
         const m = computeVerticalNodeAnchorMetrics({
           tierTopY: n.tierIdx * tierH,
           tierHeightPx: tierH,
-          hasTopCaption: Boolean(captions.topCaption),
+          hasTopCaption: Boolean(
+            captions.topCaption ||
+              captions.ancestorLabel ||
+              captions.continuationBackMeta,
+          ),
           hasBottomCaption: Boolean(captions.bottomCaption),
           nameLength: Array.from(n.person.name).length,
           isFirstTierLarge,
@@ -1108,15 +1138,16 @@ export function buildVerticalLineageTreeDrawPlan(
   }
 
   // Shared vertical connector & cross-page bus orchestration (single source of truth)
-  const rawCrossPageBuses = isEulerGrid ? (input.crossPageBuses ?? []) : [];
+  const rawCrossPageBuses = input.crossPageBuses ?? [];
   const crossBusParentIds = new Set(rawCrossPageBuses.map((b) => b.parentId));
   const tierIdxByGen = new Map(vLayout.generations.map((g, i) => [g, i]));
   const tierTopYFn = (t: number) => startY + t * tierH;
 
   const connectors: VerticalDrawConnector[] = computeVerticalDiaoxianConnectors({
-    edges: isEulerGrid
-      ? vLayout.edges.filter((e) => !crossBusParentIds.has(e.parentId))
-      : vLayout.edges,
+    edges:
+      crossBusParentIds.size > 0
+        ? vLayout.edges.filter((e) => !crossBusParentIds.has(e.parentId))
+        : vLayout.edges,
     getAnchor: (id) => {
       const pos = anchorById.get(id);
       if (!pos) return undefined;
@@ -1256,6 +1287,13 @@ export function buildVerticalLineageTreeDrawPlan(
       refFont,
       eulerTopDotPad,
       eulerSubDotPad,
+      lineColor:
+        input.lineColor ?? (variant === 'style_1' && !isEulerGrid ? 'black' : 'red'),
+      strokeColor:
+        (input.lineColor ??
+          (variant === 'style_1' && !isEulerGrid ? 'black' : 'red')) === 'black'
+          ? '#1c1815'
+          : '#c81e1e',
     },
     tiers,
     nodes,

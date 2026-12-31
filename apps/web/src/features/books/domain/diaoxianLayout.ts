@@ -1,5 +1,6 @@
 import { toChineseNumeral } from '@yunpu/genealogy-core';
 import type {
+  BookLineagePersonPageRef,
   BookLineageTreeVariant,
   CompiledPage,
   VerticalCrossPageBus,
@@ -36,6 +37,20 @@ export function resolveCrossPageBusSpan(params: {
   rightEdge: number;
 }): { startX: number; endX: number } {
   const { flow, parentX, childXs, leftEdge, rightEdge } = params;
+  if (flow === 'to_right') {
+    const startX = Math.min(
+      ...(parentX !== null
+        ? [parentX, ...childXs]
+        : childXs.length > 0
+          ? childXs
+          : [leftEdge]),
+    );
+    return { startX, endX: rightEdge };
+  }
+  if (flow === 'from_left') {
+    const endX = Math.max(...(childXs.length > 0 ? childXs : [leftEdge]));
+    return { startX: leftEdge, endX };
+  }
   const startX =
     flow === 'to_left'
       ? Math.max(
@@ -852,6 +867,10 @@ export function buildVerticalDiaoxianWindows(
   );
 
   for (const { startGen, endGen, isHorizontalContinuation, windowPersons } of genWindows) {
+    const windowGenerations = Array.from(
+      { length: Math.max(1, genCount) },
+      (_, i) => startGen + i,
+    );
     {
       const fullLayout = computeVerticalDiaoxianLayout(windowPersons, mode, {
         showSpouse,
@@ -875,6 +894,7 @@ export function buildVerticalDiaoxianWindows(
           startGen,
           endGen,
           persons: windowPersons,
+          generations: windowGenerations,
           isHorizontalContinuation,
           isWidthSplitContinuation: false,
           showTierPlaques,
@@ -985,6 +1005,7 @@ export function buildVerticalDiaoxianWindows(
             startGen,
             endGen,
             persons: annotatedPersons,
+            generations: windowGenerations,
             isHorizontalContinuation,
             isWidthSplitContinuation: widthIdx > 0,
             showTierPlaques,
@@ -1630,10 +1651,10 @@ export function resolveDiaoxianVariantSpec(
     verticalMode:
       effectiveVariant === 'style_2'
         ? 'rtl_right'
-        : effectiveVariant === 'style_3'
+        : effectiveVariant === 'style_1' || effectiveVariant === 'style_3'
           ? 'ltr_left'
           : 'rtl_center',
-    isLeftBadge: effectiveVariant === 'style_3',
+    isLeftBadge: effectiveVariant === 'style_1' || effectiveVariant === 'style_3',
     isDetailed: effectiveVariant === 'style_3',
     formatGenerationLabel: (gen: number) => {
       const cnGen = toChineseNumeral(gen);
@@ -1735,6 +1756,12 @@ export interface DiaoxianNodeCaptions {
   continuationBack: { pageNo: number; label: string } | null;
   /** Micro book-page icon + compact Arabic digits for Euler vertical charts (ADR-0186 Q3/Q8). */
   bookPageRef?: { pageNo: number; label: string } | null;
+  /** Chinese numeral page reference rendered beside the person's name when configured. */
+  besidePageRef?: { pageNo: number; label: string } | null;
+  /** Root ancestor marker (e.g. '始祖') for vertical style_1 first-generation ancestor. */
+  ancestorLabel?: string | null;
+  /** Compact cross-page father/page continuation header for vertical style_1 (e.g. '老之子' + 'P2'). */
+  continuationBackMeta?: { fatherNote: string | null; pageTag: string } | null;
 }
 
 /**
@@ -1748,6 +1775,7 @@ export function resolveDiaoxianNodeCaptions(params: {
   pageNumberStyle: 'chinese' | 'arabic';
   showSpouse: boolean;
   isEulerClassic?: boolean;
+  personPageRefMode?: BookLineagePersonPageRef;
 }): DiaoxianNodeCaptions {
   const {
     person,
@@ -1756,6 +1784,7 @@ export function resolveDiaoxianNodeCaptions(params: {
     pageNumberStyle,
     showSpouse,
     isEulerClassic = false,
+    personPageRefMode,
   } = params;
   const isSpouse = Boolean(person.isSpouse);
   const isMissingPlaceholder = Boolean(person.isMissingPlaceholder);
@@ -1771,15 +1800,35 @@ export function resolveDiaoxianNodeCaptions(params: {
       ? formatCompactPageNo(person.shixiPageRef, pageNumberStyle)
       : null;
 
+  const explicitBesidePageRef =
+    personPageRefMode === 'beside_chinese' &&
+    !isSpouse &&
+    !isMissingPlaceholder &&
+    person.shixiPageRef
+      ? {
+          pageNo: person.shixiPageRef,
+          label: formatCompactPageNo(person.shixiPageRef, 'chinese'),
+        }
+      : null;
+  const explicitBelowArabic =
+    personPageRefMode === 'below_arabic' &&
+    !isSpouse &&
+    !isMissingPlaceholder &&
+    person.shixiPageRef
+      ? String(person.shixiPageRef)
+      : null;
+
   if (direction === 'horizontal') {
+    const useExplicitRef = personPageRefMode !== undefined;
     const topCaption =
-      !isSpouse && !isMissingPlaceholder && variant === 'style_1' && pageRefStr
+      !isSpouse && !isMissingPlaceholder && variant === 'style_1' && !useExplicitRef && pageRefStr
         ? `${pageRefStr}页`
         : !isSpouse && variant === 'style_3' && person.rank
           ? person.rank
           : null;
-    const bottomCaption =
-      !isSpouse && !isMissingPlaceholder && variant === 'style_2' && pageRefStr
+    const bottomCaption = useExplicitRef
+      ? explicitBelowArabic
+      : !isSpouse && !isMissingPlaceholder && variant === 'style_2' && pageRefStr
         ? `${pageRefStr}页`
         : null;
     const lifespanCaption =
@@ -1815,6 +1864,7 @@ export function resolveDiaoxianNodeCaptions(params: {
       spouseItems,
       continuationForward,
       continuationBack,
+      besidePageRef: explicitBesidePageRef,
     };
   }
 
@@ -1833,12 +1883,14 @@ export function resolveDiaoxianNodeCaptions(params: {
         }
       : null;
     const bookPageRef =
-      !continuationForward && !isMissingPlaceholder && person.shixiPageRef
-        ? {
-            pageNo: person.shixiPageRef,
-            label: String(person.shixiPageRef),
-          }
-        : null;
+      personPageRefMode === 'none' || personPageRefMode === 'beside_chinese'
+        ? null
+        : !continuationForward && !isMissingPlaceholder && person.shixiPageRef
+          ? {
+              pageNo: person.shixiPageRef,
+              label: String(person.shixiPageRef),
+            }
+          : null;
     return {
       topCaption: null,
       bottomCaption: null,
@@ -1855,6 +1907,7 @@ export function resolveDiaoxianNodeCaptions(params: {
       continuationForward,
       continuationBack,
       bookPageRef,
+      besidePageRef: explicitBesidePageRef,
     };
   }
 
@@ -1872,23 +1925,68 @@ export function resolveDiaoxianNodeCaptions(params: {
       }
     : null;
 
+  const isVerticalStyle1 = variant === 'style_1';
+  const ancestorLabel =
+    isVerticalStyle1 &&
+    !isMissingPlaceholder &&
+    person.generation === 1 &&
+    !person.fatherId &&
+    !person.parentOnPrevPage
+      ? '始祖'
+      : null;
+
+  let continuationBackMeta: { fatherNote: string | null; pageTag: string } | null =
+    null;
+  if (isVerticalStyle1 && person.continuationFromPageRef) {
+    let fatherNote: string | null = null;
+    if (parentContinuationName) {
+      const m = parentContinuationName.match(/承前页[·・](.+?)下$/);
+      const rawFather = m?.[1]?.trim();
+      if (rawFather) {
+        const suffix = person.sex === 'female' ? '之女' : '之子';
+        fatherNote = `${rawFather}${suffix}`;
+      }
+    }
+    continuationBackMeta = {
+      fatherNote,
+      pageTag: `P${person.continuationFromPageRef}`,
+    };
+  }
+
+  const effectiveVerticalBottomCaption =
+    personPageRefMode === 'none'
+      ? null
+      : personPageRefMode === 'below_arabic'
+        ? explicitBelowArabic
+        : personPageRefMode === 'beside_chinese'
+          ? null
+          : isVerticalStyle1
+            ? null
+            : pageRefStr
+              ? `${pageRefStr}页`
+              : null;
+
   return {
     topCaption:
       !isMissingPlaceholder && variant === 'style_3' && person.rank
         ? person.rank
         : null,
-    bottomCaption: pageRefStr ? `${pageRefStr}页` : null,
+    bottomCaption: effectiveVerticalBottomCaption,
     lifespanCaption: null,
-    inlineBriefBio,
+    inlineBriefBio: isVerticalStyle1 ? null : inlineBriefBio,
     kinshipNote,
     isMissingPlaceholder,
     isSecondaryRef,
-    parentContinuationName,
+    parentContinuationName:
+      isVerticalStyle1 && continuationBackMeta ? null : parentContinuationName,
     spouseItems:
       !isMissingPlaceholder && !isSecondaryRef
         ? resolveDiaoxianSpouseItems(person, showSpouse)
         : [],
     continuationForward,
     continuationBack,
+    besidePageRef: explicitBesidePageRef,
+    ancestorLabel,
+    continuationBackMeta,
   };
 }

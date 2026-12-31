@@ -15,6 +15,8 @@ import {
   type BookScriptConversion,
   type BookIndexColumnCount,
   type BookLineageStyle,
+  type BookLineageLineColor,
+  type BookLineagePersonPageRef,
   type BookLineageTreeVariant,
   type BookOpenDirection,
   type BookPhotoDisplayMode,
@@ -382,6 +384,8 @@ export const PER_PRESET_LAYOUT_KEYS = [
   'lineageTreeStyle',
   'lineageTreeVariant',
   'lineageTreeGenerations',
+  'lineageLineColor',
+  'lineagePersonPageRef',
   'registerStyle',
   'eulerChartMode',
   'photoDisplayMode',
@@ -577,6 +581,8 @@ export interface ResolvedBookLayoutOptions {
   lineageTreeStyle: BookWritingDirection;
   lineageTreeVariant: BookLineageTreeVariant;
   lineageTreeGenerations: number;
+  lineageLineColor?: BookLineageLineColor;
+  lineagePersonPageRef?: BookLineagePersonPageRef;
   chartGeometry: ChartGeometryKind;
   chartMemberScope: BookChartMemberScope;
   registerStyle: BookRegisterStyle;
@@ -645,6 +651,8 @@ export function resolveBookLayoutOptions(
     lineageTreeStyle: normalizedStyle.chartDirection,
     lineageTreeVariant: normalizedStyle.chartVariant,
     lineageTreeGenerations: normalizedStyle.generationsPerPage,
+    lineageLineColor: layout.lineageLineColor,
+    lineagePersonPageRef: layout.lineagePersonPageRef,
     chartGeometry: normalizedStyle.chartGeometry,
     chartMemberScope: normalizedStyle.chartMemberScope,
     registerStyle: normalizedStyle.registerStyle,
@@ -926,9 +934,9 @@ export const LINEAGE_TREE_VARIANT_MATRIX: Record<
     },
     {
       value: 'style_1',
-      label: '样式一 · 右标居中垂丝',
+      label: '样式一 · 左标直下吊线',
       shortLabel: '样式一',
-      desc: '右侧世标，从右向左排布，父节点居中垂丝，首世大字',
+      desc: '左侧世标，自左向右排布，父与长子同列直下，每页世数均分全页',
       allowedGenerations: [5, 6, 7, 8],
       defaultGenerations: 5,
     },
@@ -1078,3 +1086,46 @@ export const EULER_CHART_MODE_OPTIONS: ReadonlyArray<{
   { value: 'split', label: '图录分篇' },
   { value: 'inline_brief', label: '格内简传' },
 ];
+
+export const LINEAGE_LINE_COLOR_OPTIONS: ReadonlyArray<{
+  value: BookLineageLineColor;
+  label: string;
+}> = [
+  { value: 'black', label: '黑色' },
+  { value: 'red', label: '红色' },
+];
+
+export const LINEAGE_PERSON_PAGE_REF_OPTIONS: ReadonlyArray<{
+  value: BookLineagePersonPageRef;
+  label: string;
+}> = [
+  { value: 'below_arabic', label: '名字下方（阿拉伯数字）' },
+  { value: 'beside_chinese', label: '名字旁边（中文数字）' },
+  { value: 'none', label: '不显示' },
+];
+
+export function resolveEffectiveLineageLineColor(
+  direction: BookWritingDirection,
+  variant: BookLineageTreeVariant,
+  configured?: BookLineageLineColor,
+): BookLineageLineColor {
+  if (configured === 'black' || configured === 'red') return configured;
+  return direction === 'vertical' && variant === 'style_1' ? 'black' : 'red';
+}
+
+export function resolveEffectiveLineagePersonPageRef(
+  direction: BookWritingDirection,
+  variant: BookLineageTreeVariant,
+  configured?: BookLineagePersonPageRef,
+): BookLineagePersonPageRef {
+  if (
+    configured === 'below_arabic' ||
+    configured === 'beside_chinese' ||
+    configured === 'none'
+  ) {
+    return configured;
+  }
+  return direction === 'vertical' && variant === 'style_1'
+    ? 'none'
+    : 'below_arabic';
+}

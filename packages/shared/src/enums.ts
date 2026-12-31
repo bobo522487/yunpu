@@ -378,6 +378,17 @@ export const BOOK_LINEAGE_TREE_VARIANTS = [
 export type BookLineageTreeVariant =
   (typeof BOOK_LINEAGE_TREE_VARIANTS)[number];
 
+export const BOOK_LINEAGE_LINE_COLORS = ["black", "red"] as const;
+export type BookLineageLineColor = (typeof BOOK_LINEAGE_LINE_COLORS)[number];
+
+export const BOOK_LINEAGE_PERSON_PAGE_REFS = [
+  "below_arabic",
+  "beside_chinese",
+  "none",
+] as const;
+export type BookLineagePersonPageRef =
+  (typeof BOOK_LINEAGE_PERSON_PAGE_REFS)[number];
+
 export const BOOK_HEADER_STYLES = [
   "style_1",
   "style_2",

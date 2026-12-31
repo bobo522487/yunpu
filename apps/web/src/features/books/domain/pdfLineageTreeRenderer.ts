@@ -34,7 +34,6 @@ export function drawLineageTreePage(
   const font = getCanvasFontFamily(layout.fontFamily);
   const { persons, title, direction, generationsPerPage, showSpouse } = scene;
   const ink = '#1c1815';
-  const red = '#c81e1e';
 
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
   if (title) {
@@ -58,6 +57,8 @@ export function drawLineageTreePage(
         variant: scene.variant,
         pageNumberStyle: layout.pageNumberStyle,
         showSpouse,
+        lineColor: scene.lineColor,
+        personPageRefMode: scene.personPageRefMode,
       },
       createPdfHorizontalTreeMetrics({
         box,
@@ -81,7 +82,7 @@ export function drawLineageTreePage(
     );
 
     const { variant, canvas, generationPlaques, nodes, segments } = plan;
-    const { colWidth: colW, dotRadius: dotR, refFont } = canvas;
+    const { colWidth: colW, dotRadius: dotR, refFont, strokeColor: lineStroke } = canvas;
 
     for (const plaque of generationPlaques) {
       if (scene.generationTitleBorderStyle) {
@@ -135,7 +136,7 @@ export function drawLineageTreePage(
       }
     }
 
-    ctx.strokeStyle = red;
+    ctx.strokeStyle = lineStroke;
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     for (const seg of segments) {
@@ -172,14 +173,14 @@ export function drawLineageTreePage(
         ctx.restore();
       } else if (node.isFemale) {
         ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = red;
+        ctx.strokeStyle = lineStroke;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(node.dotX, node.y, dotR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else {
-        ctx.fillStyle = red;
+        ctx.fillStyle = lineStroke;
         ctx.beginPath();
         ctx.arc(node.dotX, node.y, dotR, 0, Math.PI * 2);
         ctx.fill();
@@ -201,7 +202,10 @@ export function drawLineageTreePage(
       ctx.font = `${isSpouseNode ? 'italic 400' : '700'} ${node.fittedFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(node.label, node.colCenterX, node.y);
+      const hDisplayLabel = captions.besidePageRef
+        ? `${node.label} ${captions.besidePageRef.label}`
+        : node.label;
+      ctx.fillText(hDisplayLabel, node.colCenterX, node.y);
 
       let subY = node.y + Math.round(node.fittedFont * 0.62);
       if (captions.kinshipNote) {
@@ -329,6 +333,8 @@ export function drawLineageTreePage(
       crossPageBuses: scene.crossPageBuses,
       pageNumberStyle: layout.pageNumberStyle,
       showSpouse,
+      lineColor: scene.lineColor,
+      personPageRefMode: scene.personPageRefMode,
     },
     createPdfVerticalTreeMetrics({
       box,
@@ -355,7 +361,7 @@ export function drawLineageTreePage(
     crossPageBuses,
     prevPageContinuationLines,
   } = plan;
-  const { tierH, dotRadius: dotR, refFont } = canvas;
+  const { tierH, dotRadius: dotR, refFont, strokeColor: lineStroke } = canvas;
   const chartFont = isEulerGrid
     ? getCanvasFontFamily(scene.typography.body.fontFamily)
     : font;
@@ -434,7 +440,17 @@ export function drawLineageTreePage(
         continue;
       }
       ctx.save();
-      if (variantSpec.isDetailed) {
+      if (plan.variant === 'style_1') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.strokeStyle = '#b91c1c';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(badgeX + 2.5, badgeY + 2.5, badgeW - 5, badgeH - 5);
+        ctx.fillStyle = ink;
+      } else if (variantSpec.isDetailed) {
         ctx.fillStyle = '#fdfaf7';
         ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
         ctx.strokeStyle = '#c88c7e';
@@ -468,11 +484,11 @@ export function drawLineageTreePage(
     }
   }
 
-  ctx.strokeStyle = red;
+  ctx.strokeStyle = lineStroke;
   ctx.lineWidth = 1.4;
   for (const conn of connectors) {
     ctx.save();
-    ctx.strokeStyle = conn.isSecondary ? '#7a2e22' : red;
+    ctx.strokeStyle = conn.isSecondary ? '#7a2e22' : lineStroke;
     ctx.lineWidth = 1.4;
     if (
       conn.isSecondary &&
@@ -492,7 +508,7 @@ export function drawLineageTreePage(
 
   for (const bus of crossPageBuses) {
     ctx.save();
-    ctx.strokeStyle = red;
+    ctx.strokeStyle = lineStroke;
     ctx.lineWidth = 1.4;
     if (bus.parentDrop) {
       ctx.beginPath();
@@ -506,7 +522,7 @@ export function drawLineageTreePage(
     ctx.stroke();
     for (const drop of bus.childDrops) {
       ctx.save();
-      ctx.strokeStyle = drop.isSecondary ? '#7a2e22' : red;
+      ctx.strokeStyle = drop.isSecondary ? '#7a2e22' : lineStroke;
       if (
         drop.isSecondary &&
         'setLineDash' in ctx &&
@@ -582,14 +598,14 @@ export function drawLineageTreePage(
           ctx.restore();
         } else if (node.isFemale) {
           ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = red;
+          ctx.strokeStyle = lineStroke;
           ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.arc(node.x, node.dotCenterY, dotR, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         } else {
-          ctx.fillStyle = red;
+          ctx.fillStyle = lineStroke;
           ctx.beginPath();
           ctx.arc(node.x, node.dotCenterY, dotR, 0, Math.PI * 2);
           ctx.fill();
@@ -671,7 +687,34 @@ export function drawLineageTreePage(
       continue;
     }
 
-    if (captions.continuationBack) {
+    if (captions.ancestorLabel) {
+      const ancFont = Math.max(ptToPx(6.5, pxPerMm), refFont);
+      ctx.fillStyle = '#3a332d';
+      ctx.font = `400 ${ancFont}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(captions.ancestorLabel, node.x, node.dotCenterY - dotR - 2);
+    } else if (captions.continuationBackMeta) {
+      const tagY = node.dotCenterY - dotR - 2;
+      ctx.fillStyle = '#3a332d';
+      ctx.font = `400 ${refFont}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(captions.continuationBackMeta.pageTag, node.x, tagY);
+      if (captions.continuationBackMeta.fatherNote) {
+        const stepRef = refFont * 1.1;
+        const noteChars = Array.from(captions.continuationBackMeta.fatherNote);
+        const noteTopY = tagY - refFont - noteChars.length * stepRef;
+        drawVerticalColumn(
+          ctx,
+          captions.continuationBackMeta.fatherNote,
+          node.x,
+          noteTopY + refFont,
+          stepRef,
+          tagY - refFont + 2,
+        );
+      }
+    } else if (captions.continuationBack) {
       const stepRef = refFont * 1.12;
       const backTokens = tokenizeVerticalRegisterText(
         captions.continuationBack.label,
@@ -730,14 +773,14 @@ export function drawLineageTreePage(
       ctx.restore();
     } else if (node.isFemale) {
       ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = red;
+      ctx.strokeStyle = lineStroke;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(node.x, node.dotCenterY, dotR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     } else {
-      ctx.fillStyle = red;
+      ctx.fillStyle = lineStroke;
       ctx.beginPath();
       ctx.arc(node.x, node.dotCenterY, dotR, 0, Math.PI * 2);
       ctx.fill();
@@ -756,6 +799,21 @@ export function drawLineageTreePage(
       node.nameFont * 1.15,
       tierY + tierH - 12,
     );
+
+    if (captions.besidePageRef) {
+      const bFont = Math.max(ptToPx(6.5, pxPerMm), refFont);
+      ctx.fillStyle = '#5c544d';
+      ctx.font = `400 ${bFont}px ${font}`;
+      ctx.textAlign = 'center';
+      drawVerticalColumn(
+        ctx,
+        captions.besidePageRef.label,
+        node.x - Math.round(node.nameFont * 0.85),
+        node.dotCenterY + dotR + bFont + 3,
+        bFont * 1.12,
+        tierY + tierH - 12,
+      );
+    }
 
     if (captions.inlineBriefBio) {
       const briefFont = Math.max(

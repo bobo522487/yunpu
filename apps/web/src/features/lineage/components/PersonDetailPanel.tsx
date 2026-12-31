@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Camera,
   ChevronRight,
@@ -27,16 +27,10 @@ import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
 import { resolveEventDisplayTitle } from '../utils/personEvents';
 import { ChildrenRankModal } from './ChildrenRankModal';
-import {
-  PersonAttributeSubView,
-  resolveAttributeSubViewTitle,
-} from './PersonAttributeSubView';
+import { PersonAttributeSubView } from './PersonAttributeSubView';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import { PersonBasicInfoSection } from './PersonBasicInfoSection';
-import {
-  PersonEventSubView,
-  resolveEventSubViewTitle,
-} from './PersonEventSubView';
+import { PersonEventSubView } from './PersonEventSubView';
 import { PersonEventsSection } from './PersonEventsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
@@ -136,6 +130,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     events,
     aliases,
     attributes,
+    subView,
     family,
     portrait,
     deleteDialog,
@@ -152,16 +147,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const [rankReorderTarget, setRankReorderTarget] = useState<
     'children' | 'siblings' | null
   >(null);
-  const [familySubViewOpen, setFamilySubViewOpen] = useState(false);
 
   const relationTitlesByPersonId = useMemo(
     () => new Map(allPersons.map((p) => [p.id, p.relationTitle])),
     [allPersons],
   );
-
-  useEffect(() => {
-    setFamilySubViewOpen(false);
-  }, [person?.id]);
 
   if (!person) return null;
 
@@ -170,25 +160,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const isSelfBound = Boolean(selfBinding?.isSelfBound);
   const hasMoreMenuActions = !readOnly || Boolean(onAdminBindMember);
 
-  const activeSubViewLabel: string | null = events.editContext
-    ? resolveEventSubViewTitle(events.editContext)
-    : attributes.modalContext
-      ? resolveAttributeSubViewTitle(attributes.modalContext)
-      : familySubViewOpen
-        ? '家庭成员'
-        : null;
-
-  const handleReturnToRoot = () => {
-    setFamilySubViewOpen(false);
-    events.closeEdit();
-    attributes.closeModal();
-  };
-
-  const openFamilySubView = () => {
-    events.closeEdit();
-    attributes.closeModal();
-    setFamilySubViewOpen(true);
-  };
+  const activeSubViewLabel = subView.title;
 
   const familyCount = family.model?.totalMemberCount ?? 0;
   const showFamilySection = Boolean(
@@ -216,7 +188,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               <button
                 type="button"
                 data-testid="person-inspector-breadcrumb-root"
-                onClick={handleReturnToRoot}
+                onClick={subView.close}
                 className="font-medium text-[#4A5268] dark:text-muted-foreground hover:text-[#1F293A] dark:hover:text-foreground truncate cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
               >
                 {header.displayName}
@@ -391,11 +363,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               </p>
             </div>
           </div>
-        ) : events.editContext ? (
+        ) : subView.active.kind === 'event' ? (
           <div className="p-3">
             <PersonEventSubView
               projectId={projectId}
-              context={events.editContext}
+              context={subView.active.context}
               personDisplayName={events.targetDisplayName}
               targetPerson={events.targetPerson}
               allPersons={allPersons}
@@ -403,17 +375,17 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               personMediaItems={personDetail.mediaItems}
               onPersonMediaChanged={() => void personDetail.retryMedia()}
               errorMessage={mutationError}
-              onClose={events.closeEdit}
+              onClose={subView.close}
               onSubmit={events.submit}
               onDelete={events.remove}
             />
           </div>
-        ) : attributes.modalContext ? (
+        ) : subView.active.kind === 'attribute' ? (
           <div className="p-3">
             <PersonAttributeSubView
-              context={attributes.modalContext}
+              context={subView.active.context}
               actionError={mutationError}
-              onClose={attributes.closeModal}
+              onClose={subView.close}
               onSaveAlias={aliases.save}
               onDeleteAlias={aliases.remove}
               onCreateAttribute={attributes.create}
@@ -421,7 +393,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               onDeleteAttribute={attributes.remove}
             />
           </div>
-        ) : familySubViewOpen && family.model ? (
+        ) : subView.active.kind === 'family' && family.model ? (
           <div data-testid="person-family-subview" className="p-3">
             <PersonFamilySection
               key={person.id}
@@ -628,7 +600,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         familyCount > 0 ? `共 ${familyCount} 位` : '暂无家庭成员'
                       }
                       ariaLabel="查看与编辑家庭成员"
-                      onClick={openFamilySubView}
+                      onClick={subView.openFamily}
                     />
                   </InspectorPropertyRow>
                 </InspectorSection>

@@ -65,7 +65,13 @@ import {
   resolveTocPageNumberStyle,
   TOC_INDENT_OPTIONS_MM,
 } from '../domain/bookTypesettingSpec';
-import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
+import { BookLayoutSettingsProvider } from './layout-settings/BookLayoutSettingsContext';
+import {
+  BookIndexTableLayoutSection,
+  BookLineageTableLayoutSection,
+  BookLineageTreeLayoutSection,
+  BookTypographySection,
+} from './layout-settings/BookLayoutSettingsSections';
 import { CustomPageMarginsDialog } from './CustomPageMarginsDialog';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 import {
@@ -853,14 +859,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </InspectorPropertyRow>
           </InspectorSection>
 
-          <BookLayoutSettingsPanel
-            embedded
-            sharedOnly
-            visibleSections={['style']}
-            book={panelBook}
-            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
-            disabled={isDisabled}
-          />
+          <BookTypographySection />
 
           <CustomPageMarginsDialog
             open={marginDialogOpen}
@@ -877,14 +876,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
       )}
 
       {mode === 'style' && (
-        <BookLayoutSettingsPanel
-          embedded
-          sharedOnly
-          visibleSections={['style']}
-          book={panelBook}
-          onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
-          disabled={isDisabled}
-        />
+        <BookTypographySection />
       )}
 
       {mode === 'toc' && (
@@ -1184,14 +1176,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </InspectorPropertyRow>
           </InspectorSection>
 
-          <BookLayoutSettingsPanel
-            embedded
-            sharedOnly
-            visibleSections={['index']}
-            book={panelBook}
-            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
-            disabled={isDisabled}
-          />
+          <BookIndexTableLayoutSection />
         </>
       )}
 
@@ -1334,14 +1319,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </InspectorPropertyRow>
           </InspectorSection>
 
-          <BookLayoutSettingsPanel
-            embedded
-            sharedOnly
-            visibleSections={['lineage_tree']}
-            book={panelBook}
-            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
-            disabled={isDisabled}
-          />
+          <BookLineageTreeLayoutSection />
         </>
       )}
 
@@ -1463,23 +1441,28 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </InspectorPropertyRow>
           </InspectorSection>
 
-          <BookLayoutSettingsPanel
-            embedded
-            sharedOnly
-            visibleSections={['lineage_table']}
-            book={panelBook}
-            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
-            disabled={isDisabled}
-          />
+          <BookLineageTableLayoutSection />
         </>
       )}
     </div>
   );
 
+  const wrappedContent = (
+    <BookLayoutSettingsProvider
+      embedded
+      sharedOnly
+      book={panelBook}
+      onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
+      disabled={isDisabled}
+    >
+      {content}
+    </BookLayoutSettingsProvider>
+  );
+
   // `global` / `frameless` 嵌入在外部滚动容器内，无需再套内层滚动容器
   if (mode === 'global' || frameless) {
     return (
-      <div data-testid="book-context-family-style-editor">{content}</div>
+      <div data-testid="book-context-family-style-editor">{wrappedContent}</div>
     );
   }
 
@@ -1488,7 +1471,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
       data-testid="book-context-family-style-editor"
       className="flex-1 min-h-0 overflow-y-auto px-4 py-4 pb-16 bg-white dark:bg-background"
     >
-      {content}
+      {wrappedContent}
     </div>
   );
 };

@@ -24,10 +24,16 @@ import {
   BookInspectorDrillProvider,
   useBookInspectorDrill,
 } from '../components/BookInspectorDrillContext';
+import { BookLayoutSettingsProvider } from '../components/layout-settings/BookLayoutSettingsContext';
 import {
-  BookLayoutSettingsPanel,
-  type LayoutSettingsTab,
-} from '../components/BookLayoutSettingsPanel';
+  BookGeneralLayoutSection,
+  BookIndexTableLayoutSection,
+  BookLineageTableLayoutSection,
+  BookLineageTreeLayoutSection,
+  BookPresetStyleSection,
+  BookTypographySection,
+} from '../components/layout-settings/BookLayoutSettingsSections';
+import type { LayoutSettingsTab } from '../components/layout-settings/layoutSettingsOptions';
 import { BookWorkspaceMobileBar } from '../components/BookWorkspaceTopBar';
 import { useBookChecklistWidth } from '../hooks/useBookChecklistWidth';
 import { useBookEditPaneWidth } from '../hooks/useBookEditPaneWidth';
@@ -815,9 +821,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           </InspectorSection>
 
           {isFamily && (
-            <BookLayoutSettingsPanel
+            <BookLayoutSettingsProvider
               embedded
-              visibleSections={['preset', 'general', 'style']}
               book={previewBook}
               onSelectPreset={handleSelectPreset}
               volumeNo={effectiveVolumeNo}
@@ -825,7 +830,13 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               onSectionInteract={handleLayoutSectionInteract}
               onLayoutPatch={handleLayoutPanelPatch}
               disabled={!canEdit}
-            />
+            >
+              <div className="flex flex-col gap-5">
+                <BookPresetStyleSection />
+                <BookGeneralLayoutSection showStartPageNo />
+                <BookTypographySection />
+              </div>
+            </BookLayoutSettingsProvider>
           )}
         </div>
       )}
@@ -868,9 +879,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           data-testid={`${scopePrefix}-settings-section-${effectiveSection}`}
           className="pb-6"
         >
-          <BookLayoutSettingsPanel
+          <BookLayoutSettingsProvider
             embedded
-            visibleSections={[effectiveSection]}
             hideLineageOutputToggles={!isFamily}
             book={previewBook}
             onLayoutPatch={handleLayoutPanelPatch}
@@ -879,7 +889,17 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
             initialDialog={initialLayoutDialog}
             onInitialDialogConsumed={onLayoutDialogConsumed}
             disabled={!canEdit}
-          />
+          >
+            <div className="flex flex-col gap-5">
+              {effectiveSection === 'index' && <BookIndexTableLayoutSection />}
+              {effectiveSection === 'lineage_tree' && (
+                <BookLineageTreeLayoutSection />
+              )}
+              {effectiveSection === 'lineage_table' && (
+                <BookLineageTableLayoutSection />
+              )}
+            </div>
+          </BookLayoutSettingsProvider>
         </section>
       )}
     </>

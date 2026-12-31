@@ -82,7 +82,7 @@ describe('PersonVitalsSection', () => {
     const payload = onSave.mock.calls[0]?.[0];
     expect(payload.person.surname).toBe('陈');
     expect(payload.person.generationWord).toBeUndefined();
-    expect(payload.names?.update?.[0]?.displayName).toBe('陈仲温');
+    expect(payload.names?.update?.[0]?.value).toBe('陈仲温');
     await expect
       .element(screen.getByTestId('vital-name-display'))
       .toBeVisible();
@@ -127,9 +127,7 @@ describe('PersonVitalsSection', () => {
     await userEvent.click(screen.getByTestId('outside-focus-target'));
 
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.calls[0]?.[0].names?.update?.[0]?.displayName).toBe(
-      '陈叔温',
-    );
+    expect(onSave.mock.calls[0]?.[0].names?.update?.[0]?.value).toBe('陈叔温');
     await expect
       .element(screen.getByTestId('vital-name-display'))
       .toBeVisible();

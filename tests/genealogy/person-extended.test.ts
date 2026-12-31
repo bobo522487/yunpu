@@ -492,15 +492,23 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     expect(burialRes.status).toBe(200);
     version = (burialRes.data?.person as { version: number }).version;
 
-    // ADR-0148 (migration 0084): 仅锁 birth / death 单例唯一索引，允许同一人物多条 burial 记录
+    // ADR-0228: API 层校验 burial 单条唯一（409），DB 唯一索引仍仅锁 birth/death 保护存量数据；迁葬使用独立 reburial 类型
     const dupBurial = await updatePersonAggregate(cookie, projectId, personId, {
       version,
       events: {
-        create: [{ type: "burial", description: "迁葬记录" }],
+        create: [{ type: "burial", description: "重复安葬" }],
       },
     });
-    expect(dupBurial.status).toBe(200);
-    version = (dupBurial.data?.person as { version: number }).version;
+    expect(dupBurial.status).toBe(409);
+
+    const reburialRes = await updatePersonAggregate(cookie, projectId, personId, {
+      version,
+      events: {
+        create: [{ type: "reburial", description: "迁葬记录" }],
+      },
+    });
+    expect(reburialRes.status).toBe(200);
+    version = (reburialRes.data?.person as { version: number }).version;
 
     const deathEvRes = await updatePersonAggregate(
       cookie,

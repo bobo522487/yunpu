@@ -12,16 +12,12 @@ import {
 import type { PersonGender } from '../types';
 import { composeDisplayName } from '../utils/nameUtils';
 import {
-  getPersonDateDisplay,
   getPersonGender,
   getPersonGivenName,
-  getPersonPlaceDisplay,
-  getPersonVitalEvent,
   resolvePersonDisplayName,
 } from '../utils/personDisplay';
 import {
   INSPECTOR_INPUT_CLASS,
-  InspectorDrillButton,
   InspectorPropertyRow,
   InspectorSection,
   InspectorSegmentedControl,
@@ -34,9 +30,6 @@ interface PersonVitalsSectionProps {
   onSaveVitalMutation: (
     mutation: PersonAggregateMutation,
   ) => Promise<boolean> | void;
-  onEditBirth: () => void;
-  onEditDeath: () => void;
-  onEditBurial: () => void;
   readOnly?: boolean;
 }
 
@@ -52,14 +45,6 @@ const LIVING_OPTIONS: ReadonlyArray<{ value: LivingStatus; label: string }> = [
   { value: 'deceased', label: '已故' },
 ];
 
-function formatEventSummary(
-  dateText: string,
-  placeText: string,
-  descText: string,
-): string {
-  return [dateText, placeText, descText].filter(Boolean).join(' · ');
-}
-
 /**
  * NocoDB 风格「基本资料」扁平属性分组（ADR-0198）：
  * - 姓名默认合并展示，点击原地展开「姓氏」「名字」两框，失焦离开整体或回车保存收起，Escape 回滚；
@@ -72,9 +57,6 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
   clanSurname = '',
   graphIndex,
   onSaveVitalMutation,
-  onEditBirth,
-  onEditDeath,
-  onEditBurial,
   readOnly = false,
 }) => {
   const surnameId = useId();
@@ -218,27 +200,6 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
     }
   };
 
-  const birthEv = getPersonVitalEvent(person, 'birth');
-  const birthSummary = formatEventSummary(
-    getPersonDateDisplay(person, 'birth').trim(),
-    getPersonPlaceDisplay(person, 'birth').trim(),
-    birthEv?.description?.trim() || '',
-  );
-
-  const deathEv = getPersonVitalEvent(person, 'death');
-  const deathSummary = formatEventSummary(
-    getPersonDateDisplay(person, 'death').trim(),
-    getPersonPlaceDisplay(person, 'death').trim(),
-    deathEv?.cause?.trim() || deathEv?.description?.trim() || '',
-  );
-
-  const burialEv = getPersonVitalEvent(person, 'burial');
-  const burialSummary = formatEventSummary(
-    getPersonDateDisplay(person, 'burial').trim(),
-    getPersonPlaceDisplay(person, 'burial').trim(),
-    burialEv?.description?.trim() || '',
-  );
-
   return (
     <InspectorSection testId="section-vitals" title="基本资料">
       {isEditingName ? (
@@ -329,42 +290,6 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
         />
       </InspectorPropertyRow>
 
-      <InspectorPropertyRow label="出生">
-        <InspectorDrillButton
-          testId="vital-cell-birth"
-          value={birthSummary}
-          placeholder="未填写"
-          ariaLabel="编辑出生信息"
-          readOnly={readOnly}
-          onClick={onEditBirth}
-        />
-      </InspectorPropertyRow>
-
-      {!person.isLiving && (
-        <>
-          <InspectorPropertyRow label="死亡">
-            <InspectorDrillButton
-              testId="vital-cell-death"
-              value={deathSummary}
-              placeholder="未填写"
-              ariaLabel="编辑死亡信息"
-              readOnly={readOnly}
-              onClick={onEditDeath}
-            />
-          </InspectorPropertyRow>
-
-          <InspectorPropertyRow label="安葬">
-            <InspectorDrillButton
-              testId="vital-cell-burial"
-              value={burialSummary}
-              placeholder="未填写"
-              ariaLabel="编辑安葬信息"
-              readOnly={readOnly}
-              onClick={onEditBurial}
-            />
-          </InspectorPropertyRow>
-        </>
-      )}
     </InspectorSection>
   );
 };

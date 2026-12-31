@@ -288,8 +288,8 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
 
 });
 
-describe('buildPersonDetailSections (ADR-0091)', () => {
-  test('filters out birth/death/burial vital events and aggregates aliases, attributes, and non-vital events', () => {
+describe('buildPersonDetailSections (ADR-0091 / ADR-0233)', () => {
+  test('includes birth/death/burial in life events for deceased persons and aggregates aliases and attributes', () => {
     const result = buildPersonDetailSections({
       aliases: [{ id: 'a1', type: 'courtesy', surname: '陈', name: '子明' }],
       personalEvents: [
@@ -326,6 +326,17 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
           structuredPlace: null,
           sortOrder: 2,
         },
+        {
+          id: 'e-burial',
+          eventType: 'burial',
+          sourceId: 'e-burial',
+          targetPersonId: 'per-1',
+          title: '安葬',
+          yearLabel: '1995',
+          structuredDate: makeGregorianYear(1995),
+          structuredPlace: null,
+          sortOrder: 3,
+        },
       ],
       familyModel: null,
       attributes: [
@@ -346,6 +357,7 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
         },
       ],
       personBirthYear: 1920,
+      isLiving: false,
     });
 
     assert.equal(result.aliases.length, 1);
@@ -353,49 +365,58 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
     assert.equal(result.basicInfoCount, 2);
     assert.deepEqual(
       result.events.map((e) => e.id),
-      ['e-edu'],
+      ['e-birth', 'e-edu', 'e-death', 'e-burial'],
     );
-    assert.equal(result.totalCount, 3);
+    assert.equal(result.totalCount, 6);
   });
 
-  test('filters primary burial shown in vitals while preserving additional burial records (e.g. reburial) in events', () => {
+  test('hides death and burial events while preserving birth and non-deceased events when isLiving is true', () => {
     const result = buildPersonDetailSections({
       aliases: [],
       personalEvents: [
         {
-          id: 'e-burial-1',
-          eventType: 'burial',
-          sourceId: 'e-burial-1',
+          id: 'e-birth',
+          eventType: 'birth',
+          sourceId: 'e-birth',
           targetPersonId: 'per-1',
-          title: '安葬',
-          yearLabel: '1995',
-          structuredDate: makeGregorianYear(1995),
+          title: '出生',
+          yearLabel: '1990',
+          structuredDate: makeGregorianYear(1990),
           structuredPlace: null,
-          detailText: '初葬老山',
           sortOrder: 0,
         },
         {
-          id: 'e-burial-2',
+          id: 'e-death',
+          eventType: 'death',
+          sourceId: 'e-death',
+          targetPersonId: 'per-1',
+          title: '去世',
+          yearLabel: '2020',
+          structuredDate: makeGregorianYear(2020),
+          structuredPlace: null,
+          sortOrder: 1,
+        },
+        {
+          id: 'e-burial',
           eventType: 'burial',
-          sourceId: 'e-burial-2',
+          sourceId: 'e-burial',
           targetPersonId: 'per-1',
           title: '安葬',
-          yearLabel: '2010',
-          structuredDate: makeGregorianYear(2010),
+          yearLabel: '2020',
+          structuredDate: makeGregorianYear(2020),
           structuredPlace: null,
-          detailText: '迁葬新陵',
-          sortOrder: 1,
+          sortOrder: 2,
         },
       ],
       familyModel: null,
       attributes: [],
-      personBirthYear: 1920,
-      primaryBurialEventId: 'e-burial-1',
+      personBirthYear: 1990,
+      isLiving: true,
     });
 
     assert.deepEqual(
       result.events.map((e) => e.id),
-      ['e-burial-2'],
+      ['e-birth'],
     );
   });
 });

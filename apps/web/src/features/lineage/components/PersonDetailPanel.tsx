@@ -91,12 +91,12 @@ interface PersonDetailPanelProps {
 }
 
 /**
- * NocoDB 风格扁平人物属性检查器（ADR-0198）：
+ * NocoDB 风格扁平人物属性检查器（ADR-0198 / ADR-0233）：
  * - 固定 40px 单行面包屑顶栏（一级人名 / 二级下钻路径 + 定位 / ⋮ 更多 / 关闭）；
  * - 顶部随内容滚动的无标题身份摘要块（1px 底部分割线，无性别彩条）；
  * - 纯白底面上以 gap-5（20px）平铺 6 个无框无折叠分组：
- *   基本资料 → 详细资料 → 事件 → 家庭成员（下钻入口）→ 传记 → 照片；
- * - 出生/死亡/安葬、详细资料、事件、家庭成员均在面板内以面包屑方式下钻编辑。
+ *   基本资料 → 详细资料 → 生平事件 → 家庭成员（下钻入口）→ 传记 → 照片；
+ * - 详细资料、生平事件（含出生/去世/安葬）、家庭成员均在面板内以面包屑方式下钻编辑。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -133,7 +133,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     header,
     detailSections,
     biography,
-    vitals,
     events,
     aliases,
     attributes,
@@ -398,6 +397,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               projectId={projectId}
               context={events.editContext}
               personDisplayName={events.targetDisplayName}
+              targetPerson={events.targetPerson}
               allPersons={allPersons}
               spouseOptions={events.spouseOptions}
               personMediaItems={personDetail.mediaItems}
@@ -586,7 +586,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 </div>
               )}
 
-              {/* 1. 基本资料（行内直编 + 分段控件 + 生卒葬下钻） */}
+              {/* 1. 基本资料（行内直编 + 分段控件） */}
               <PersonVitalsSection
                 readOnly={readOnly}
                 person={person}
@@ -595,9 +595,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 onSaveVitalMutation={(mutation) =>
                   onUpdatePersonAggregate(person.id, mutation)
                 }
-                onEditBirth={vitals.openBirthEvent}
-                onEditDeath={vitals.openDeathEvent}
-                onEditBurial={vitals.openBurialEvent}
               />
 
               {/* 2. 详细资料（称谓 + 属性，点击下钻） */}
@@ -610,11 +607,13 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 onEditAttribute={attributes.openEdit}
               />
 
-              {/* 3. 事件（点击下钻） */}
+              {/* 3. 生平事件（生卒葬 + 个人与夫妻事件，点击下钻） */}
               <PersonEventsSection
                 readOnly={readOnly}
+                isLiving={Boolean(person.isLiving)}
                 events={detailSections.events}
                 onCreateEvent={events.openCreate}
+                onCreateLifecycleEvent={events.openCreateLifecycle}
                 onEditPersonalEvent={events.openEditPersonal}
                 onEditCoupleEvent={events.openEditCouple}
               />

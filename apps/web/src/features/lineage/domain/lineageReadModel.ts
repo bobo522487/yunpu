@@ -19,6 +19,7 @@ import {
 } from '../utils/personDisplay';
 import {
   buildPersonalEvents,
+  DECEASED_ONLY_EVENT_TYPES,
   getFactComparableDateKey,
   PERSONAL_TYPE_RANK,
   sortUnifiedFacts,
@@ -138,8 +139,8 @@ function dedupeYearOnlyDate(
 }
 
 /**
- * 人物详情 [基本资料]（名号 + 属性）与 [事件]（非生卒葬个人与夫妻事件）数据投影（ADR-0091）：
- * 严格过滤已提升至 [重要资料] 的 birth / death / burial，避免重复展示。
+ * 人物详情 [详细资料]（名号 + 属性）与 [生平事件]（含生/卒/葬在内的全部个人与夫妻事件）数据投影（ADR-0091 / ADR-0233）：
+ * 在世状态隐藏「去世 / 安葬」，已故状态完整展示生/卒/葬与其他生平事件。
  */
 export function buildPersonDetailSections(params: {
   aliases: readonly PersonAliasRecord[];
@@ -147,7 +148,7 @@ export function buildPersonDetailSections(params: {
   familyModel: PersonFamilyModel | null;
   attributes: readonly PersonAttributeDto[];
   personBirthYear?: number | null;
-  primaryBurialEventId?: string | null;
+  isLiving?: boolean;
 }): PersonDetailSections {
   const {
     aliases,
@@ -155,7 +156,7 @@ export function buildPersonDetailSections(params: {
     familyModel,
     attributes,
     personBirthYear = null,
-    primaryBurialEventId,
+    isLiving = false,
   } = params;
 
   const aliasItems: BasicInfoAliasItem[] = aliases.map((raw, index) => ({
@@ -218,22 +219,8 @@ export function buildPersonDetailSections(params: {
     }
   }
 
-  let skippedImplicitPrimaryBurial = false;
   for (const ev of personalEvents) {
-    if (VITAL_EVENT_TYPES.has(ev.eventType)) continue;
-    if (ev.eventType === 'burial') {
-      if (primaryBurialEventId !== undefined) {
-        if (
-          primaryBurialEventId &&
-          (ev.sourceId === primaryBurialEventId || ev.id === primaryBurialEventId)
-        ) {
-          continue;
-        }
-      } else if (!skippedImplicitPrimaryBurial) {
-        skippedImplicitPrimaryBurial = true;
-        continue;
-      }
-    }
+    if (isLiving && DECEASED_ONLY_EVENT_TYPES.has(ev.eventType)) continue;
     const evYear = extractGregorianYear(ev.structuredDate);
     const evYearText = evYear !== null ? String(evYear) : '—';
     const evDateKey = getFactComparableDateKey(ev.structuredDate);
@@ -472,14 +459,13 @@ export function createLineageReadModel(
       const personBirthYear =
         extractGregorianYear(birthEv?.structuredDate) ??
         (typeof person.birthYear === 'number' ? person.birthYear : null);
-      const primaryBurialEventId = getPersonVitalEvent(person, 'burial')?.id ?? null;
       return buildPersonDetailSections({
         aliases: getPersonAliasItems(person),
         personalEvents: getPersonalEvents(personId),
         familyModel: getFamilyUnits(personId),
         attributes,
         personBirthYear,
-        primaryBurialEventId,
+        isLiving: Boolean(person.isLiving),
       });
     },
   };

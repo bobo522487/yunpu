@@ -6,6 +6,8 @@ import { normalizeEventType } from './personDisplay.ts';
 import {
   buildEventDeleteMutation,
   buildEventSaveMutation,
+  collectExistingSingletonEventTypes,
+  findDuplicateSingletonEvent,
   getEventFieldVisibility,
   buildEventTypeGroups,
   PERSONAL_TYPE_RANK,
@@ -96,6 +98,8 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     assert.deepEqual(
       createGroups[0]!.options.map((o) => [o.value, o.label]),
       [
+        ['birth', '出生'],
+        ['death', '去世'],
         ['burial', '安葬'],
         ['reburial', '迁葬'],
         ['cremation', '火葬'],
@@ -167,8 +171,8 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
       ['生命周期', '个人经历']
     );
     const editLifeValues = editPersonalGroups[0]!.options.map((o) => o.value);
-    assert.equal(editLifeValues.includes('birth'), false);
-    assert.equal(editLifeValues.includes('death'), false);
+    assert.equal(editLifeValues.includes('birth'), true);
+    assert.equal(editLifeValues.includes('death'), true);
     assert.equal(editLifeValues.includes('burial'), true);
     assert.equal(
       editPersonalGroups[1]!.options.some((o) => o.value === 'graduation' && o.label === '毕业'),
@@ -231,10 +235,12 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         desc: e.detailText ?? null,
       })),
       [
+        { id: 'e-birth', type: 'birth', title: '出生', ageLabel: null, desc: '出生' },
         { id: 'e-edu', type: 'education', title: '教育', ageLabel: '年龄 18', desc: '毕业于贵州大学' },
         { id: 'e-degree', type: 'degree', title: '学位', ageLabel: '年龄 22', desc: '工学学士' },
         { id: 'e-military', type: 'military_service', title: '兵役', ageLabel: '年龄 23', desc: '入伍服役' },
         { id: 'e-career', type: 'career', title: '职业', ageLabel: '年龄 28', desc: '任工程师' },
+        { id: 'e-death', type: 'death', title: '去世', ageLabel: '年龄 70', desc: '去世' },
         { id: 'e-burial', type: 'burial', title: '安葬', ageLabel: '年龄 70', desc: '安葬于南山' },
         { id: 'e-undated-1', type: 'residence', title: '迁居', ageLabel: null, desc: '迁居贵阳' },
         { id: 'e-custom', type: 'other', title: '修谱', ageLabel: null, desc: '主修三修族谱' },
@@ -261,6 +267,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
       list.map((e) => ({ id: e.sourceId, ageLabel: e.ageLabel ?? null })),
       [
         { id: 'e-before-birth', ageLabel: null },
+        { id: 'e-birth', ageLabel: null },
         { id: 'e-edu', ageLabel: '年龄 25' },
         { id: 'e-career', ageLabel: '年龄 25' },
         { id: 'e-res', ageLabel: '年龄 25' },
@@ -616,5 +623,83 @@ describe('ADR-0158: 13 类事件字段矩阵与 place/cause/agency 持久化', (
     assert.equal(mutation.events?.create?.[0]?.agency, '贵州移动公司');
     assert.equal(mutation.events?.create?.[0]?.source, '民国二十四年老谱卷三');
     assert.equal(mutation.events?.create?.[0]?.description, '任技术总监');
+  });
+});
+
+describe('ADR-0233: 生/卒/葬单条防重与迁葬独立', () => {
+  test('collectExistingSingletonEventTypes 与 findDuplicateSingletonEvent 仅约束 birth/death/burial，不影响 reburial', () => {
+    const person = makePerson('p-233', '陈明远', {
+      isLiving: false,
+      events: [
+        makeEventDto({ id: 'ev-b', type: 'birth' }),
+        makeEventDto({ id: 'ev-bur', type: 'burial', place: '老山' }),
+        makeEventDto({ id: 'ev-rebur', type: 'reburial', place: '新陵' }),
+      ],
+    });
+
+    const existing = collectExistingSingletonEventTypes(person);
+    assert.deepEqual(Array.from(existing).sort(), ['birth', 'burial']);
+    assert.equal(findDuplicateSingletonEvent(person, 'burial')?.id, 'ev-bur');
+    assert.equal(findDuplicateSingletonEvent(person, 'burial', 'ev-bur'), undefined);
+    assert.equal(findDuplicateSingletonEvent(person, 'death'), undefined);
+    assert.equal(findDuplicateSingletonEvent(person, 'reburial'), undefined);
+  });
+
+  test('buildEventSaveMutation 对已有 burial 的新增改为更新，对 reburial 保持独立新建', () => {
+    const person = makePerson('p-233-2', '陈明远', {
+      isLiving: false,
+      events: [makeEventDto({ id: 'ev-bur', type: 'burial', place: '老山' })],
+    });
+
+    const burialMutation = buildEventSaveMutation(
+      person,
+      {
+        type: 'burial',
+        structuredDate: null,
+        place: '南山',
+        structuredPlace: null,
+        description: '',
+      },
+      {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: person.id,
+        initialEvent: {
+          type: 'burial',
+          structuredDate: null,
+          place: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.equal(burialMutation.events?.update?.[0]?.id, 'ev-bur');
+    assert.equal(burialMutation.events?.create, undefined);
+
+    const reburialMutation = buildEventSaveMutation(
+      person,
+      {
+        type: 'reburial',
+        structuredDate: null,
+        place: '新陵',
+        structuredPlace: null,
+        description: '迁葬',
+      },
+      {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: person.id,
+        initialEvent: {
+          type: '',
+          structuredDate: null,
+          place: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.equal(reburialMutation.events?.create?.[0]?.type, 'reburial');
   });
 });

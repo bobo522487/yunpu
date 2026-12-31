@@ -38,16 +38,13 @@ function makePerson(overrides: Partial<PersonDto> = {}): PersonDto {
 }
 
 describe('PersonVitalsSection', () => {
-  it('默认仅显示合并姓名且隐藏字辈，点击展开姓氏/名字，框间切换不触发保存，回车保存并收起', async () => {
+  it('默认仅显示合并姓名、隐藏字辈且不包含生卒葬行，点击展开姓氏/名字，框间切换不触发保存，回车保存并收起', async () => {
     const onSave = vi.fn().mockResolvedValue(true);
     const screen = await render(
       <PersonVitalsSection
-        person={makePerson()}
+        person={makePerson({ isLiving: false })}
         clanSurname="陈"
         onSaveVitalMutation={onSave}
-        onEditBirth={vi.fn()}
-        onEditDeath={vi.fn()}
-        onEditBurial={vi.fn()}
       />,
     );
 
@@ -59,6 +56,15 @@ describe('PersonVitalsSection', () => {
       .not.toBeInTheDocument();
     await expect
       .element(screen.getByTestId('vital-input-generation-word'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId('vital-cell-birth'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId('vital-cell-death'))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId('vital-cell-burial'))
       .not.toBeInTheDocument();
 
     await userEvent.click(display);
@@ -96,9 +102,6 @@ describe('PersonVitalsSection', () => {
           person={makePerson()}
           clanSurname="陈"
           onSaveVitalMutation={onSave}
-          onEditBirth={vi.fn()}
-          onEditDeath={vi.fn()}
-          onEditBurial={vi.fn()}
         />
         <button type="button" data-testid="outside-focus-target">
           outside
@@ -140,9 +143,6 @@ describe('PersonVitalsSection', () => {
         person={makePerson({ sex: 'unknown' })}
         clanSurname="陈"
         onSaveVitalMutation={onSave}
-        onEditBirth={vi.fn()}
-        onEditDeath={vi.fn()}
-        onEditBurial={vi.fn()}
       />,
     );
 

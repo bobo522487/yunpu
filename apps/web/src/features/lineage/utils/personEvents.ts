@@ -1,6 +1,8 @@
 import {
   buildCoreEventTypeGroups,
+  DECEASED_ONLY_EVENT_TYPES,
   EVENT_TYPE_LABELS as CORE_EVENT_TYPE_LABELS,
+  SINGLETON_LIFECYCLE_EVENT_TYPES,
   getEventFieldVisibility as coreGetEventFieldVisibility,
   getEventLifecycleBand as coreGetEventLifecycleBand,
   PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
@@ -116,10 +118,49 @@ export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
  * 构建事件类型三大分类（生命周期 / 个人经历 / 家庭事件），
  * 复用 @yunpu/genealogy-core 单一真相源（ADR-0148）。
  */
+export { DECEASED_ONLY_EVENT_TYPES, SINGLETON_LIFECYCLE_EVENT_TYPES };
+
+/** 收集族人已录入的单条生命周期事件类型（birth / death / burial），用于新增选择器禁用与保存前查重。 */
+export function collectExistingSingletonEventTypes(
+  person: PersonDto | null | undefined,
+): Set<PersonEventType> {
+  const result = new Set<PersonEventType>();
+  for (const ev of person?.events ?? []) {
+    if (ev.relationId) continue;
+    const evType = normalizeEventType(ev.type);
+    if (SINGLETON_LIFECYCLE_EVENT_TYPES.has(evType)) {
+      result.add(evType);
+    }
+  }
+  return result;
+}
+
+/** 保存前查重：返回同族人已存在的同类单条生命周期事件（排除当前正在编辑的事件自身）。 */
+export function findDuplicateSingletonEvent(
+  person: PersonDto | null | undefined,
+  type: PersonEventType,
+  editingEventId?: string | null,
+) {
+  if (!SINGLETON_LIFECYCLE_EVENT_TYPES.has(type)) {
+    return undefined;
+  }
+  return (person?.events ?? []).find(
+    (ev) =>
+      !ev.relationId &&
+      normalizeEventType(ev.type) === type &&
+      ev.id !== editingEventId,
+  );
+}
+
 export function buildEventTypeGroups(params: {
   mode: 'create' | 'edit';
   isEditingCouple: boolean;
   hasSpouses: boolean;
+  includeVitals?: boolean;
+  isLiving?: boolean;
+  existingSingletonTypes?:
+    | ReadonlyArray<PersonEventType>
+    | ReadonlySet<PersonEventType>;
   currentType?: PersonEventType | '';
 }): EventTypeGroup[] {
   return buildCoreEventTypeGroups({
@@ -127,6 +168,9 @@ export function buildEventTypeGroups(params: {
     isEditingCouple: params.isEditingCouple,
     hasSpouses: params.hasSpouses,
     includeCouple: true,
+    includeVitals: params.includeVitals ?? true,
+    isLiving: params.isLiving ?? false,
+    existingSingletonTypes: params.existingSingletonTypes,
     currentType: params.currentType,
   });
 }
@@ -221,6 +265,8 @@ export interface PersonalEventItem {
 }
 
 const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
+  'birth',
+  'death',
   'adoption',
   'education',
   'graduation',
@@ -305,7 +351,7 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
           evYear !== null
             ? String(evYear)
             : extractYearDisplay(ev.structuredDate) || title,
-        ageLabel: computeAgeLabel(birthYear, evYear),
+        ageLabel: evType === 'birth' ? undefined : computeAgeLabel(birthYear, evYear),
         title,
         dateText: evDateText || undefined,
         structuredDate: ev.structuredDate ?? null,
@@ -361,14 +407,16 @@ export function buildEventSaveMutation(
   const relationId = nonEmptyOrUndefined(
     payload.relationId ?? context.initialEvent.relationId,
   );
-  const existingByVital =
-    normalizedType === 'birth' || normalizedType === 'death'
+  const existingBySingleton =
+    normalizedType === 'birth' ||
+    normalizedType === 'death' ||
+    normalizedType === 'burial'
       ? getPersonVitalEvent(targetPerson, normalizedType)
       : undefined;
   const targetEventId =
     context.mode === 'edit'
-      ? (context.sourceId ?? existingByVital?.id)
-      : existingByVital?.id;
+      ? (context.sourceId ?? existingBySingleton?.id)
+      : existingBySingleton?.id;
 
   // 状态弹窗切回「在世」：原子置回 isLiving=true、清空 deathYear 并删除去世事件
   if (normalizedType === 'death' && payload.isLiving === true) {

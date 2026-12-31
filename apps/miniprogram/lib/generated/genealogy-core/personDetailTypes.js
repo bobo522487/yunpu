@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ATTRIBUTE_KIND_LABELS = exports.COUPLE_TIMELINE_TYPES = exports.PERSONAL_TIMELINE_TYPES = exports.PERSONAL_TYPE_RANK = exports.COMPAT_EVENT_TYPES = exports.EVENT_TYPE_LABELS = exports.PARENT_CHILD_RELATION_LABELS = exports.PARENT_CHILD_RELATION_OPTIONS = void 0;
+exports.ATTRIBUTE_KIND_LABELS = exports.COUPLE_TIMELINE_TYPES = exports.PERSONAL_TIMELINE_TYPES = exports.PERSONAL_TYPE_RANK = exports.DECEASED_ONLY_EVENT_TYPES = exports.SINGLETON_LIFECYCLE_EVENT_TYPES = exports.COMPAT_EVENT_TYPES = exports.EVENT_TYPE_LABELS = exports.PARENT_CHILD_RELATION_LABELS = exports.PARENT_CHILD_RELATION_OPTIONS = void 0;
 exports.isParentChildRelationKind = isParentChildRelationKind;
 exports.resolveParentChildRelationLabel = resolveParentChildRelationLabel;
 exports.resolveRelationKindFromChineseLabel = resolveRelationKindFromChineseLabel;
@@ -94,7 +94,19 @@ exports.COMPAT_EVENT_TYPES = new Set([
     "emigration",
     "immigration",
 ]);
+/** 每位族人最多允许 1 条记录的生命周期事件类型（迁葬 reburial 保持独立可重复）。 */
+exports.SINGLETON_LIFECYCLE_EVENT_TYPES = new Set(["birth", "death", "burial"]);
+/** 仅已故状态展示与允许添加的生命周期事件类型（在世时隐藏并禁止添加）。 */
+exports.DECEASED_ONLY_EVENT_TYPES = new Set(["death", "burial"]);
 const LIFECYCLE_PICKER_TYPES = [
+    "burial",
+    "reburial",
+    "cremation",
+    "adoption",
+];
+const LIFECYCLE_WITH_VITALS_PICKER_TYPES = [
+    "birth",
+    "death",
     "burial",
     "reburial",
     "cremation",
@@ -124,7 +136,8 @@ const FAMILY_PICKER_TYPES = [
  * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
  */
 function buildCoreEventTypeGroups(params) {
-    const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, currentType = "", } = params;
+    const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, includeVitals = false, isLiving = false, existingSingletonTypes, currentType = "", } = params;
+    const existingSet = new Set(existingSingletonTypes !== null && existingSingletonTypes !== void 0 ? existingSingletonTypes : []);
     const toOption = (value) => ({
         value,
         label: exports.EVENT_TYPE_LABELS[value],
@@ -137,12 +150,30 @@ function buildCoreEventTypeGroups(params) {
             },
         ];
     }
+    const lifecycleCandidates = includeVitals
+        ? LIFECYCLE_WITH_VITALS_PICKER_TYPES
+        : LIFECYCLE_PICKER_TYPES;
+    const lifecycleOptions = lifecycleCandidates
+        .filter((value) => {
+        if (isLiving && exports.DECEASED_ONLY_EVENT_TYPES.has(value)) {
+            return mode === "edit" && currentType === value;
+        }
+        return true;
+    })
+        .map((value) => {
+        const disabled = mode === "create" &&
+            exports.SINGLETON_LIFECYCLE_EVENT_TYPES.has(value) &&
+            existingSet.has(value);
+        return disabled
+            ? { value, label: exports.EVENT_TYPE_LABELS[value], disabled: true }
+            : toOption(value);
+    });
     const allowExperience = (value) => !exports.COMPAT_EVENT_TYPES.has(value) ||
         (mode === "edit" && currentType === value);
     const groups = [
         {
             label: "生命周期",
-            options: LIFECYCLE_PICKER_TYPES.map(toOption),
+            options: lifecycleOptions,
         },
         {
             label: "个人经历",

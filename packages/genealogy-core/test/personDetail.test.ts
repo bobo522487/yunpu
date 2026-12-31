@@ -321,4 +321,50 @@ describe("genealogy-core personDetail", () => {
       ),
     ).toBe(true);
   });
+
+  it("supports includeVitals, isLiving deceased-only filtering, and singleton birth/death/burial disabling while keeping reburial enabled (ADR-0233)", () => {
+    const deceasedWithVitals = buildCoreEventTypeGroups({
+      mode: "create",
+      isEditingCouple: false,
+      hasSpouses: false,
+      includeVitals: true,
+      isLiving: false,
+    });
+    expect(deceasedWithVitals[0]?.options.map((o) => o.value)).toEqual([
+      "birth",
+      "death",
+      "burial",
+      "reburial",
+      "cremation",
+      "adoption",
+    ]);
+
+    const livingWithVitals = buildCoreEventTypeGroups({
+      mode: "create",
+      isEditingCouple: false,
+      hasSpouses: false,
+      includeVitals: true,
+      isLiving: true,
+    });
+    expect(livingWithVitals[0]?.options.map((o) => o.value)).toEqual([
+      "birth",
+      "reburial",
+      "cremation",
+      "adoption",
+    ]);
+
+    const withExistingSingletons = buildCoreEventTypeGroups({
+      mode: "create",
+      isEditingCouple: false,
+      hasSpouses: false,
+      includeVitals: true,
+      isLiving: false,
+      existingSingletonTypes: ["birth", "death", "burial"],
+    });
+    const lifeOpts = withExistingSingletons[0]?.options ?? [];
+    expect(lifeOpts.find((o) => o.value === "birth")?.disabled).toBe(true);
+    expect(lifeOpts.find((o) => o.value === "death")?.disabled).toBe(true);
+    expect(lifeOpts.find((o) => o.value === "burial")?.disabled).toBe(true);
+    expect(lifeOpts.find((o) => o.value === "reburial")?.disabled).toBeUndefined();
+  });
 });

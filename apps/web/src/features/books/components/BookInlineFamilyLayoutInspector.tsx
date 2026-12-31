@@ -69,8 +69,9 @@ import {
   resolveBindingChangePatch,
 } from '../workbench/bookStyleWorkbenchModel';
 import {
-  formatCustomMarginScaleLabel,
-  resolveBookCustomPageMarginTransform,
+  clampCustomPageMarginsMm,
+  formatCustomPageMarginsSummary,
+  resolvePaperDimensionsMm,
   resolveTocFormat,
   resolveTocPageNumberStyle,
   TOC_INDENT_OPTIONS_MM,
@@ -780,11 +781,12 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 ariaLabel="自定义页边距"
                 disabled={isDisabled}
                 value={(() => {
-                  const transform = resolveBookCustomPageMarginTransform(
-                    composedLayout,
+                  if (!composedLayout.customPageMargins) return '默认';
+                  const clamped = clampCustomPageMarginsMm(
+                    composedLayout.customPageMargins,
+                    resolvePaperDimensionsMm(composedLayout.paperSize),
                   );
-                  if (!transform) return '默认';
-                  return `自定义（${formatCustomMarginScaleLabel(transform.scaleDeltaPercent)}）`;
+                  return `自定义（${formatCustomPageMarginsSummary(clamped)}）`;
                 })()}
                 onClick={() => setMarginDialogOpen(true)}
               />

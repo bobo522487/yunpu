@@ -9,10 +9,12 @@ import {
   EDITOR_CSS_PX_PER_MM,
   clampCustomPageMarginsMm,
   formatCustomMarginScaleLabel,
+  formatCustomPageMarginsSummary,
   ptToPx,
   resolveCanonicalPageMarginsMm,
   resolveClassicInnerInsetPx,
   resolveCustomPageMarginTransform,
+  resolveMirroredCustomPageEdgeMarginsMm,
   resolveMirroredPageEdgeMarginsMm,
   resolveNoneBorderPadPx,
   resolvePaperDimensionsMm as resolveCanonicalPaperDimensionsMm,
@@ -280,8 +282,10 @@ export {
   DEFAULT_THREAD_PAGE_MARGINS_MM,
   clampCustomPageMarginsMm,
   formatCustomMarginScaleLabel,
+  formatCustomPageMarginsSummary,
   ptToPx,
   resolveCustomPageMarginTransform,
+  resolveMirroredCustomPageEdgeMarginsMm,
 };
 
 export function resolvePageMarginsMm(layout: BookLayoutConfig): PageMarginsMm {
@@ -294,10 +298,10 @@ export function resolvePageMarginsMm(layout: BookLayoutConfig): PageMarginsMm {
 }
 
 /**
- * 将装订语义页边距（天头/地脚/书脊/页眉侧）按左右页镜像解析为具体四边毫米值（ADR-0127）。
- * 筒子页-居中（tongzi_center）将 0mm 贴边放在中缝内侧，确保双页摊开时半版心无缝拼合。
+ * 解析默认装订语义页边距（忽略全局 customPageMargins 覆盖），
+ * 用于自定义页边距弹窗中的「默认版心」虚线参考与初始值回填。
  */
-export function resolvePageEdgeMarginsMm(
+export function resolveDefaultPageEdgeMarginsMm(
   layout: BookLayoutConfig,
   banxinSide?: BanxinSide,
 ): PageEdgeMarginsMm {
@@ -312,8 +316,30 @@ export function resolvePageEdgeMarginsMm(
 }
 
 /**
- * 解析全局自定义页边距对应的版心等比缩放与平移变换（Web 预览与 PDF 导出共用）。
- * 排版与分页仍按默认页边距计算；未启用自定义页边距时返回 null。
+ * 将页边距解析为具体四边毫米值（ADR-0127 / ADR-0231）：
+ * - 若启用了全局自定义页边距（customPageMargins），以单页（奇数页）四边为基准，
+ *   偶数页自动左右镜像，直接驱动版心与页眉扣减后的真实物理重排与分页；
+ * - 否则按默认装订语义页边距（天头/地脚/书脊/页眉侧）镜像解析。
+ */
+export function resolvePageEdgeMarginsMm(
+  layout: BookLayoutConfig,
+  banxinSide?: BanxinSide,
+): PageEdgeMarginsMm {
+  const opts = resolveBookLayoutOptions(layout);
+  if (layout.customPageMargins) {
+    return resolveMirroredCustomPageEdgeMarginsMm({
+      customMargins: layout.customPageMargins,
+      paperMm: resolvePaperDimensionsMm(layout.paperSize),
+      openDirection: opts.openDirection,
+      banxinSide,
+    });
+  }
+  return resolveDefaultPageEdgeMarginsMm(layout, banxinSide);
+}
+
+/**
+ * @deprecated ADR-0231 起自定义页边距改为真实物理重排（经由 resolvePageEdgeMarginsMm），
+ * 不再使用渲染期等比缩放；保留函数签名仅兼容潜在外部引用。
  */
 export function resolveBookCustomPageMarginTransform(
   layout: BookLayoutConfig,
@@ -321,7 +347,7 @@ export function resolveBookCustomPageMarginTransform(
 ): CustomPageMarginTransform | null {
   if (!layout.customPageMargins) return null;
   const paperMm = resolvePaperDimensionsMm(layout.paperSize);
-  const defaultEdgeMm = resolvePageEdgeMarginsMm(layout, banxinSide);
+  const defaultEdgeMm = resolveDefaultPageEdgeMarginsMm(layout, banxinSide);
   return resolveCustomPageMarginTransform({
     paperMm,
     defaultEdgeMm,

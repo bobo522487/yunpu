@@ -234,6 +234,51 @@ export function clampCustomPageMarginsMm(
 }
 
 /**
+ * Resolve physical 4-edge custom page margins (天头/地脚/左边/右边) with
+ * odd-page baseline and automatic even-page horizontal mirroring (ADR-0231).
+ *
+ * - Odd page (left-open: `banxinSide === 'right'`; right-open: `banxinSide === 'left'`):
+ *   uses `{ leftMm, rightMm }` verbatim.
+ * - Even page (the opposite side of the spread):
+ *   automatically mirrors `{ leftMm: rightMm, rightMm: leftMm }` so double-sided
+ *   binding keeps the inner spine margin symmetric across facing pages.
+ */
+export function resolveMirroredCustomPageEdgeMarginsMm(params: {
+  customMargins: CustomPageMarginsMm;
+  paperMm: PaperDimensionsMm;
+  openDirection: BookOpenDirection;
+  banxinSide?: BanxinRailSide;
+}): PageEdgeMarginsMm {
+  const clamped = clampCustomPageMarginsMm(
+    params.customMargins,
+    params.paperMm,
+  );
+  const oddPageSide: BanxinRailSide =
+    params.openDirection === "left" ? "right" : "left";
+  const isEvenPage =
+    params.banxinSide !== undefined && params.banxinSide !== oddPageSide;
+  return {
+    topMm: clamped.topMm,
+    bottomMm: clamped.bottomMm,
+    leftMm: isEvenPage ? clamped.rightMm : clamped.leftMm,
+    rightMm: isEvenPage ? clamped.leftMm : clamped.rightMm,
+  };
+}
+
+/**
+ * Format compact 4-edge custom margin summary for inspector display (e.g. `20/20/26/14 mm`).
+ */
+export function formatCustomPageMarginsSummary(
+  margins: CustomPageMarginsMm,
+): string {
+  const fmt = (mm: number) => {
+    const rounded = Math.round(mm * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  };
+  return `${fmt(margins.topMm)}/${fmt(margins.bottomMm)}/${fmt(margins.leftMm)}/${fmt(margins.rightMm)} mm`;
+}
+
+/**
  * Resolve uniform aspect-preserving content-frame scaling & translation for
  * global custom page margins (天头/地脚/左边/右边).
  *

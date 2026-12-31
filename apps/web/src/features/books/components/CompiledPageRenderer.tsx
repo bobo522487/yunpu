@@ -19,7 +19,6 @@ import {
 import { resolvePageChromeGeometry } from '../domain/banxinChromeModel';
 import {
   EDITOR_CSS_PX_PER_MM,
-  resolveBookCustomPageMarginTransform,
   resolvePageEdgeMarginsMm,
   resolvePaperDimensionsMm,
 } from '../domain/bookTypesettingSpec';
@@ -172,11 +171,11 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       : articleBgImageRaw
     : undefined;
 
-  const marginTransform = resolveBookCustomPageMarginTransform(
-    layout,
-    banxinSide,
-  );
-  const paperBgStyle: React.CSSProperties = {
+  const pageMarginStyle: React.CSSProperties = {
+    paddingTop: `${previewGeometry.marginTopPx}px`,
+    paddingBottom: `${previewGeometry.marginBottomPx}px`,
+    paddingLeft: `${previewGeometry.marginLeftPx}px`,
+    paddingRight: `${previewGeometry.marginRightPx}px`,
     ...(articleBgColor ? { backgroundColor: articleBgColor } : {}),
     ...(articleBgImageUrl
       ? {
@@ -186,15 +185,6 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         }
       : {}),
   };
-  const defaultPaddingStyle: React.CSSProperties = {
-    paddingTop: `${previewGeometry.marginTopPx}px`,
-    paddingBottom: `${previewGeometry.marginBottomPx}px`,
-    paddingLeft: `${previewGeometry.marginLeftPx}px`,
-    paddingRight: `${previewGeometry.marginRightPx}px`,
-  };
-  const pageMarginStyle: React.CSSProperties = marginTransform
-    ? paperBgStyle
-    : { ...defaultPaddingStyle, ...paperBgStyle };
 
   const registerRenderContext = isLineageTablePage
     ? {
@@ -258,41 +248,15 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     <div
       data-page-margins={`${edgeMm.topMm}/${edgeMm.rightMm}/${edgeMm.bottomMm}/${edgeMm.leftMm}`}
       data-custom-page-margins={
-        marginTransform
-          ? `${marginTransform.margins.topMm}/${marginTransform.margins.rightMm}/${marginTransform.margins.bottomMm}/${marginTransform.margins.leftMm}`
+        layout.customPageMargins
+          ? `${edgeMm.topMm}/${edgeMm.rightMm}/${edgeMm.bottomMm}/${edgeMm.leftMm}`
           : undefined
       }
-      data-margin-scale={
-        marginTransform ? marginTransform.scale.toFixed(4) : undefined
-      }
       data-canvas-block="block.banxin"
-      className={
-        marginTransform
-          ? 'relative h-full min-h-0 flex-1 bg-white overflow-hidden'
-          : 'h-full min-h-0 flex-1 flex flex-col bg-white overflow-hidden'
-      }
+      className="h-full min-h-0 flex-1 flex flex-col bg-white overflow-hidden"
       style={pageMarginStyle}
     >
-      {marginTransform ? (
-        <div
-          data-custom-margin-stage="true"
-          className="flex flex-col"
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            width: `${basePageWidth}px`,
-            height: `${basePageHeight}px`,
-            ...defaultPaddingStyle,
-            transform: `translate(${(marginTransform.translateXMm * previewPxPerMm).toFixed(2)}px, ${(marginTransform.translateYMm * previewPxPerMm).toFixed(2)}px) scale(${marginTransform.scale.toFixed(6)})`,
-            transformOrigin: '0 0',
-          }}
-        >
-          {frameElement}
-        </div>
-      ) : (
-        frameElement
-      )}
+      {frameElement}
     </div>
   );
 };

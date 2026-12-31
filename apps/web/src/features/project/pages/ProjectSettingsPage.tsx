@@ -221,29 +221,44 @@ const ProjectSettingsPage: React.FC = () => {
         isUnifiedWorkbench ? 'overflow-y-auto lg:overflow-hidden' : undefined
       }
     >
+      {isUnifiedWorkbench ? (
+        <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+          {activeSection === 'style' && (
+            <FamilyPresetStyleSection
+              project={activeProject}
+              canEdit={canEdit}
+              readonlyReason={readonlyReason}
+              selectedPresetId={parsedSearch.preset}
+              onRefreshProject={() => void projectQuery.refetch()}
+            />
+          )}
+          {activeSection === 'settings' && (
+            <FamilyLayoutSettingsSection
+              project={activeProject}
+              canEdit={canEdit}
+              readonlyReason={readonlyReason}
+              activeFocus={parsedSearch.focus ?? DEFAULT_GENERATION_FOCUS}
+              onRefreshProject={() => void projectQuery.refetch()}
+            />
+          )}
+        </div>
+      ) : (
       <SettingsThreeColumnShell
-        className={isUnifiedWorkbench ? 'h-full' : 'min-h-full'}
-        mainClassName={isUnifiedWorkbench ? 'overflow-hidden' : 'overflow-y-auto'}
+        className="min-h-full"
+        mainClassName="overflow-y-auto"
       >
         <div
           className={cn(
-            'mx-auto w-full',
-            isUnifiedWorkbench
-              ? 'h-full flex flex-col p-0'
-              : 'px-6 py-5 md:px-10',
+            'mx-auto w-full px-6 py-5 md:px-10',
             containerWidthClass,
           )}
         >
         {/* 顶部 48px 面包屑栏已展示「家族名 / 家族设置 / 分区名」，正文区不再重复大标题与家族胶囊 */}
-        {!isUnifiedWorkbench && (
-          <>
-            <h1 className="sr-only">{meta.title}</h1>
-            {meta.subtitle && (
-              <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
-                {meta.subtitle}
-              </p>
-            )}
-          </>
+        <h1 className="sr-only">{meta.title}</h1>
+        {meta.subtitle && (
+          <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
+            {meta.subtitle}
+          </p>
         )}
 
         {/* 分区 1：家族信息（基本信息 + 管理员 + 参与者） */}
@@ -253,28 +268,6 @@ const ProjectSettingsPage: React.FC = () => {
             canEdit={canEdit}
             canManageMembers={canManageMembers}
             readonlyReason={readonlyReason}
-            onRefreshProject={() => void projectQuery.refetch()}
-          />
-        )}
-
-        {/* 分区 2：体例设置工作台（5 套标准体例各自个性参数 + 样式范例） */}
-        {activeSection === 'style' && (
-          <FamilyPresetStyleSection
-            project={activeProject}
-            canEdit={canEdit}
-            readonlyReason={readonlyReason}
-            selectedPresetId={parsedSearch.preset}
-            onRefreshProject={() => void projectQuery.refetch()}
-          />
-        )}
-
-        {/* 分区 3：生成设置工作台（共性设置 + 实时双页预览） */}
-        {activeSection === 'settings' && (
-          <FamilyLayoutSettingsSection
-            project={activeProject}
-            canEdit={canEdit}
-            readonlyReason={readonlyReason}
-            activeFocus={parsedSearch.focus ?? DEFAULT_GENERATION_FOCUS}
             onRefreshProject={() => void projectQuery.refetch()}
           />
         )}
@@ -374,6 +367,7 @@ const ProjectSettingsPage: React.FC = () => {
         />
         </div>
       </SettingsThreeColumnShell>
+      )}
     </WorkspaceFrame>
   );
 };

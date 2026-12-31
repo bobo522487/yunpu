@@ -43,7 +43,7 @@ import {
   toWidgetSelectionKey,
   type PageWidgetHost,
 } from '../domain/pageWidgetHost';
-import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
+import { useBookEditSession } from '../context/BookEditSessionContext';
 import type {
   BookLayoutConfig,
   BookWidgetInstance,
@@ -158,8 +158,9 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
   onUpdateFrontMatterWidgets,
   onDispatchCatalogCommand,
 }) => {
-  const copiedWidget = useBookSidebarSlotStore((s) => s.copiedWidget);
-  const setCopiedWidget = useBookSidebarSlotStore((s) => s.setCopiedWidget);
+  const editSession = useBookEditSession();
+  const copiedWidget = editSession?.copiedWidget ?? null;
+  const setCopiedWidget = editSession?.setCopiedWidget;
 
   const resolvedHost = useMemo<PageWidgetHost | null>(() => {
     if (widgetHost !== undefined) return widgetHost;
@@ -391,7 +392,7 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                         )}
                         {!isLegacyBookWidgetType(widget.type) && (
                           <DropdownMenuItem
-                            onClick={() => setCopiedWidget(widget)}
+                            onClick={() => setCopiedWidget?.(widget)}
                             className="cursor-pointer gap-2 text-[13px]"
                           >
                             <Copy size={14} className="text-muted-foreground" />

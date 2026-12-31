@@ -32,7 +32,7 @@ import { BookWorkspaceMobileBar } from '../components/BookWorkspaceTopBar';
 import { useBookChecklistWidth } from '../hooks/useBookChecklistWidth';
 import { useBookEditPaneWidth } from '../hooks/useBookEditPaneWidth';
 import type { BookLayoutConfig, CompiledPage } from '../types';
-import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
+import { useBookHistoryRevision } from '../context/BookEditSessionContext';
 import { useAutoSaveQueue } from '../../project/hooks/useAutoSaveQueue';
 import {
   createWorkbenchScopeAdapter,
@@ -148,7 +148,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   );
 
   const autoSave = useAutoSaveQueue(persistSnapshot);
-  const historyVersion = useBookSidebarSlotStore((s) => s.historyVersion);
+  const historyVersion = useBookHistoryRevision(source.entityKey, source.scope);
 
   const prevEntityKeyRef = useRef(source.entityKey);
   const prevHistoryVersionRef = useRef(historyVersion);

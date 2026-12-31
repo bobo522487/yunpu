@@ -29,7 +29,7 @@ import {
   cloneBookWidgetInstance,
   getBookWidgetDefinition,
 } from '../domain/bookWidgetRegistry';
-import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
+import { useBookEditSession } from '../context/BookEditSessionContext';
 import type { BookWidgetInstance, CatalogCanvasPageNode } from '../types';
 
 interface SortableLayerRowProps {
@@ -172,8 +172,9 @@ export const BookCanvasPageLayers: React.FC<BookCanvasPageLayersProps> = ({
   onRequestAddCanvasWidget,
   onRunCommand,
 }) => {
-  const copiedWidget = useBookSidebarSlotStore((s) => s.copiedWidget);
-  const setCopiedWidget = useBookSidebarSlotStore((s) => s.setCopiedWidget);
+  const editSession = useBookEditSession();
+  const copiedWidget = editSession?.copiedWidget ?? null;
+  const setCopiedWidget = editSession?.setCopiedWidget;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
@@ -226,7 +227,7 @@ export const BookCanvasPageLayers: React.FC<BookCanvasPageLayersProps> = ({
               total={widgets.length}
               isSelected={selectedCanvasWidgetId === widget.id}
               onSelect={() => onSelectCanvasWidget?.(node.id, widget.id)}
-              onCopy={() => setCopiedWidget(widget)}
+              onCopy={() => setCopiedWidget?.(widget)}
               onToggleHidden={() =>
                 onRunCommand({
                   type: 'update_canvas_page',

@@ -8,6 +8,7 @@ import {
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
+  VERTICAL_TREE_NODE_METRICS,
   buildHorizontalLineageTreeDrawPlan,
   buildVerticalLineageTreeDrawPlan,
   createPdfHorizontalTreeMetrics,
@@ -624,8 +625,8 @@ export function drawLineageTreePage(
         p.name,
         node.x,
         nameStartY,
-        node.nameFont * 1.12,
-        tierY + tierH - 12,
+        node.nameFont * VERTICAL_TREE_NODE_METRICS.eulerTopNameLineRatio,
+        tierY + tierH - VERTICAL_TREE_NODE_METRICS.eulerBottomMarginPx,
       );
 
       if (captions.spouseItems.length > 0) {
@@ -638,7 +639,11 @@ export function drawLineageTreePage(
         const stepY = spouseFont * 1.12;
         const spouseSlice = captions.spouseItems.slice(0, 2);
         let cy =
-          (isTopTierEuler ? node.dotCenterY : node.dotCenterY + dotR + 3) +
+          (isTopTierEuler
+            ? node.dotCenterY
+            : node.dotCenterY +
+              dotR +
+              VERTICAL_TREE_NODE_METRICS.eulerSubDotGapPx) +
           spouseFont;
         ctx.textAlign = 'center';
         for (const sp of spouseSlice) {
@@ -696,9 +701,9 @@ export function drawLineageTreePage(
       ctx.font = `400 ${ancFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(captions.ancestorLabel, node.x, node.dotCenterY - dotR - 2);
+      ctx.fillText(captions.ancestorLabel, node.x, node.dotCenterY - dotR - VERTICAL_TREE_NODE_METRICS.pdfCaptionDotGapPx);
     } else if (captions.continuationBackMeta) {
-      const tagY = node.dotCenterY - dotR - 2;
+      const tagY = node.dotCenterY - dotR - VERTICAL_TREE_NODE_METRICS.pdfCaptionDotGapPx;
       ctx.fillStyle = '#3a332d';
       ctx.font = `400 ${refFont}px ${font}`;
       ctx.textAlign = 'center';
@@ -743,14 +748,14 @@ export function drawLineageTreePage(
       ctx.fillText(
         captions.parentContinuationName,
         node.x,
-        node.dotCenterY - dotR - 2,
+        node.dotCenterY - dotR - VERTICAL_TREE_NODE_METRICS.pdfCaptionDotGapPx,
       );
     } else if (captions.topCaption) {
       ctx.fillStyle = '#6b635b';
       ctx.font = `400 ${refFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(captions.topCaption, node.x, node.dotCenterY - dotR - 2);
+      ctx.fillText(captions.topCaption, node.x, node.dotCenterY - dotR - VERTICAL_TREE_NODE_METRICS.pdfCaptionDotGapPx);
     }
 
     if (captions.isMissingPlaceholder) {
@@ -789,18 +794,18 @@ export function drawLineageTreePage(
       ctx.fill();
     }
 
-    const nameTopY = node.dotCenterY + dotR + node.nameFont + 3;
+    const nameTopY = node.dotCenterY + dotR + node.nameFont + VERTICAL_TREE_NODE_METRICS.pdfNameDotGapPx;
     ctx.fillStyle = captions.isMissingPlaceholder ? '#7c746a' : ink;
     ctx.font = `${captions.isMissingPlaceholder ? '400' : '700'} ${node.nameFont}px ${font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     drawVerticalColumn(
       ctx,
-      p.name.slice(0, 3),
+      p.name.slice(0, VERTICAL_TREE_NODE_METRICS.pdfNameMaxChars),
       node.x,
       nameTopY,
-      node.nameFont * 1.15,
-      tierY + tierH - 12,
+      node.nameFont * VERTICAL_TREE_NODE_METRICS.pdfNameLineRatio,
+      tierY + tierH - VERTICAL_TREE_NODE_METRICS.pdfBottomClipMarginPx,
     );
 
     if (captions.besidePageRef) {

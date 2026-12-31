@@ -159,25 +159,6 @@ export interface CustomPageMarginsMm {
   rightMm: number;
 }
 
-export interface CustomPageMarginRectMm {
-  xMm: number;
-  yMm: number;
-  wMm: number;
-  hMm: number;
-}
-
-export interface CustomPageMarginTransform {
-  margins: CustomPageMarginsMm;
-  scale: number;
-  /** Signed percent delta relative to 100% (e.g. +11.4 or -5.2 or 0). */
-  scaleDeltaPercent: number;
-  defaultRectMm: CustomPageMarginRectMm;
-  targetRectMm: CustomPageMarginRectMm;
-  /** Translation to apply in page-space (mm) before scaling around origin (0, 0). */
-  translateXMm: number;
-  translateYMm: number;
-}
-
 export const CUSTOM_PAGE_MARGIN_MIN_MM = 0;
 export const CUSTOM_PAGE_MARGIN_MAX_MM = 60;
 export const CUSTOM_PAGE_MARGIN_MIN_CONTENT_W_MM = 40;
@@ -276,81 +257,4 @@ export function formatCustomPageMarginsSummary(
     return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
   };
   return `${fmt(margins.topMm)}/${fmt(margins.bottomMm)}/${fmt(margins.leftMm)}/${fmt(margins.rightMm)} mm`;
-}
-
-/**
- * Resolve uniform aspect-preserving content-frame scaling & translation for
- * global custom page margins (天头/地脚/左边/右边).
- *
- * Pagination and layout keep using `defaultEdgeMm` so page breaks never shift;
- * renderers (Web preview & PDF export) apply `translate(tx, ty) scale(scale)`
- * around origin (0, 0) so the entire content frame fits inside the custom margins
- * with zero distortion and leftover slack centered on the non-limiting axis.
- */
-export function resolveCustomPageMarginTransform(params: {
-  paperMm: PaperDimensionsMm;
-  defaultEdgeMm: PageEdgeMarginsMm;
-  customMargins?: CustomPageMarginsMm | null;
-}): CustomPageMarginTransform | null {
-  if (!params.customMargins) return null;
-  const { paperMm, defaultEdgeMm } = params;
-  const margins = clampCustomPageMarginsMm(params.customMargins, paperMm);
-
-  const defaultW = Math.max(
-    1,
-    paperMm.widthMm - defaultEdgeMm.leftMm - defaultEdgeMm.rightMm,
-  );
-  const defaultH = Math.max(
-    1,
-    paperMm.heightMm - defaultEdgeMm.topMm - defaultEdgeMm.bottomMm,
-  );
-  const availW = Math.max(
-    1,
-    paperMm.widthMm - margins.leftMm - margins.rightMm,
-  );
-  const availH = Math.max(
-    1,
-    paperMm.heightMm - margins.topMm - margins.bottomMm,
-  );
-
-  const scale = Math.min(availW / defaultW, availH / defaultH);
-  const scaledW = defaultW * scale;
-  const scaledH = defaultH * scale;
-
-  const targetXMm = margins.leftMm + (availW - scaledW) / 2;
-  const targetYMm = margins.topMm + (availH - scaledH) / 2;
-
-  const translateXMm = targetXMm - defaultEdgeMm.leftMm * scale;
-  const translateYMm = targetYMm - defaultEdgeMm.topMm * scale;
-  const rawDelta = Math.round((scale - 1) * 1000) / 10;
-  const scaleDeltaPercent = Object.is(rawDelta, -0) ? 0 : rawDelta;
-
-  return {
-    margins,
-    scale,
-    scaleDeltaPercent,
-    defaultRectMm: {
-      xMm: defaultEdgeMm.leftMm,
-      yMm: defaultEdgeMm.topMm,
-      wMm: defaultW,
-      hMm: defaultH,
-    },
-    targetRectMm: {
-      xMm: targetXMm,
-      yMm: targetYMm,
-      wMm: scaledW,
-      hMm: scaledH,
-    },
-    translateXMm,
-    translateYMm,
-  };
-}
-
-export function formatCustomMarginScaleLabel(
-  scaleDeltaPercent: number,
-): string {
-  if (scaleDeltaPercent < 0) {
-    return `缩小 ${Math.abs(scaleDeltaPercent).toFixed(1)}%`;
-  }
-  return `放大 ${scaleDeltaPercent.toFixed(1)}%`;
 }

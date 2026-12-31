@@ -8,18 +8,14 @@ import {
   DEFAULT_THREAD_PAGE_MARGINS_MM,
   EDITOR_CSS_PX_PER_MM,
   clampCustomPageMarginsMm,
-  formatCustomMarginScaleLabel,
   formatCustomPageMarginsSummary,
   ptToPx,
   resolveCanonicalPageMarginsMm,
   resolveClassicInnerInsetPx,
-  resolveCustomPageMarginTransform,
   resolveMirroredCustomPageEdgeMarginsMm,
   resolveMirroredPageEdgeMarginsMm,
   resolveNoneBorderPadPx,
   resolvePaperDimensionsMm as resolveCanonicalPaperDimensionsMm,
-  type CustomPageMarginRectMm,
-  type CustomPageMarginTransform,
   type CustomPageMarginsMm,
   type PageEdgeMarginsMm,
   type PageMarginsMm,
@@ -266,8 +262,6 @@ export function resolvePaperDimensionsMm(
 }
 
 export type {
-  CustomPageMarginRectMm,
-  CustomPageMarginTransform,
   CustomPageMarginsMm,
   PageEdgeMarginsMm,
   PageMarginsMm,
@@ -281,10 +275,8 @@ export {
   DEFAULT_HARDCOVER_PAGE_MARGINS_MM,
   DEFAULT_THREAD_PAGE_MARGINS_MM,
   clampCustomPageMarginsMm,
-  formatCustomMarginScaleLabel,
   formatCustomPageMarginsSummary,
   ptToPx,
-  resolveCustomPageMarginTransform,
   resolveMirroredCustomPageEdgeMarginsMm,
 };
 
@@ -335,24 +327,6 @@ export function resolvePageEdgeMarginsMm(
     });
   }
   return resolveDefaultPageEdgeMarginsMm(layout, banxinSide);
-}
-
-/**
- * @deprecated ADR-0231 起自定义页边距改为真实物理重排（经由 resolvePageEdgeMarginsMm），
- * 不再使用渲染期等比缩放；保留函数签名仅兼容潜在外部引用。
- */
-export function resolveBookCustomPageMarginTransform(
-  layout: BookLayoutConfig,
-  banxinSide?: BanxinSide,
-): CustomPageMarginTransform | null {
-  if (!layout.customPageMargins) return null;
-  const paperMm = resolvePaperDimensionsMm(layout.paperSize);
-  const defaultEdgeMm = resolveDefaultPageEdgeMarginsMm(layout, banxinSide);
-  return resolveCustomPageMarginTransform({
-    paperMm,
-    defaultEdgeMm,
-    customMargins: layout.customPageMargins,
-  });
 }
 
 /**

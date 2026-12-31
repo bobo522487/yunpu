@@ -85,6 +85,7 @@ export interface BookDrawContext<
   restore(): void;
   translate?(x: number, y: number): void;
   rotate?(angle: number): void;
+  scale?(x: number, y: number): void;
   beginPath(): void;
   closePath(): void;
   moveTo(x: number, y: number): void;

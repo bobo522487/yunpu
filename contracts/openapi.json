@@ -5960,6 +5960,16 @@
       },
       "BookCoverPatternSchema": {"type":"string","enum":["none","pattern_1","pattern_2","pattern_3","pattern_4"]},
       "BookCoverTitleSlipStyleSchema": {"type":"string","enum":["white","gold"]},
+      "BookCustomPageMarginsSchema": {
+        "type": "object",
+        "properties": {
+          "topMm": {"type":"number","minimum":0,"maximum":60},
+          "bottomMm": {"type":"number","minimum":0,"maximum":60},
+          "leftMm": {"type":"number","minimum":0,"maximum":60},
+          "rightMm": {"type":"number","minimum":0,"maximum":60}
+        },
+        "required": ["topMm","bottomMm","leftMm","rightMm"]
+      },
       "BookEditionIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -6109,6 +6119,7 @@
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
           "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "customPageMargins": {"$ref":"#/components/schemas/BookCustomPageMarginsSchema"},
           "proseTypography": {"$ref":"#/components/schemas/BookProseTypographySchema"}
         },
         "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"]
@@ -6175,6 +6186,7 @@
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
           "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "customPageMargins": {"$ref":"#/components/schemas/BookCustomPageMarginsSchema"},
           "proseTypography": {"$ref":"#/components/schemas/BookProseTypographySchema"}
         }
       },
@@ -7556,6 +7568,7 @@
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
           "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "customPageMargins": {"$ref":"#/components/schemas/BookCustomPageMarginsSchema"},
           "proseTypography": {"$ref":"#/components/schemas/BookProseTypographySchema"},
           "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"},
           "frontMatterFieldStyles": {
@@ -8584,6 +8597,7 @@
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
           "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "customPageMargins": {"$ref":"#/components/schemas/BookCustomPageMarginsSchema"},
           "proseTypography": {"$ref":"#/components/schemas/BookProseTypographySchema"},
           "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"},
           "frontMatterFieldStyles": {

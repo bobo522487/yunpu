@@ -54,6 +54,7 @@ import {
 } from './pdfBinaryWriter';
 import { toChineseGenerationLabel } from './pdfCanvasPrimitives';
 import { loadCachedGenerationPlaqueImage } from './pdfGenerationPlaque';
+import { resolveBookCustomPageMarginTransform } from './bookTypesettingSpec';
 import { drawPageChrome } from './pdfChromeRenderer';
 import {
   isFrontMatterScenePageType,
@@ -131,59 +132,85 @@ export async function renderCompiledPageToContext(
   }
 
   const pxPerMm = mode === 'print' ? PRINT_PDF_PX_PER_MM : 5.5;
-  const box = drawPageChrome(
-    ctx,
-    w,
-    h,
-    page,
-    book,
+  const marginTransform = resolveBookCustomPageMarginTransform(
     layout,
-    resolvedHall,
-    paperBg,
-    pxPerMm,
     banxinSide,
   );
-  const scene = buildPageRenderScene({
-    page,
-    book,
-    layout,
-    resolvedHall,
-    banxinSide,
-    allPages,
-    pxPerMm,
-  });
+  if (marginTransform) {
+    ctx.fillStyle = paperBg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate?.(
+      marginTransform.translateXMm * pxPerMm,
+      marginTransform.translateYMm * pxPerMm,
+    );
+    ctx.scale?.(marginTransform.scale, marginTransform.scale);
+  }
+  try {
+    const box = drawPageChrome(
+      ctx,
+      w,
+      h,
+      page,
+      book,
+      layout,
+      resolvedHall,
+      paperBg,
+      pxPerMm,
+      banxinSide,
+    );
+    const scene = buildPageRenderScene({
+      page,
+      book,
+      layout,
+      resolvedHall,
+      banxinSide,
+      allPages,
+      pxPerMm,
+    });
 
-  switch (scene.body.kind) {
-    case 'canvas_page':
-      drawCanvasPage(ctx, box, scene.body, layout, pxPerMm);
-      break;
-    case 'toc':
-      drawTocPage(ctx, box, scene.body, layout, pxPerMm);
-      break;
-    case 'lineage_index':
-      drawLineageIndexPage(ctx, box, scene.body, layout, pxPerMm);
-      break;
-    case 'lineage_tree': {
-      const plaqueBorderImage = await loadCachedGenerationPlaqueImage(
-        scene.body.generationTitleBorderStyle,
-      );
-      drawLineageTreePage(
-        ctx,
-        box,
-        scene.body,
-        layout,
-        pxPerMm,
-        plaqueBorderImage,
-      );
-      break;
+    switch (scene.body.kind) {
+      case 'canvas_page':
+        drawCanvasPage(ctx, box, scene.body, layout, pxPerMm);
+        break;
+      case 'toc':
+        drawTocPage(ctx, box, scene.body, layout, pxPerMm);
+        break;
+      case 'lineage_index':
+        drawLineageIndexPage(ctx, box, scene.body, layout, pxPerMm);
+        break;
+      case 'lineage_tree': {
+        const plaqueBorderImage = await loadCachedGenerationPlaqueImage(
+          scene.body.generationTitleBorderStyle,
+        );
+        drawLineageTreePage(
+          ctx,
+          box,
+          scene.body,
+          layout,
+          pxPerMm,
+          plaqueBorderImage,
+        );
+        break;
+      }
+      case 'lineage_table':
+        await drawLineageTablePage(ctx, box, scene.body, layout, pxPerMm);
+        break;
+      case 'article':
+      default:
+        await drawArticlePage(
+          ctx,
+          box,
+          scene.body,
+          resolveArticleEffectiveLayout(layout, page.articleLayoutOverride),
+          pxPerMm,
+        );
+        break;
     }
-    case 'lineage_table':
-      await drawLineageTablePage(ctx, box, scene.body, layout, pxPerMm);
-      break;
-    case 'article':
-    default:
-      await drawArticlePage(ctx, box, scene.body, resolveArticleEffectiveLayout(layout, page.articleLayoutOverride), pxPerMm);
-      break;
+  } finally {
+    if (marginTransform) {
+      ctx.restore();
+    }
   }
 }
 

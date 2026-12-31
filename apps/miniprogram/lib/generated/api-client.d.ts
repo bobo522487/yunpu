@@ -111,6 +111,12 @@ export interface ApiComponents {
   };
   BookCoverPatternSchema: "none" | "pattern_1" | "pattern_2" | "pattern_3" | "pattern_4";
   BookCoverTitleSlipStyleSchema: "white" | "gold";
+  BookCustomPageMarginsSchema: {
+    topMm: number;
+    bottomMm: number;
+    leftMm: number;
+    rightMm: number;
+  };
   BookEditionSchema: {
     id: ApiComponents["Uuid"];
     projectId: ApiComponents["Uuid"];
@@ -226,6 +232,7 @@ export interface ApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: ApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: ApiComponents["BookPageMarginsSchema"];
+    customPageMargins?: ApiComponents["BookCustomPageMarginsSchema"];
     proseTypography?: ApiComponents["BookProseTypographySchema"];
   };
   BookLayoutOverrideSchema: {
@@ -278,6 +285,7 @@ export interface ApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: ApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: ApiComponents["BookPageMarginsSchema"];
+    customPageMargins?: ApiComponents["BookCustomPageMarginsSchema"];
     proseTypography?: ApiComponents["BookProseTypographySchema"];
   };
   BookPageMarginsSchema: {
@@ -899,6 +907,7 @@ export interface ApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: ApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: ApiComponents["BookPageMarginsSchema"];
+    customPageMargins?: ApiComponents["BookCustomPageMarginsSchema"];
     proseTypography?: ApiComponents["BookProseTypographySchema"];
     pageTemplates?: ApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, ApiComponents["FrontMatterFieldTypographySchema"]>;

@@ -1,14 +1,24 @@
 import {
+  CUSTOM_PAGE_MARGIN_MAX_MM,
+  CUSTOM_PAGE_MARGIN_MIN_CONTENT_H_MM,
+  CUSTOM_PAGE_MARGIN_MIN_CONTENT_W_MM,
+  CUSTOM_PAGE_MARGIN_MIN_MM,
   DEFAULT_BORDERLESS_PAGE_MARGINS_MM,
   DEFAULT_HARDCOVER_PAGE_MARGINS_MM,
   DEFAULT_THREAD_PAGE_MARGINS_MM,
   EDITOR_CSS_PX_PER_MM,
+  clampCustomPageMarginsMm,
+  formatCustomMarginScaleLabel,
   ptToPx,
   resolveCanonicalPageMarginsMm,
   resolveClassicInnerInsetPx,
+  resolveCustomPageMarginTransform,
   resolveMirroredPageEdgeMarginsMm,
   resolveNoneBorderPadPx,
   resolvePaperDimensionsMm as resolveCanonicalPaperDimensionsMm,
+  type CustomPageMarginRectMm,
+  type CustomPageMarginTransform,
+  type CustomPageMarginsMm,
   type PageEdgeMarginsMm,
   type PageMarginsMm,
 } from '@yunpu/book-engine';
@@ -253,12 +263,25 @@ export function resolvePaperDimensionsMm(
   return resolveCanonicalPaperDimensionsMm(paperSize);
 }
 
-export type { PageEdgeMarginsMm, PageMarginsMm };
+export type {
+  CustomPageMarginRectMm,
+  CustomPageMarginTransform,
+  CustomPageMarginsMm,
+  PageEdgeMarginsMm,
+  PageMarginsMm,
+};
 export {
+  CUSTOM_PAGE_MARGIN_MAX_MM,
+  CUSTOM_PAGE_MARGIN_MIN_CONTENT_H_MM,
+  CUSTOM_PAGE_MARGIN_MIN_CONTENT_W_MM,
+  CUSTOM_PAGE_MARGIN_MIN_MM,
   DEFAULT_BORDERLESS_PAGE_MARGINS_MM,
   DEFAULT_HARDCOVER_PAGE_MARGINS_MM,
   DEFAULT_THREAD_PAGE_MARGINS_MM,
+  clampCustomPageMarginsMm,
+  formatCustomMarginScaleLabel,
   ptToPx,
+  resolveCustomPageMarginTransform,
 };
 
 export function resolvePageMarginsMm(layout: BookLayoutConfig): PageMarginsMm {
@@ -285,6 +308,24 @@ export function resolvePageEdgeMarginsMm(
     headerStyle: opts.headerStyle,
     openDirection: opts.openDirection,
     banxinSide,
+  });
+}
+
+/**
+ * 解析全局自定义页边距对应的版心等比缩放与平移变换（Web 预览与 PDF 导出共用）。
+ * 排版与分页仍按默认页边距计算；未启用自定义页边距时返回 null。
+ */
+export function resolveBookCustomPageMarginTransform(
+  layout: BookLayoutConfig,
+  banxinSide?: BanxinSide,
+): CustomPageMarginTransform | null {
+  if (!layout.customPageMargins) return null;
+  const paperMm = resolvePaperDimensionsMm(layout.paperSize);
+  const defaultEdgeMm = resolvePageEdgeMarginsMm(layout, banxinSide);
+  return resolveCustomPageMarginTransform({
+    paperMm,
+    defaultEdgeMm,
+    customMargins: layout.customPageMargins,
   });
 }
 

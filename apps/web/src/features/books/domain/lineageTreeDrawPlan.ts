@@ -532,17 +532,17 @@ export function buildHorizontalLineageTreeDrawPlan(
     topSpouseContinuationNodes,
     anchorStubNodes: layoutNodes,
     getAnchor: (id) => nodeAnchor.get(id),
-    getSpineXForColumn: (colIdx, fallbackX) => {
-      if (colIdx >= 0) {
-        const colLeft = box.x + colIdx * (colW + colGap);
-        return Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
-      }
-      const approxX = fallbackX ?? box.x + 2;
-      const approxCol = Math.max(
-        0,
-        Math.round((approxX - box.x) / (colW + colGap)),
-      );
-      const colLeft = box.x + approxCol * (colW + colGap);
+    getSpineXForColumn: (colIdx, fallbackX, childColIdx) => {
+      const resolvedCol =
+        colIdx >= 0
+          ? colIdx
+          : childColIdx !== undefined
+            ? childColIdx
+            : Math.max(
+                0,
+                Math.round(((fallbackX ?? box.x + 2) - box.x) / (colW + colGap)),
+              );
+      const colLeft = box.x + resolvedCol * (colW + colGap);
       return Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
     },
     getAnchorStubStartX: (_node, anchor) =>
@@ -1195,10 +1195,17 @@ export function buildVerticalLineageTreeDrawPlan(
       ) {
         const pos = anchorById.get(n.person.id);
         if (!pos) continue;
+        const lineTopY =
+          n.tierIdx === 0
+            ? prevContTopY
+            : Math.max(
+                prevContTopY,
+                Math.round(startY + n.tierIdx * tierH - tierH * 0.12),
+              );
         prevPageContinuationLines.push({
           personId: n.person.id,
           x: pos.x,
-          y1: prevContTopY,
+          y1: lineTopY,
           y2: prevContUsesDotRadius
             ? pos.dotCenterY - dotRadius
             : pos.dotCenterY,

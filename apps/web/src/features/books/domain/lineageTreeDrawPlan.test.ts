@@ -279,3 +279,76 @@ describe('lineageTreeDrawPlan — pure geometry helpers & module boundaries', ()
   });
 
 });
+
+describe('lineageTreeDrawPlan — horizontal PDF childColIdx & vertical lower-tier continuation safety', () => {
+  it('places horizontal PDF parent-child spine before childColIdx even for 1-char parent names or generation gaps', () => {
+    const persons: DiaoxianPerson[] = [
+      makePerson({ id: 'p1', name: '林', generation: 1 }),
+      makePerson({ id: 'c1', name: '建刚', generation: 3, fatherId: 'p1' }),
+    ];
+    const box = { x: 30, y: 40, w: 480, h: 600 };
+    const pdfPlan = buildHorizontalLineageTreeDrawPlan(
+      {
+        persons,
+        generationsPerPage: 4,
+        variant: 'style_1',
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createPdfHorizontalTreeMetrics({
+        box,
+        startY: 70,
+        pxPerMm: 3,
+        plaqueBaseFontPx: 12,
+        plaqueMinFontPx: 10,
+        plaqueMaxFontPx: 16,
+        nodeNameMinFontPx: 12,
+        nodeNameMaxFontPx: 18,
+        nodeNameFloorFontPx: 9,
+        refFontPx: 9,
+        measureTextWidth: (text, fontSize) => Array.from(text).length * fontSize,
+      }),
+    );
+
+    const p1Node = pdfPlan.nodes.find((n) => n.person.id === 'p1')!;
+    const c1Node = pdfPlan.nodes.find((n) => n.person.id === 'c1')!;
+    const parentOut = pdfPlan.segments.find(
+      (s) => s.kind === 'parent_child' && s.y1 === p1Node.y && s.y2 === p1Node.y && s.x1 === p1Node.rightX,
+    );
+    expect(parentOut).toBeDefined();
+    // Spine X must be strictly between p1 (col 0) and c1 (col 2), specifically near col 2 left edge
+    expect(parentOut!.x2).toBeGreaterThan(p1Node.rightX);
+    expect(parentOut!.x2).toBeLessThan(c1Node.dotX);
+    const col2Plaque = pdfPlan.generationPlaques[2]!;
+    expect(Math.abs(parentOut!.x2 - col2Plaque.x)).toBeLessThan(20);
+  });
+
+  it('keeps non-Euler vertical prevPageContinuationLines local to the tier when tierIdx > 0', () => {
+    const persons: DiaoxianPerson[] = [
+      makePerson({ id: 'top1', name: '一世', generation: 1 }),
+      makePerson({ id: 'mid1', name: '二世', generation: 2, fatherId: 'top1' }),
+      makePerson({
+        id: 'tier2-orphan',
+        name: '三世承续',
+        generation: 3,
+        fatherId: 'prev-father',
+        parentOnPrevPage: true,
+      }),
+    ];
+    const webPlan = buildVerticalLineageTreeDrawPlan(
+      {
+        persons,
+        variant: 'style_1',
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createWebVerticalTreeMetrics({ viewportHeight: 600 }),
+    );
+    expect(webPlan.prevPageContinuationLines).toHaveLength(1);
+    const line = webPlan.prevPageContinuationLines[0]!;
+    expect(line.personId).toBe('tier2-orphan');
+    // Must not start at page top (y1 === 0) and pierce tier 0 & tier 1
+    expect(line.y1).toBeGreaterThan(webPlan.canvas.tierH);
+    expect(line.y1).toBeLessThan(line.y2);
+  });
+});

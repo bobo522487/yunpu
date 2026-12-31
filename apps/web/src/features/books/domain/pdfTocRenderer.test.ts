@@ -317,8 +317,10 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
         densityClass: '',
       }),
     );
-    expect(rtlIndexHtml).toContain('data-index-flow="rtl"');
-    expect(rtlIndexHtml).toContain('flex-row-reverse');
+    expect(rtlIndexHtml).toContain('data-index-flow="ltr"');
+    expect(rtlIndexHtml).toContain('data-index-plaque="一世"');
+    expect(rtlIndexHtml).toContain('data-index-leader="dotted"');
+    expect(rtlIndexHtml).toContain('data-index-page-unit="页"');
   });
 
   it('renders right-to-left vertical TOC in Web DOM with mixed orientation, jump buttons, and zero scrollbars', () => {

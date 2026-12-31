@@ -432,6 +432,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     tocCapacity,
     deferredIndexRows,
     indexRowsPerPage,
+    indexTableStyle: resolvedLayout.indexTableStyle,
     lineageStartPageIndex,
     lineageTocInsertIndex,
     backPages: frontMatter.backPages,

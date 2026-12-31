@@ -399,12 +399,21 @@ export function resolveIndexPageLayout(
           })),
         );
   if (scene.tableDirection === 'vertical') {
+    const verticalInput =
+      scene.classicalRows.length > 0
+        ? scene.classicalRows.map((r) => ({
+            name: r.name,
+            generation: r.generation,
+            fatherName: r.fatherName,
+            pageRef: r.targetPageNo,
+          }))
+        : strokeGroups;
     return {
       colCount,
       strokeGroups,
       verticalLayout:
         scene.verticalLayout ??
-        buildVerticalIndexTiers(strokeGroups, colCount, pageNumberStyle),
+        buildVerticalIndexTiers(verticalInput, colCount, pageNumberStyle),
       horizontalColumns: null,
     };
   }
@@ -529,7 +538,7 @@ export function buildPageRenderScene(options: {
       ...(resolved.indexTableStyle === 'vertical'
         ? {
             verticalLayout: buildVerticalIndexTiers(
-              indexStrokeGroups,
+              rawRows,
               normalizedIndexColumns,
               pageNumberStyle,
             ),

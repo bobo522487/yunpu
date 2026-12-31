@@ -841,7 +841,7 @@ export async function drawLineageTablePage(
             if (entry.fatherCompactPageNo) {
               ctx.fillStyle = muted;
               ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
-              ctx.fillText(` P${entry.fatherCompactPageNo}`, fx + 2, y);
+              ctx.fillText(` ${entry.fatherCompactPageNo}`, fx + 2, y);
             }
             y += lineStep;
           }
@@ -897,7 +897,7 @@ export async function drawLineageTablePage(
                 const nw = ctx.measureText(child.name).width;
                 const noteLabel = child.annotation ? `（${child.annotation}）` : '';
                 const refLabel = child.compactPageNo
-                  ? ` P${child.compactPageNo}`
+                  ? ` ${child.compactPageNo}`
                   : '';
                 ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
                 const aw = noteLabel ? ctx.measureText(noteLabel).width : 0;

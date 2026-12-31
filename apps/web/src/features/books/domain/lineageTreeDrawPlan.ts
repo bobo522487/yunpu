@@ -877,7 +877,7 @@ export function buildVerticalLineageTreeDrawPlan(
 
   const isVerticalStyle1 = !isEulerGrid && variant === 'style_1';
   let topHeaderBandH: number;
-  const nonEulerTopOffset = 8;
+  let nonEulerTopOffset: number;
 
   if (metrics.mode === 'web') {
     badgePct = showPlaques ? metrics.badgePct : 0;
@@ -916,8 +916,8 @@ export function buildVerticalLineageTreeDrawPlan(
           hasTopCaption: Boolean(captions.topCaption),
           hasBottomCaption: Boolean(captions.bottomCaption),
           nameLength: Array.from(n.person.name).length,
-          isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
-          topOffsetPx: nonEulerTopOffset,
+          isFirstTierLarge: false,
+          topOffsetPx: 8,
           bottomMarginPx: 6,
         });
         maxRequiredTierH = Math.max(maxRequiredTierH, probe.bottomY + 8);
@@ -937,6 +937,7 @@ export function buildVerticalLineageTreeDrawPlan(
       expandToFill: true,
     });
     tierH = fit.stepPx;
+    nonEulerTopOffset = Math.max(8, Math.round((tierH - 42) / 2));
     height = startY + Math.max(tierH, vLayout.generations.length * tierH);
 
     treeAreaX = (treeOffsetPct / 100) * width;
@@ -1006,14 +1007,13 @@ export function buildVerticalLineageTreeDrawPlan(
           nameFont: isTopTier ? 20 : 14.5,
         });
       } else {
-        const isFirstTierLarge = n.tierIdx === 0 && variant === 'style_1';
         const m = computeVerticalNodeAnchorMetrics({
           tierTopY: startY + n.tierIdx * tierH,
           tierHeightPx: tierH,
           hasTopCaption: Boolean(captions.topCaption),
           hasBottomCaption: Boolean(captions.bottomCaption),
           nameLength: Array.from(n.person.name).length,
-          isFirstTierLarge,
+          isFirstTierLarge: false,
           topOffsetPx: nonEulerTopOffset,
           bottomMarginPx: 6,
         });
@@ -1021,7 +1021,7 @@ export function buildVerticalLineageTreeDrawPlan(
           x,
           dotCenterY: m.dotCenterY,
           bottomY: m.bottomY,
-          nameFont: isFirstTierLarge ? 15 : 13,
+          nameFont: 13,
         });
       }
     }
@@ -1055,6 +1055,15 @@ export function buildVerticalLineageTreeDrawPlan(
     treeOffsetPct = box.w > 0 ? ((treeAreaX - box.x) / box.w) * 100 : 0;
     dotRadius = Math.max(2.6, Math.round(pxPerMm * 0.9));
     refFont = metrics.refFontPx;
+    const pdfMinTopPad = variantSpec.isDetailed
+      ? Math.round(refFont * 1.4)
+      : Math.round(pxPerMm * 2.2);
+    const pdfStdBlockH =
+      dotRadius * 2 + 4 + Math.round(metrics.baseNameFontPx * 1.15 * 2.5);
+    nonEulerTopOffset = Math.max(
+      pdfMinTopPad,
+      Math.round((tierH - pdfStdBlockH) / 2),
+    );
     prevContTopY = startY;
     prevContUsesDotRadius = true;
     edgeLabelInset = 4;
@@ -1122,14 +1131,8 @@ export function buildVerticalLineageTreeDrawPlan(
           nameFont,
         });
       } else {
-        const topPad = variantSpec.isDetailed
-          ? Math.round(refFont * 1.4)
-          : Math.round(pxPerMm * 2.2);
-        const dotY = tierY + topPad + dotRadius;
-        const isFirstTier = n.tierIdx === 0 && variant === 'style_1';
-        const nameFont = isFirstTier
-          ? Math.round(metrics.baseNameFontPx * 1.15)
-          : metrics.baseNameFontPx;
+        const dotY = tierY + nonEulerTopOffset + dotRadius;
+        const nameFont = metrics.baseNameFontPx;
         const chars = Array.from(n.person.name.slice(0, 3));
         const nameEndY =
           dotY + dotRadius + 4 + chars.length * nameFont * 1.15;
@@ -1269,7 +1272,7 @@ export function buildVerticalLineageTreeDrawPlan(
       nameFont: pos.nameFont,
       isFemale: n.person.sex === 'female',
       isTopTierEuler: isEulerGrid && n.tierIdx === 0,
-      isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
+      isFirstTierLarge: false,
       isSecondary: secondaryNodeIds.has(n.person.id),
       captions,
     };

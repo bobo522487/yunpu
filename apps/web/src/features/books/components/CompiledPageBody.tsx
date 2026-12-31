@@ -1136,7 +1136,7 @@ export const CompiledPageBody: React.FC<{
                             {entry.rank ? entry.rank : '之子'}
                             {entry.fatherCompactPageNo && (
                               <span className="ml-1 text-[#6b635b] tabular-nums">
-                                P{entry.fatherCompactPageNo}
+                                {entry.fatherCompactPageNo}
                               </span>
                             )}
                           </div>
@@ -1164,7 +1164,7 @@ export const CompiledPageBody: React.FC<{
                                     )}
                                     {c.compactPageNo && (
                                       <span className="ml-0.5 text-[#6b635b] tabular-nums">
-                                        P{c.compactPageNo}
+                                        {c.compactPageNo}
                                       </span>
                                     )}
                                   </span>
@@ -1184,7 +1184,7 @@ export const CompiledPageBody: React.FC<{
                                     )}
                                     {c.compactPageNo && (
                                       <span className="ml-0.5 text-[#6b635b] tabular-nums">
-                                        P{c.compactPageNo}
+                                        {c.compactPageNo}
                                       </span>
                                     )}
                                   </span>

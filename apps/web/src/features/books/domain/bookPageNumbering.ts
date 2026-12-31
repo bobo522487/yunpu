@@ -518,7 +518,7 @@ export function paginateLineageTableEntries(
         const childrenText = `子一 ${entry.childrenRefs
           .map(
             (c) =>
-              `${c.name}${c.annotation ? `（${c.annotation}）` : ''}${c.pageRef ? ` P${c.pageRef}` : ''}`,
+              `${c.name}${c.annotation ? `（${c.annotation}）` : ''}${c.pageRef ? ` ${c.pageRef}` : ''}`,
           )
           .join(' ')}`;
         const childLines = Math.max(

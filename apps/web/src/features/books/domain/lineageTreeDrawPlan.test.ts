@@ -457,18 +457,55 @@ describe('lineageTreeDrawPlan — horizontal PDF childColIdx & vertical lower-ti
       createWebVerticalTreeMetrics({ viewportHeight: 800 }),
     );
 
-    // 顶部保留区域呈现 父名之子 / P4，不再画穿过上接文字的竖桩，且不渲染下接
+    // 顶部保留区域呈现 父名之子 / 4（无 P 前缀），不再画穿过上接文字的竖桩，且不渲染下接
     expect(plan.prevPageContinuationLines).toHaveLength(0);
     expect(plan.nodes[0]!.captions.continuationBackMeta).toEqual({
       fatherNote: '李渊之子',
-      pageTag: 'P4',
+      pageTag: '4',
     });
     expect(plan.nodes[0]!.captions.continuationForward).toBeNull();
+
+    // 所有谱名统一字号，且按世数行高居中对齐世数牌匾
+    expect(plan.nodes[0]!.isFirstTierLarge).toBe(false);
+    expect(plan.nodes[1]!.isFirstTierLarge).toBe(false);
+    expect(plan.nodes[0]!.nameFont).toBe(13);
+    expect(plan.nodes[1]!.nameFont).toBe(13);
+    expect(plan.nodes[0]!.dotCenterY).toBeGreaterThan(plan.tiers[0]!.topY + 20);
+    expect(plan.nodes[1]!.dotCenterY).toBeGreaterThan(plan.tiers[1]!.topY + 20);
 
     // 同代横线 midY 严格落在 tier 0 与 tier 1 牌匾间隙正中（tiers[1].topY）
     expect(plan.connectors).toHaveLength(2);
     for (const c of plan.connectors) {
       expect(c.midY).toBe(plan.tiers[1]!.topY);
     }
+
+    // PDF 侧同样保持统一字号与居中对齐世数牌匾
+    const pdfPlan = buildVerticalLineageTreeDrawPlan(
+      {
+        persons: [
+          makePerson({ id: 'p1', name: '建业', generation: 6 }),
+          makePerson({ id: 'p2', name: '长子', generation: 7, fatherId: 'p1' }),
+        ],
+        variant: 'style_1',
+        generations: [6, 7, 8, 9, 10],
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createPdfVerticalTreeMetrics({
+        box: { x: 40, y: 60, w: 480, h: 640 },
+        startY: 80,
+        pxPerMm: 3,
+        badgeFontPx: 14,
+        baseNameFontPx: 16,
+        refFontPx: 10,
+        eulerTopNameFontPx: 22,
+        eulerSubNameFontPx: 16,
+      }),
+    );
+    expect(pdfPlan.nodes[0]!.isFirstTierLarge).toBe(false);
+    expect(pdfPlan.nodes[0]!.nameFont).toBe(pdfPlan.nodes[1]!.nameFont);
+    expect(pdfPlan.nodes[0]!.dotCenterY).toBeGreaterThan(
+      pdfPlan.tiers[0]!.topY + 15,
+    );
   });
 });

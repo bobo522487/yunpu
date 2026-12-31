@@ -691,7 +691,7 @@ export const CompiledLineageTreeBody: React.FC<{
                             )}
                             {captions.spouseItems.length > 0 && (
                               <div
-                                className="absolute right-full bottom-0 mr-[2px] text-[9.5px] leading-[1.12] flex items-end gap-[1px] whitespace-nowrap"
+                                className="absolute right-full top-0 mr-[2px] text-[9.5px] leading-[1.12] flex items-start gap-[1px] whitespace-nowrap"
                                 style={{ fontFamily: chartFontFamily }}
                                 data-testid="diaoxian-spouse-caption"
                               >
@@ -920,7 +920,7 @@ export const CompiledLineageTreeBody: React.FC<{
                           )}
                           {captions.spouseItems.length > 0 && (
                             <div
-                              className="absolute left-full bottom-0 ml-[2px] text-[9.5px] leading-[1.15] flex items-end gap-[1px] whitespace-nowrap"
+                              className="absolute left-full top-0 ml-[2px] text-[9.5px] leading-[1.15] flex items-start gap-[1px] whitespace-nowrap"
                               style={{ fontFamily: SERIF_FONT }}
                               data-testid="diaoxian-spouse-caption"
                             >

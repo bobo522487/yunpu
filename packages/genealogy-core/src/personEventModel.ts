@@ -1,7 +1,11 @@
 import { formatDetailPlaceText } from "./personDetailFormat";
-import type {
-  CoreStructuredPlace,
-  DetailPlaceFormatter,
+import {
+  DECEASED_ONLY_EVENT_TYPES,
+  SINGLETON_LIFECYCLE_EVENT_TYPES,
+  resolveEventTitle,
+  type CorePersonEventType,
+  type CoreStructuredPlace,
+  type DetailPlaceFormatter,
 } from "./personDetailTypes";
 
 /**
@@ -152,4 +156,115 @@ export function normalizeEventWritePatch<
     hasStructuredPlace: false,
     structuredPlace: undefined as TStructuredPlace,
   };
+}
+
+/** 规范的生卒核心事件集合（出生 / 去世）。 */
+export const VITAL_EVENT_TYPES: ReadonlySet<CorePersonEventType> = new Set([
+  "birth",
+  "death",
+]);
+
+export const LIVING_DISALLOWED_EVENT_MESSAGE =
+  "在世状态不可添加去世或安葬事件，请先在基本资料中将状态切换为「已故」";
+
+/** 统一单条生命周期事件冲突文案（Web 与 API 共享，ADR-0233）。 */
+export function formatSingletonEventConflictMessage(
+  eventType: CorePersonEventType | string,
+): string {
+  if (eventType === "burial") {
+    return "该族人已存在安葬记录，如需记录迁葬请使用「迁葬」事件";
+  }
+  return `该族人已存在「${resolveEventTitle(eventType)}」记录，每类仅可录入一条`;
+}
+
+export interface PersonEventPolicyRecord {
+  id?: string | null;
+  type?: string | null;
+  relationId?: string | null;
+}
+
+/** 查找同族人已存在的同类单条生命周期事件（排除当前正在编辑的事件自身与夫妻关系事件）。 */
+export function findDuplicateSingletonEventRecord<
+  T extends PersonEventPolicyRecord,
+>(
+  events: readonly T[] | null | undefined,
+  eventType: CorePersonEventType | string,
+  excludeEventId?: string | null,
+  normalizeType: (raw?: string | null) => string = (raw) =>
+    (raw ?? "").trim().toLowerCase(),
+): T | undefined {
+  if (!SINGLETON_LIFECYCLE_EVENT_TYPES.has(eventType as CorePersonEventType)) {
+    return undefined;
+  }
+  return (events ?? []).find(
+    (ev) =>
+      !ev.relationId &&
+      normalizeType(ev.type) === eventType &&
+      (!excludeEventId || ev.id !== excludeEventId),
+  );
+}
+
+export interface PersonEventWriteValidationInput {
+  mode: "create" | "edit";
+  eventType: CorePersonEventType | string;
+  isLiving?: boolean | null;
+  existingEvents?: readonly PersonEventPolicyRecord[] | null;
+  excludeEventId?: string | null;
+  normalizeType?: (raw?: string | null) => string;
+}
+
+export type PersonEventWriteValidationResult =
+  | { ok: true }
+  | {
+      ok: false;
+      code: "living_disallowed" | "singleton_duplicate";
+      message: string;
+      duplicateId?: string;
+    };
+
+/**
+ * 族人生平事件写入统一校验（ADR-0233）：
+ * 1) 在世状态新增时禁止添加去世/安葬；
+ * 2) 生/卒/葬每类每位族人最多录入一条（编辑自身除外，迁葬 reburial 独立可重复）。
+ */
+export function validatePersonEventWrite(
+  input: PersonEventWriteValidationInput,
+): PersonEventWriteValidationResult {
+  const {
+    mode,
+    eventType,
+    isLiving,
+    existingEvents,
+    excludeEventId,
+    normalizeType,
+  } = input;
+
+  if (
+    mode === "create" &&
+    isLiving &&
+    DECEASED_ONLY_EVENT_TYPES.has(eventType as CorePersonEventType)
+  ) {
+    return {
+      ok: false,
+      code: "living_disallowed",
+      message: LIVING_DISALLOWED_EVENT_MESSAGE,
+    };
+  }
+
+  const duplicate = findDuplicateSingletonEventRecord(
+    existingEvents,
+    eventType,
+    mode === "edit" ? excludeEventId : undefined,
+    normalizeType,
+  );
+  if (duplicate) {
+    return {
+      ok: false,
+      code: "singleton_duplicate",
+      message: formatSingletonEventConflictMessage(eventType),
+      ...(duplicate.id ? { duplicateId: duplicate.id } : {}),
+    };
+  }
+
+  return { ok: true };
 }

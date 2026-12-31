@@ -6,7 +6,6 @@ import { createEntityId } from '../../../lib/id';
 import { cn } from '../../../lib/utils';
 import type {
   CreatePersonAttributeInput,
-  PersonAttributeDto,
   UpdatePersonAttributeInput,
 } from '../api';
 import type { PersonAliasRecord } from '../types';
@@ -16,17 +15,11 @@ import {
   SURNAME_ELIGIBLE_ALIAS_TYPES,
   type AliasEditContext,
 } from '../utils/personAliases';
-import {
-  buildAttributeTypeGroups,
-  resolveAttributeDisplayLabel,
-} from '../utils/personAttributes';
+import type { AttributeModalContext } from '../domain/personDetailSubView';
+import { buildAttributeTypeGroups } from '../utils/personAttributes';
 import { INSPECTOR_INPUT_CLASS } from './PersonInspectorPrimitives';
 
-export type AttributeModalContext =
-  | { mode: 'create' }
-  | { mode: 'edit_attribute'; attribute: PersonAttributeDto }
-  | { mode: 'create_alias' }
-  | { mode: 'edit_alias'; index: number; alias: PersonAliasRecord };
+export type { AttributeModalContext };
 
 type BasicInfoTileValue = 'alias' | PersonAttributeKind;
 
@@ -53,21 +46,6 @@ const FLAT_ALIAS_OPTIONS = ALIAS_TYPE_OPTIONS.filter((opt) => opt.value !== '');
 const STANDARD_ALIAS_TYPE_SET = new Set(
   FLAT_ALIAS_OPTIONS.map((opt) => opt.value),
 );
-
-export function resolveAttributeSubViewTitle(
-  context: AttributeModalContext,
-): string {
-  if (context.mode === 'create' || context.mode === 'create_alias') {
-    return '新增详细资料';
-  }
-  if (context.mode === 'edit_alias') {
-    return '编辑称谓';
-  }
-  return `编辑${resolveAttributeDisplayLabel(
-    context.attribute.kind,
-    context.attribute.label,
-  )}`;
-}
 
 /**
  * NocoDB 风格「详细资料」面板内下钻子视图（ADR-0198，替代原 PersonAttributeModal）：

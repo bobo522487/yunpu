@@ -61,17 +61,6 @@ interface PersonEventSubViewProps {
   onDelete?: (context: EventEditContext) => Promise<void> | void;
 }
 
-export function resolveEventSubViewTitle(context: EventEditContext): string {
-  const initType = context.initialEvent.type;
-  if (initType === 'birth') return '出生信息';
-  if (initType === 'death') return '去世信息';
-  if (initType === 'burial') return '安葬信息';
-  if (context.mode === 'create') return '新增生平事件';
-  return initType
-    ? `编辑${resolveEventDisplayTitle(initType, context.initialEvent.subType)}`
-    : '编辑生平事件';
-}
-
 /**
  * NocoDB 风格事件面板内下钻子视图（ADR-0198 / ADR-0233）：
  * 承载出生/去世/安葬、个人经历与夫妻事件的录入、编辑、出处考证与证据照片引用；

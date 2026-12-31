@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type {
   CreatePersonAttributeInput,
   PersonAttributeDto,
   PersonDto,
   UpdatePersonAttributeInput,
 } from '../api';
-import type { AttributeModalContext } from '../components/PersonAttributeSubView';
 import type { LifecycleEventSlotType } from '../components/PersonEventsSection';
 import type { SpouseOption } from '../components/PersonEventSubView';
 import {
@@ -17,6 +16,11 @@ import { createLineageReadModel } from '../domain/lineageReadModel';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
 import { generatePersonBiography } from '../domain/personBiographyGenerator';
 import type { CoupleLifecycleEventSummary } from '../domain/personFamilyModel';
+import {
+  INITIAL_PERSON_DETAIL_SUB_VIEW,
+  personDetailSubViewReducer,
+  resolvePersonDetailSubViewTitle,
+} from '../domain/personDetailSubView';
 import { buildBiographySaveMutation } from '../domain/personVitalMutations';
 import type { PersonAliasRecord } from '../types';
 import {
@@ -72,11 +76,16 @@ export function usePersonDetailController({
   onUpdatePersonAggregate,
 }: UsePersonDetailControllerParams) {
   const [portraitModalOpen, setPortraitModalOpen] = useState(false);
-  const [eventEditContext, setEventEditContext] =
-    useState<EventEditContext | null>(null);
-  const [attributeModalContext, setAttributeModalContext] =
-    useState<AttributeModalContext | null>(null);
+  const [subView, dispatchSubView] = useReducer(
+    personDetailSubViewReducer,
+    INITIAL_PERSON_DETAIL_SUB_VIEW,
+  );
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+
+  const eventEditContext = subView.kind === 'event' ? subView.context : null;
+  const attributeModalContext =
+    subView.kind === 'attribute' ? subView.context : null;
+  const subViewTitle = resolvePersonDetailSubViewTitle(subView);
 
   const [bioDraft, setBioDraft] = useState('');
   const [savingBio, setSavingBio] = useState(false);
@@ -145,8 +154,7 @@ export function usePersonDetailController({
     if (!personId) {
       prevPersonIdRef.current = null;
       setPortraitModalOpen(false);
-      setEventEditContext(null);
-      setAttributeModalContext(null);
+      dispatchSubView({ type: 'RESET_FOR_PERSON' });
       setDeleteDialogOpen(false);
       setSavingBio(false);
       setBioDraft('');
@@ -156,8 +164,7 @@ export function usePersonDetailController({
     if (prevPersonIdRef.current !== personId) {
       prevPersonIdRef.current = personId;
       setPortraitModalOpen(false);
-      setEventEditContext(null);
-      setAttributeModalContext(null);
+      dispatchSubView({ type: 'RESET_FOR_PERSON' });
       setDeleteDialogOpen(false);
       setSavingBio(false);
       setBioDraft(displayedBiography);
@@ -237,28 +244,29 @@ export function usePersonDetailController({
     if (!person) return;
     const nextCtx = buildLifecycleEventEditContext(person, type);
     if (!nextCtx) return;
-    setAttributeModalContext(null);
-    setEventEditContext(nextCtx);
+    dispatchSubView({ type: 'OPEN_EVENT', context: nextCtx });
   };
 
   const openCreateEventModal = () => {
     if (!person) return;
-    setAttributeModalContext(null);
-    setEventEditContext({
-      mode: 'create',
-      scope: 'personal',
-      sourceKind: 'custom_event',
-      targetPersonId: person.id,
-      canDelete: false,
-      initialEvent: {
-        type: '',
-        structuredDate: null,
-        place: null,
-        structuredPlace: null,
-        cause: null,
-        agency: null,
-        source: null,
-        description: '',
+    dispatchSubView({
+      type: 'OPEN_EVENT',
+      context: {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: person.id,
+        canDelete: false,
+        initialEvent: {
+          type: '',
+          structuredDate: null,
+          place: null,
+          structuredPlace: null,
+          cause: null,
+          agency: null,
+          source: null,
+          description: '',
+        },
       },
     });
   };
@@ -279,51 +287,55 @@ export function usePersonDetailController({
     spouseDisplayName: string,
   ) => {
     if (!person) return;
-    setAttributeModalContext(null);
-    setEventEditContext({
-      mode: 'edit',
-      scope: 'couple',
-      sourceKind: 'couple_event',
-      sourceId: ev.id,
-      targetPersonId: resolveCoupleEventTargetId(ev.id),
-      spouseDisplayName,
-      canDelete: true,
-      initialEvent: {
-        type: ev.type,
-        subType: ev.subType ?? null,
-        structuredDate: ev.structuredDate,
-        place: ev.place ?? null,
-        structuredPlace: ev.structuredPlace,
-        cause: ev.cause ?? null,
-        agency: ev.agency ?? null,
-        source: ev.source ?? null,
-        description: ev.description,
-        relationId: ev.relationId,
+    dispatchSubView({
+      type: 'OPEN_EVENT',
+      context: {
+        mode: 'edit',
+        scope: 'couple',
+        sourceKind: 'couple_event',
+        sourceId: ev.id,
+        targetPersonId: resolveCoupleEventTargetId(ev.id),
+        spouseDisplayName,
+        canDelete: true,
+        initialEvent: {
+          type: ev.type,
+          subType: ev.subType ?? null,
+          structuredDate: ev.structuredDate,
+          place: ev.place ?? null,
+          structuredPlace: ev.structuredPlace,
+          cause: ev.cause ?? null,
+          agency: ev.agency ?? null,
+          source: ev.source ?? null,
+          description: ev.description,
+          relationId: ev.relationId,
+        },
       },
     });
   };
 
   const openEditPersonalEventModal = (ev: PersonalEventItem) => {
     if (!person) return;
-    setAttributeModalContext(null);
-    setEventEditContext({
-      mode: 'edit',
-      scope: 'personal',
-      sourceKind: 'custom_event',
-      sourceId: ev.sourceId,
-      targetPersonId: person.id,
-      canDelete: true,
-      initialEvent: {
-        type: normalizeEventType(ev.eventType),
-        subType: ev.subType ?? null,
-        structuredDate: ev.structuredDate ?? null,
-        place: ev.place ?? null,
-        structuredPlace: ev.structuredPlace ?? null,
-        cause: ev.cause ?? null,
-        agency: ev.agency ?? null,
-        source: ev.source ?? null,
-        description: ev.description || '',
-        visibility: ev.visibility,
+    dispatchSubView({
+      type: 'OPEN_EVENT',
+      context: {
+        mode: 'edit',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        sourceId: ev.sourceId,
+        targetPersonId: person.id,
+        canDelete: true,
+        initialEvent: {
+          type: normalizeEventType(ev.eventType),
+          subType: ev.subType ?? null,
+          structuredDate: ev.structuredDate ?? null,
+          place: ev.place ?? null,
+          structuredPlace: ev.structuredPlace ?? null,
+          cause: ev.cause ?? null,
+          agency: ev.agency ?? null,
+          source: ev.source ?? null,
+          description: ev.description || '',
+          visibility: ev.visibility,
+        },
       },
     });
   };
@@ -349,7 +361,7 @@ export function usePersonDetailController({
     const mutation = buildEventSaveMutation(target, payload, ctx);
     const ok = await onUpdatePersonAggregate(target.id, mutation);
     if (ok !== false) {
-      setEventEditContext(null);
+      dispatchSubView({ type: 'CLOSE' });
     }
   };
 
@@ -359,12 +371,12 @@ export function usePersonDetailController({
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
     const mutation = buildEventDeleteMutation(target, ctx);
     if (!mutation) {
-      setEventEditContext(null);
+      dispatchSubView({ type: 'CLOSE' });
       return;
     }
     const ok = await onUpdatePersonAggregate(target.id, mutation);
     if (ok !== false) {
-      setEventEditContext(null);
+      dispatchSubView({ type: 'CLOSE' });
     }
   };
 
@@ -470,7 +482,7 @@ export function usePersonDetailController({
       editContext: eventEditContext,
       targetPerson: eventTargetPerson,
       targetDisplayName: eventTargetDisplayName,
-      closeEdit: () => setEventEditContext(null),
+      closeEdit: () => dispatchSubView({ type: 'CLOSE' }),
       openCreate: openCreateEventModal,
       openCreateLifecycle: openCreateLifecycleEvent,
       openEditPersonal: openEditPersonalEventModal,
@@ -485,26 +497,36 @@ export function usePersonDetailController({
     },
     attributes: {
       modalContext: attributeModalContext,
-      openCreate: () => {
-        setEventEditContext(null);
-        setAttributeModalContext({ mode: 'create' });
-      },
-      openEdit: (attribute: PersonAttributeDto) => {
-        setEventEditContext(null);
-        setAttributeModalContext({ mode: 'edit_attribute', attribute });
-      },
-      openCreateAlias: () => {
-        setEventEditContext(null);
-        setAttributeModalContext({ mode: 'create_alias' });
-      },
-      openEditAlias: (index: number, alias: PersonAliasRecord) => {
-        setEventEditContext(null);
-        setAttributeModalContext({ mode: 'edit_alias', index, alias });
-      },
-      closeModal: () => setAttributeModalContext(null),
+      openCreate: () =>
+        dispatchSubView({
+          type: 'OPEN_ATTRIBUTE',
+          context: { mode: 'create' },
+        }),
+      openEdit: (attribute: PersonAttributeDto) =>
+        dispatchSubView({
+          type: 'OPEN_ATTRIBUTE',
+          context: { mode: 'edit_attribute', attribute },
+        }),
+      openCreateAlias: () =>
+        dispatchSubView({
+          type: 'OPEN_ATTRIBUTE',
+          context: { mode: 'create_alias' },
+        }),
+      openEditAlias: (index: number, alias: PersonAliasRecord) =>
+        dispatchSubView({
+          type: 'OPEN_ATTRIBUTE',
+          context: { mode: 'edit_alias', index, alias },
+        }),
+      closeModal: () => dispatchSubView({ type: 'CLOSE' }),
       create: handleAttributeCreate,
       update: handleAttributeUpdate,
       remove: handleAttributeDelete,
+    },
+    subView: {
+      active: subView,
+      title: subViewTitle,
+      openFamily: () => dispatchSubView({ type: 'OPEN_FAMILY' }),
+      close: () => dispatchSubView({ type: 'CLOSE' }),
     },
     family: {
       model: familyModel,

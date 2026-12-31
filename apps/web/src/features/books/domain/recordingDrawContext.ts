@@ -50,6 +50,8 @@ interface DrawState {
   shadowOffsetY: number;
   tx: number;
   ty: number;
+  scaleX: number;
+  scaleY: number;
   rotationRad: number;
 }
 
@@ -193,6 +195,8 @@ export class RecordingDrawContext implements WebBookDrawContext {
     shadowOffsetY: 0,
     tx: 0,
     ty: 0,
+    scaleX: 1,
+    scaleY: 1,
     rotationRad: 0,
   };
 
@@ -323,16 +327,39 @@ export class RecordingDrawContext implements WebBookDrawContext {
     this.ops.push({ op: 'restore' });
   }
 
+  private mapPoint(x: number, y: number): { x: number; y: number } {
+    const cos = Math.cos(this.state.rotationRad);
+    const sin = Math.sin(this.state.rotationRad);
+    const sx = x * this.state.scaleX;
+    const sy = y * this.state.scaleY;
+    return {
+      x: this.state.tx + (sx * cos - sy * sin),
+      y: this.state.ty + (sx * sin + sy * cos),
+    };
+  }
+
+  private uniformScale(): number {
+    return (Math.abs(this.state.scaleX) + Math.abs(this.state.scaleY)) / 2;
+  }
+
   translate(dx: number, dy: number): void {
     const cos = Math.cos(this.state.rotationRad);
     const sin = Math.sin(this.state.rotationRad);
-    this.state.tx += dx * cos - dy * sin;
-    this.state.ty += dx * sin + dy * cos;
+    const sdx = dx * this.state.scaleX;
+    const sdy = dy * this.state.scaleY;
+    this.state.tx += sdx * cos - sdy * sin;
+    this.state.ty += sdx * sin + sdy * cos;
   }
 
   rotate(angleRad: number): void {
     if (!Number.isFinite(angleRad)) return;
     this.state.rotationRad += angleRad;
+  }
+
+  scale(sx: number, sy: number): void {
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
+    this.state.scaleX *= sx;
+    this.state.scaleY *= sy;
   }
 
   setLineDash(segments: number[]): void {
@@ -370,20 +397,24 @@ export class RecordingDrawContext implements WebBookDrawContext {
   }
 
   moveTo(x: number, y: number): void {
-    this.currentPath.push({ t: 'M', x: this.pt(x), y: this.pt(y) });
+    const p = this.mapPoint(x, y);
+    this.currentPath.push({ t: 'M', x: this.pt(p.x), y: this.pt(p.y) });
   }
 
   lineTo(x: number, y: number): void {
-    this.currentPath.push({ t: 'L', x: this.pt(x), y: this.pt(y) });
+    const p = this.mapPoint(x, y);
+    this.currentPath.push({ t: 'L', x: this.pt(p.x), y: this.pt(p.y) });
   }
 
   quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void {
+    const cp = this.mapPoint(cpx, cpy);
+    const p = this.mapPoint(x, y);
     this.currentPath.push({
       t: 'Q',
-      cpx: this.pt(cpx),
-      cpy: this.pt(cpy),
-      x: this.pt(x),
-      y: this.pt(y),
+      cpx: this.pt(cp.x),
+      cpy: this.pt(cp.y),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
     });
   }
 
@@ -395,14 +426,17 @@ export class RecordingDrawContext implements WebBookDrawContext {
     x: number,
     y: number,
   ): void {
+    const cp1 = this.mapPoint(cp1x, cp1y);
+    const cp2 = this.mapPoint(cp2x, cp2y);
+    const p = this.mapPoint(x, y);
     this.currentPath.push({
       t: 'C',
-      cp1x: this.pt(cp1x),
-      cp1y: this.pt(cp1y),
-      cp2x: this.pt(cp2x),
-      cp2y: this.pt(cp2y),
-      x: this.pt(x),
-      y: this.pt(y),
+      cp1x: this.pt(cp1.x),
+      cp1y: this.pt(cp1.y),
+      cp2x: this.pt(cp2.x),
+      cp2y: this.pt(cp2.y),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
     });
   }
 
@@ -414,11 +448,12 @@ export class RecordingDrawContext implements WebBookDrawContext {
     endAngle: number,
     counterclockwise = false,
   ): void {
+    const p = this.mapPoint(x, y);
     this.currentPath.push({
       t: 'A',
-      x: this.pt(x),
-      y: this.pt(y),
-      r: this.pt(radius),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
+      r: this.pt(radius * this.uniformScale()),
       startAngle: roundPt(startAngle),
       endAngle: roundPt(endAngle),
       ...(counterclockwise ? { ccw: true } : {}),
@@ -426,12 +461,13 @@ export class RecordingDrawContext implements WebBookDrawContext {
   }
 
   rect(x: number, y: number, w: number, h: number): void {
+    const p = this.mapPoint(x, y);
     this.currentPath.push({
       t: 'R',
-      x: this.pt(x),
-      y: this.pt(y),
-      w: this.pt(w),
-      h: this.pt(h),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
+      w: this.pt(w * this.state.scaleX),
+      h: this.pt(h * this.state.scaleY),
     });
   }
 
@@ -448,13 +484,14 @@ export class RecordingDrawContext implements WebBookDrawContext {
     } else if (Array.isArray(radii) && typeof radii[0] === 'number') {
       r = radii[0];
     }
+    const p = this.mapPoint(x, y);
     this.currentPath.push({
       t: 'RR',
-      x: this.pt(x),
-      y: this.pt(y),
-      w: this.pt(w),
-      h: this.pt(h),
-      r: this.pt(r),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
+      w: this.pt(w * this.state.scaleX),
+      h: this.pt(h * this.state.scaleY),
+      r: this.pt(r * this.uniformScale()),
     });
   }
 
@@ -485,15 +522,16 @@ export class RecordingDrawContext implements WebBookDrawContext {
     if (this.currentPath.length === 0) return;
     const stroke = resolveColorString(this.state.strokeStyle);
     if (!stroke) return;
+    const s = this.uniformScale();
     const dash =
       this.state.lineDash.length >= 2
-        ? this.state.lineDash.map((d) => this.pt(d))
+        ? this.state.lineDash.map((d) => this.pt(d * s))
         : undefined;
     this.ops.push({
       op: 'path',
       cmds: [...this.currentPath],
       stroke,
-      lineWidth: Math.max(0.15, this.pt(this.state.lineWidth)),
+      lineWidth: Math.max(0.15, this.pt(this.state.lineWidth * s)),
       ...(dash ? { dash } : {}),
       ...(this.state.globalAlpha < 1
         ? { alpha: roundPt(this.state.globalAlpha) }
@@ -505,13 +543,16 @@ export class RecordingDrawContext implements WebBookDrawContext {
     if (w <= 0 || h <= 0) return;
     const fill = resolveColorString(this.state.fillStyle);
     if (!fill) return;
-    const extendToBleed = this.coversFullPage(x, y, w, h);
+    const p = this.mapPoint(x, y);
+    const sw = w * this.state.scaleX;
+    const sh = h * this.state.scaleY;
+    const extendToBleed = this.coversFullPage(p.x, p.y, sw, sh);
     this.ops.push({
       op: 'rect',
-      x: this.pt(x),
-      y: this.pt(y),
-      w: this.pt(w),
-      h: this.pt(h),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
+      w: this.pt(sw),
+      h: this.pt(sh),
       fill,
       ...(this.state.globalAlpha < 1
         ? { alpha: roundPt(this.state.globalAlpha) }
@@ -524,18 +565,22 @@ export class RecordingDrawContext implements WebBookDrawContext {
     if (w <= 0 || h <= 0) return;
     const stroke = resolveColorString(this.state.strokeStyle);
     if (!stroke) return;
+    const p = this.mapPoint(x, y);
+    const sw = w * this.state.scaleX;
+    const sh = h * this.state.scaleY;
+    const s = this.uniformScale();
     const dash =
       this.state.lineDash.length >= 2
-        ? this.state.lineDash.map((d) => this.pt(d))
+        ? this.state.lineDash.map((d) => this.pt(d * s))
         : undefined;
     this.ops.push({
       op: 'rect',
-      x: this.pt(x),
-      y: this.pt(y),
-      w: this.pt(w),
-      h: this.pt(h),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
+      w: this.pt(sw),
+      h: this.pt(sh),
       stroke,
-      lineWidth: Math.max(0.15, this.pt(this.state.lineWidth)),
+      lineWidth: Math.max(0.15, this.pt(this.state.lineWidth * s)),
       ...(dash ? { dash } : {}),
       ...(this.state.globalAlpha < 1
         ? { alpha: roundPt(this.state.globalAlpha) }
@@ -551,26 +596,24 @@ export class RecordingDrawContext implements WebBookDrawContext {
     const align = normalizeTextAlign(this.state.textAlign);
     const baseline = normalizeTextBaseline(this.state.textBaseline);
 
-    const cos = Math.cos(this.state.rotationRad);
-    const sin = Math.sin(this.state.rotationRad);
-    const worldX = this.state.tx + (x * cos - y * sin);
-    const worldY = this.state.ty + (x * sin + y * cos);
+    const p = this.mapPoint(x, y);
+    const s = this.uniformScale();
     const rotateDeg = roundPt((this.state.rotationRad * 180) / Math.PI);
 
     this.ops.push({
       op: 'text',
       text,
-      x: this.pt(worldX),
-      y: this.pt(worldY),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
       fontRole: parsedFont.fontRole,
-      fontSizePt: Math.max(2, this.pt(parsedFont.fontSizePx)),
+      fontSizePt: Math.max(2, this.pt(parsedFont.fontSizePx * s)),
       ...(parsedFont.bold ? { bold: true } : {}),
       ...(parsedFont.italic ? { italic: true } : {}),
       fill,
       ...(align !== 'left' ? { align } : {}),
       ...(baseline !== 'alphabetic' ? { baseline } : {}),
       ...(maxWidth !== undefined && Number.isFinite(maxWidth)
-        ? { maxWidthPt: this.pt(maxWidth) }
+        ? { maxWidthPt: this.pt(maxWidth * s) }
         : {}),
       ...(this.state.globalAlpha < 1
         ? { alpha: roundPt(this.state.globalAlpha) }
@@ -612,14 +655,17 @@ export class RecordingDrawContext implements WebBookDrawContext {
     }
 
     if (dw <= 0 || dh <= 0) return;
-    const extendToBleed = this.coversFullPage(dx, dy, dw, dh);
+    const p = this.mapPoint(dx, dy);
+    const swScaled = dw * this.state.scaleX;
+    const shScaled = dh * this.state.scaleY;
+    const extendToBleed = this.coversFullPage(p.x, p.y, swScaled, shScaled);
     this.ops.push({
       op: 'image',
       imageRef,
-      x: this.pt(dx),
-      y: this.pt(dy),
-      w: this.pt(dw),
-      h: this.pt(dh),
+      x: this.pt(p.x),
+      y: this.pt(p.y),
+      w: this.pt(swScaled),
+      h: this.pt(shScaled),
       ...(sx !== undefined &&
       sy !== undefined &&
       sw !== undefined &&

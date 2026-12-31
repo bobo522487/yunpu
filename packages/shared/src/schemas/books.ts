@@ -575,6 +575,17 @@ export const BookPageMarginsSchema = z.object({
 });
 export type BookPageMarginsMm = z.infer<typeof BookPageMarginsSchema>;
 
+/** 全局自定义页边距（天头/地脚/左边/右边，单位 mm）：渲染期等比缩放版心、排版与分页不变。 */
+export const BookCustomPageMarginsSchema = z.object({
+  topMm: z.coerce.number().min(0).max(60),
+  bottomMm: z.coerce.number().min(0).max(60),
+  leftMm: z.coerce.number().min(0).max(60),
+  rightMm: z.coerce.number().min(0).max(60),
+});
+export type BookCustomPageMarginsMm = z.infer<
+  typeof BookCustomPageMarginsSchema
+>;
+
 export const BookProseTextStyleSchema = z.object({
   fontFamily: z.enum(BOOK_FONT_FAMILIES),
   fontSizePt: z.coerce.number().min(8).max(72),
@@ -678,6 +689,7 @@ export const BookLayoutOverrideSchema = z.object({
   deathDateFormat: z.enum(BOOK_DEATH_DATE_FORMATS).optional(),
   biographyTemplate: BookBiographyTemplateSchema.optional(),
   pageMarginsMm: BookPageMarginsSchema.optional(),
+  customPageMargins: BookCustomPageMarginsSchema.optional(),
   proseTypography: BookProseTypographySchema.optional(),
 });
 export type BookLayoutOverride = z.infer<typeof BookLayoutOverrideSchema>;
@@ -824,6 +836,8 @@ export const BookLayoutConfigSchema = z.object({
   biographyTemplate: BookBiographyTemplateSchema.optional(),
   /** 可选物理页边距覆盖（单位 mm，ADR-0127）；缺省按装订方式自动取默认物理页边距 */
   pageMarginsMm: BookPageMarginsSchema.optional(),
+  /** 全局自定义页边距（天头/地脚/左边/右边，单位 mm）：渲染期等比缩放版心，排版与分页不变 */
+  customPageMargins: BookCustomPageMarginsSchema.optional(),
   /** 谱文默认字体字号与行距（正文、标题 1–3、行距），带入谱文编辑与成书渲染 */
   proseTypography: BookProseTypographySchema.optional(),
 });

@@ -194,6 +194,12 @@ export interface OpenApiComponents {
   };
   BookCoverPatternSchema: "none" | "pattern_1" | "pattern_2" | "pattern_3" | "pattern_4";
   BookCoverTitleSlipStyleSchema: "white" | "gold";
+  BookCustomPageMarginsSchema: {
+    topMm: number;
+    bottomMm: number;
+    leftMm: number;
+    rightMm: number;
+  };
   BookEditionIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
@@ -318,6 +324,7 @@ export interface OpenApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    customPageMargins?: OpenApiComponents["BookCustomPageMarginsSchema"];
     proseTypography?: OpenApiComponents["BookProseTypographySchema"];
   };
   BookLayoutOverrideSchema: {
@@ -370,6 +377,7 @@ export interface OpenApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    customPageMargins?: OpenApiComponents["BookCustomPageMarginsSchema"];
     proseTypography?: OpenApiComponents["BookProseTypographySchema"];
   };
   BookPageMarginsSchema: {
@@ -1343,6 +1351,7 @@ export interface OpenApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    customPageMargins?: OpenApiComponents["BookCustomPageMarginsSchema"];
     proseTypography?: OpenApiComponents["BookProseTypographySchema"];
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
@@ -2065,6 +2074,7 @@ export interface OpenApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    customPageMargins?: OpenApiComponents["BookCustomPageMarginsSchema"];
     proseTypography?: OpenApiComponents["BookProseTypographySchema"];
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;

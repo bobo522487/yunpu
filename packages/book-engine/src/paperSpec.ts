@@ -151,3 +151,161 @@ export function resolveClassicInnerInsetPx(pxPerMm: number): number {
 export function resolveNoneBorderPadPx(pxPerMm: number): number {
   return Math.max(8, Math.round(pxPerMm * 4));
 }
+
+export interface CustomPageMarginsMm {
+  topMm: number;
+  bottomMm: number;
+  leftMm: number;
+  rightMm: number;
+}
+
+export interface CustomPageMarginRectMm {
+  xMm: number;
+  yMm: number;
+  wMm: number;
+  hMm: number;
+}
+
+export interface CustomPageMarginTransform {
+  margins: CustomPageMarginsMm;
+  scale: number;
+  /** Signed percent delta relative to 100% (e.g. +11.4 or -5.2 or 0). */
+  scaleDeltaPercent: number;
+  defaultRectMm: CustomPageMarginRectMm;
+  targetRectMm: CustomPageMarginRectMm;
+  /** Translation to apply in page-space (mm) before scaling around origin (0, 0). */
+  translateXMm: number;
+  translateYMm: number;
+}
+
+export const CUSTOM_PAGE_MARGIN_MIN_MM = 0;
+export const CUSTOM_PAGE_MARGIN_MAX_MM = 60;
+export const CUSTOM_PAGE_MARGIN_MIN_CONTENT_W_MM = 40;
+export const CUSTOM_PAGE_MARGIN_MIN_CONTENT_H_MM = 60;
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function clampSingleCustomMargin(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return round1(
+    Math.max(
+      CUSTOM_PAGE_MARGIN_MIN_MM,
+      Math.min(CUSTOM_PAGE_MARGIN_MAX_MM, value),
+    ),
+  );
+}
+
+/**
+ * Clamp user-supplied 4-edge custom page margins (天头/地脚/左边/右边) into the safe
+ * printable range for the active paper size, keeping at least 40×60 mm of content area.
+ */
+export function clampCustomPageMarginsMm(
+  margins: CustomPageMarginsMm,
+  paperMm: PaperDimensionsMm,
+): CustomPageMarginsMm {
+  let topMm = clampSingleCustomMargin(margins.topMm);
+  let bottomMm = clampSingleCustomMargin(margins.bottomMm);
+  let leftMm = clampSingleCustomMargin(margins.leftMm);
+  let rightMm = clampSingleCustomMargin(margins.rightMm);
+
+  const maxHorizontalSum = Math.max(
+    0,
+    paperMm.widthMm - CUSTOM_PAGE_MARGIN_MIN_CONTENT_W_MM,
+  );
+  if (leftMm + rightMm > maxHorizontalSum && leftMm + rightMm > 0) {
+    const ratio = maxHorizontalSum / (leftMm + rightMm);
+    leftMm = round1(leftMm * ratio);
+    rightMm = round1(Math.max(0, maxHorizontalSum - leftMm));
+  }
+
+  const maxVerticalSum = Math.max(
+    0,
+    paperMm.heightMm - CUSTOM_PAGE_MARGIN_MIN_CONTENT_H_MM,
+  );
+  if (topMm + bottomMm > maxVerticalSum && topMm + bottomMm > 0) {
+    const ratio = maxVerticalSum / (topMm + bottomMm);
+    topMm = round1(topMm * ratio);
+    bottomMm = round1(Math.max(0, maxVerticalSum - topMm));
+  }
+
+  return { topMm, bottomMm, leftMm, rightMm };
+}
+
+/**
+ * Resolve uniform aspect-preserving content-frame scaling & translation for
+ * global custom page margins (天头/地脚/左边/右边).
+ *
+ * Pagination and layout keep using `defaultEdgeMm` so page breaks never shift;
+ * renderers (Web preview & PDF export) apply `translate(tx, ty) scale(scale)`
+ * around origin (0, 0) so the entire content frame fits inside the custom margins
+ * with zero distortion and leftover slack centered on the non-limiting axis.
+ */
+export function resolveCustomPageMarginTransform(params: {
+  paperMm: PaperDimensionsMm;
+  defaultEdgeMm: PageEdgeMarginsMm;
+  customMargins?: CustomPageMarginsMm | null;
+}): CustomPageMarginTransform | null {
+  if (!params.customMargins) return null;
+  const { paperMm, defaultEdgeMm } = params;
+  const margins = clampCustomPageMarginsMm(params.customMargins, paperMm);
+
+  const defaultW = Math.max(
+    1,
+    paperMm.widthMm - defaultEdgeMm.leftMm - defaultEdgeMm.rightMm,
+  );
+  const defaultH = Math.max(
+    1,
+    paperMm.heightMm - defaultEdgeMm.topMm - defaultEdgeMm.bottomMm,
+  );
+  const availW = Math.max(
+    1,
+    paperMm.widthMm - margins.leftMm - margins.rightMm,
+  );
+  const availH = Math.max(
+    1,
+    paperMm.heightMm - margins.topMm - margins.bottomMm,
+  );
+
+  const scale = Math.min(availW / defaultW, availH / defaultH);
+  const scaledW = defaultW * scale;
+  const scaledH = defaultH * scale;
+
+  const targetXMm = margins.leftMm + (availW - scaledW) / 2;
+  const targetYMm = margins.topMm + (availH - scaledH) / 2;
+
+  const translateXMm = targetXMm - defaultEdgeMm.leftMm * scale;
+  const translateYMm = targetYMm - defaultEdgeMm.topMm * scale;
+  const rawDelta = Math.round((scale - 1) * 1000) / 10;
+  const scaleDeltaPercent = Object.is(rawDelta, -0) ? 0 : rawDelta;
+
+  return {
+    margins,
+    scale,
+    scaleDeltaPercent,
+    defaultRectMm: {
+      xMm: defaultEdgeMm.leftMm,
+      yMm: defaultEdgeMm.topMm,
+      wMm: defaultW,
+      hMm: defaultH,
+    },
+    targetRectMm: {
+      xMm: targetXMm,
+      yMm: targetYMm,
+      wMm: scaledW,
+      hMm: scaledH,
+    },
+    translateXMm,
+    translateYMm,
+  };
+}
+
+export function formatCustomMarginScaleLabel(
+  scaleDeltaPercent: number,
+): string {
+  if (scaleDeltaPercent < 0) {
+    return `缩小 ${Math.abs(scaleDeltaPercent).toFixed(1)}%`;
+  }
+  return `放大 ${scaleDeltaPercent.toFixed(1)}%`;
+}

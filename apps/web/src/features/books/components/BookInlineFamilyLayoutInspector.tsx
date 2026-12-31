@@ -69,11 +69,14 @@ import {
   resolveBindingChangePatch,
 } from '../workbench/bookStyleWorkbenchModel';
 import {
+  formatCustomMarginScaleLabel,
+  resolveBookCustomPageMarginTransform,
   resolveTocFormat,
   resolveTocPageNumberStyle,
   TOC_INDENT_OPTIONS_MM,
 } from '../domain/bookTypesettingSpec';
 import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
+import { CustomPageMarginsDialog } from './CustomPageMarginsDialog';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 import {
   BookInspectorChoiceSubView,
@@ -292,6 +295,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     projectId: string;
     layout: FamilyLayoutConfigInput;
   } | null>(null);
+  const [marginDialogOpen, setMarginDialogOpen] = useState(false);
 
   const layoutVersionRef = useRef<number>(layoutRecord?.version ?? 1);
   useEffect(() => {
@@ -770,6 +774,22 @@ export const BookInlineFamilyLayoutInspector: React.FC<
               )}
             </InspectorPropertyRow>
 
+            <InspectorPropertyRow label="页边距">
+              <InspectorDrillButton
+                testId="inline-custom-page-margins-trigger"
+                ariaLabel="自定义页边距"
+                disabled={isDisabled}
+                value={(() => {
+                  const transform = resolveBookCustomPageMarginTransform(
+                    composedLayout,
+                  );
+                  if (!transform) return '默认';
+                  return `自定义（${formatCustomMarginScaleLabel(transform.scaleDeltaPercent)}）`;
+                })()}
+                onClick={() => setMarginDialogOpen(true)}
+              />
+            </InspectorPropertyRow>
+
             <InspectorPropertyRow label="页面边框">
               {drill ? (
                 <InspectorDrillButton
@@ -921,6 +941,18 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             book={panelBook}
             onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
             disabled={isDisabled}
+          />
+
+          <CustomPageMarginsDialog
+            open={marginDialogOpen}
+            layout={composedLayout}
+            onOpenChange={setMarginDialogOpen}
+            onConfirm={(nextMargins) =>
+              handleSharedLayoutPatch({ customPageMargins: nextMargins }, 0)
+            }
+            onResetDefault={() =>
+              handleSharedLayoutPatch({ customPageMargins: undefined }, 0)
+            }
           />
         </>
       )}

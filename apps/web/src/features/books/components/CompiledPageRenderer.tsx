@@ -19,6 +19,7 @@ import {
 import { resolvePageChromeGeometry } from '../domain/banxinChromeModel';
 import {
   EDITOR_CSS_PX_PER_MM,
+  resolveBookCustomPageMarginTransform,
   resolvePageEdgeMarginsMm,
   resolvePaperDimensionsMm,
 } from '../domain/bookTypesettingSpec';
@@ -171,11 +172,11 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       : articleBgImageRaw
     : undefined;
 
-  const pageMarginStyle: React.CSSProperties = {
-    paddingTop: `${previewGeometry.marginTopPx}px`,
-    paddingBottom: `${previewGeometry.marginBottomPx}px`,
-    paddingLeft: `${previewGeometry.marginLeftPx}px`,
-    paddingRight: `${previewGeometry.marginRightPx}px`,
+  const marginTransform = resolveBookCustomPageMarginTransform(
+    layout,
+    banxinSide,
+  );
+  const paperBgStyle: React.CSSProperties = {
     ...(articleBgColor ? { backgroundColor: articleBgColor } : {}),
     ...(articleBgImageUrl
       ? {
@@ -185,6 +186,15 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         }
       : {}),
   };
+  const defaultPaddingStyle: React.CSSProperties = {
+    paddingTop: `${previewGeometry.marginTopPx}px`,
+    paddingBottom: `${previewGeometry.marginBottomPx}px`,
+    paddingLeft: `${previewGeometry.marginLeftPx}px`,
+    paddingRight: `${previewGeometry.marginRightPx}px`,
+  };
+  const pageMarginStyle: React.CSSProperties = marginTransform
+    ? paperBgStyle
+    : { ...defaultPaddingStyle, ...paperBgStyle };
 
   const registerRenderContext = isLineageTablePage
     ? {
@@ -215,39 +225,74 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       ? 'block.index'
       : `block.${scene.body.kind}`;
 
+  const frameElement = (
+    <PageChromeFrame
+      chrome={chrome}
+      surface="book"
+      railWidthPx={
+        (isArticlePage || isEulerVerticalTable) &&
+        previewGeometry.railWidthPx > 0
+          ? previewGeometry.railWidthPx
+          : undefined
+      }
+      bodyClassName={bodyClassName}
+      bodyStyle={bodyStyle}
+    >
+      <div
+        data-canvas-block={interiorBlockId}
+        className="flex-1 min-h-0 min-w-0 flex flex-col h-full"
+      >
+        <CompiledPageBody
+          body={scene.body}
+          pageNumberStyle={pageNumberStyle}
+          densityClass={densityClass}
+          articleRenderContext={articleRenderContext}
+          registerRenderContext={registerRenderContext}
+          onJumpToPage={onJumpToPage}
+        />
+      </div>
+    </PageChromeFrame>
+  );
+
   return (
     <div
       data-page-margins={`${edgeMm.topMm}/${edgeMm.rightMm}/${edgeMm.bottomMm}/${edgeMm.leftMm}`}
+      data-custom-page-margins={
+        marginTransform
+          ? `${marginTransform.margins.topMm}/${marginTransform.margins.rightMm}/${marginTransform.margins.bottomMm}/${marginTransform.margins.leftMm}`
+          : undefined
+      }
+      data-margin-scale={
+        marginTransform ? marginTransform.scale.toFixed(4) : undefined
+      }
       data-canvas-block="block.banxin"
-      className="h-full min-h-0 flex-1 flex flex-col bg-white overflow-hidden"
+      className={
+        marginTransform
+          ? 'relative h-full min-h-0 flex-1 bg-white overflow-hidden'
+          : 'h-full min-h-0 flex-1 flex flex-col bg-white overflow-hidden'
+      }
       style={pageMarginStyle}
     >
-      <PageChromeFrame
-        chrome={chrome}
-        surface="book"
-        railWidthPx={
-          (isArticlePage || isEulerVerticalTable) &&
-          previewGeometry.railWidthPx > 0
-            ? previewGeometry.railWidthPx
-            : undefined
-        }
-        bodyClassName={bodyClassName}
-        bodyStyle={bodyStyle}
-      >
+      {marginTransform ? (
         <div
-          data-canvas-block={interiorBlockId}
-          className="flex-1 min-h-0 min-w-0 flex flex-col h-full"
+          data-custom-margin-stage="true"
+          className="flex flex-col"
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: `${basePageWidth}px`,
+            height: `${basePageHeight}px`,
+            ...defaultPaddingStyle,
+            transform: `translate(${(marginTransform.translateXMm * previewPxPerMm).toFixed(2)}px, ${(marginTransform.translateYMm * previewPxPerMm).toFixed(2)}px) scale(${marginTransform.scale.toFixed(6)})`,
+            transformOrigin: '0 0',
+          }}
         >
-          <CompiledPageBody
-            body={scene.body}
-            pageNumberStyle={pageNumberStyle}
-            densityClass={densityClass}
-            articleRenderContext={articleRenderContext}
-            registerRenderContext={registerRenderContext}
-            onJumpToPage={onJumpToPage}
-          />
+          {frameElement}
         </div>
-      </PageChromeFrame>
+      ) : (
+        frameElement
+      )}
     </div>
   );
 };

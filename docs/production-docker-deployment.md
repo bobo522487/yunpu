@@ -166,7 +166,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
 }
 ```
 
-> 说明：Caddy 的 `reverse_proxy` 默认会自动设置 `X-Forwarded-For` 与 `X-Forwarded-Proto: https`，可直接满足 Better Auth `__Secure-` Cookie 与 `TRUST_PROXY=true` 限流要求；证书持久化挂在 `caddy_data:/data` 命名卷，重建容器不会重复申请触发 Let's Encrypt 频控。
+> 说明：Caddy 的 `reverse_proxy` 默认会自动设置 `X-Forwarded-For` 与 `X-Forwarded-Proto: https`，可直接满足 Better Auth `__Secure-` Cookie 与 `TRUST_PROXY=true` 限流要求；证书持久化挂在 `caddy_data:/data` 命名卷，重建容器不会重复申请触发 Let's Encrypt 频控。Cloudflare 边缘终止 TLS 后，明文 HTTP 访问会以 `X-Forwarded-Proto: http` 进入隧道，`docker/Caddyfile` 的 `@plain_http` 规则将其 308 跳转至 `https://`，避免浏览器拒收 `Secure` 会话 Cookie（表现为登录后提示「登录状态已失效或浏览器未保存会话 Cookie」）。建议同时在 Cloudflare 控制台开启该域名的「Always Use HTTPS」作为双保险（需在控制台操作，无法由仓库自动配置）。
 
 ### 5.3 `.dockerignore`
 

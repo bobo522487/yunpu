@@ -10,6 +10,16 @@
     max_size 55MB
   }
 
+  # Cloudflare Tunnel terminates TLS at the edge and forwards the visitor
+  # scheme in X-Forwarded-Proto. Send plain-HTTP visitors to https:// first;
+  # otherwise browsers reject the Secure (__Secure-) session cookie and the
+  # web app reports "浏览器未保存会话 Cookie" right after login.
+  @plain_http {
+    host {$PUBLIC_DOMAIN}
+    header X-Forwarded-Proto http
+  }
+  redir @plain_http https://{host}{uri} 308
+
   handle /api/* {
     reverse_proxy api:3001 {
       header_up Host {host}

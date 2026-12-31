@@ -96,16 +96,19 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
     expect(slices[0].isVerticalContinuation).toBe(false);
     expect(slices[1].isVerticalContinuation).toBe(true);
 
-    // Overflow children (c5, c6) carry parentOnPrevPage so page 2 renders a top-down red spine
+    // Overflow children (c5, c6) carry parentOnPrevPage so page 2 renders a top-down red spine,
+    // and the first overflow child carries explicit father attribution (承前页·始祖下).
     expect(slices[1].persons.map((p) => p.id)).toEqual(['c5', 'c6']);
     expect(slices[1].persons.every((p) => p.parentOnPrevPage === true)).toBe(true);
+    expect(slices[1].persons[0]?.parentContinuationName).toBe('承前页·始祖下');
+    expect(slices[1].persons[1]?.parentContinuationName).toBeUndefined();
 
     const page2Layout = computeHorizontalDiaoxianLayout(slices[1].persons, 9);
     expect(page2Layout.topContinuationNodes.map((n) => n.person.id)).toEqual(['c5', 'c6']);
     expect(page2Layout.nodes.every((n) => n.isRoot === false)).toBe(true);
   });
 
-  it('marks generation-gap descendants on continuation windows with parentOnPrevPage', () => {
+  it('marks generation-gap descendants on continuation windows with isolated stub metadata and father attribution', () => {
     const gapLineage = [
       { id: 'g1', name: '始祖', generation: 1, fatherId: null, shixiPageRef: 1 },
       { id: 'g8', name: '八世', generation: 8, fatherId: 'g1', shixiPageRef: 2 },
@@ -116,6 +119,8 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
     expect(slices).toHaveLength(2);
     const g10 = slices[1].persons.find((p) => p.id === 'g10');
     expect(g10?.parentOnPrevPage).toBe(true);
+    expect(g10?.isGenerationGapContinuation).toBe(true);
+    expect(g10?.parentContinuationName).toBe('承前页·八世下');
   });
 
   it('supports 10-generation horizontal windows (横十世) without clamping to 9', () => {
@@ -395,6 +400,112 @@ describe('computeHorizontalDiaoxianConnectors', () => {
     expect(segs.filter((s) => s.kind === 'top_continuation')).toEqual([
       { x1: 190, y1: 10, x2: 190, y2: 70, kind: 'top_continuation' },
       { x1: 190, y1: 70, x2: 220, y2: 70, kind: 'top_continuation' },
+    ]);
+  });
+
+  it('never welds sibling families together when a generation-gap descendant sits below in-page fathers', () => {
+    const anchors = new Map([
+      ['f1', { dotX: 20, y: 40, rightX: 50, colIdx: 0 }],
+      ['c1a', { dotX: 120, y: 40, colIdx: 1 }],
+      ['c1b', { dotX: 120, y: 90, colIdx: 1 }],
+      ['f2', { dotX: 20, y: 140, rightX: 50, colIdx: 0 }],
+      ['c2a', { dotX: 120, y: 140, colIdx: 1 }],
+      ['c2b', { dotX: 120, y: 190, colIdx: 1 }],
+      ['gap', { dotX: 120, y: 240, colIdx: 1 }],
+    ]);
+    const segs = computeHorizontalDiaoxianConnectors({
+      edges: [
+        { parentId: 'f1', childIds: ['c1a', 'c1b'] },
+        { parentId: 'f2', childIds: ['c2a', 'c2b'] },
+      ],
+      topContinuationNodes: [
+        {
+          person: {
+            id: 'gap',
+            name: '虞水',
+            generation: 17,
+            fatherId: 'f0',
+            parentOnPrevPage: true,
+            isGenerationGapContinuation: true,
+            parentContinuationName: '承前页·十五世父下',
+          },
+          colIdx: 1,
+          rowIdx: 4,
+          isRoot: false,
+        },
+      ],
+      getAnchor: (id) => anchors.get(id),
+      getSpineXForColumn: () => 90,
+      getAnchorStubStartX: () => 90,
+      contTopY: 0,
+    });
+
+    // Zero top_continuation vertical lines that would pierce f1 and f2
+    expect(segs.filter((s) => s.kind === 'top_continuation')).toEqual([]);
+    // Isolated horizontal stub only for the generation-gap descendant
+    expect(segs.filter((s) => s.kind === 'anchor_stub')).toEqual([
+      { x1: 90, y1: 240, x2: 120, y2: 240, kind: 'anchor_stub' },
+    ]);
+    // f1 and f2 vertical spines stay strictly disjoint ([40..90] and [140..190])
+    const verticalSpines = segs.filter(
+      (s) => s.kind === 'parent_child' && s.x1 === s.x2,
+    );
+    expect(verticalSpines).toEqual([
+      { x1: 90, y1: 40, x2: 90, y2: 90, kind: 'parent_child' },
+      { x1: 90, y1: 140, x2: 90, y2: 190, kind: 'parent_child' },
+    ]);
+  });
+
+  it('bounds vertical top_continuation strictly above the first in-page family and downgrades lower orphans to isolated stubs', () => {
+    const anchors = new Map([
+      ['topOverflow', { dotX: 120, y: 20, colIdx: 1 }],
+      ['f1', { dotX: 20, y: 80, rightX: 50, colIdx: 0 }],
+      ['c1a', { dotX: 120, y: 80, colIdx: 1 }],
+      ['c1b', { dotX: 120, y: 130, colIdx: 1 }],
+      ['lowerOrphan', { dotX: 120, y: 190, colIdx: 1 }],
+    ]);
+    const segs = computeHorizontalDiaoxianConnectors({
+      edges: [{ parentId: 'f1', childIds: ['c1a', 'c1b'] }],
+      topContinuationNodes: [
+        {
+          person: {
+            id: 'topOverflow',
+            name: '上页溢出',
+            generation: 17,
+            fatherId: 'prevF',
+            parentOnPrevPage: true,
+          },
+          colIdx: 1,
+          rowIdx: 0,
+          isRoot: false,
+        },
+        {
+          person: {
+            id: 'lowerOrphan',
+            name: '页底孤立',
+            generation: 17,
+            fatherId: 'otherF',
+            parentOnPrevPage: true,
+          },
+          colIdx: 1,
+          rowIdx: 3,
+          isRoot: false,
+        },
+      ],
+      getAnchor: (id) => anchors.get(id),
+      getSpineXForColumn: () => 90,
+      getAnchorStubStartX: () => 90,
+      contTopY: 0,
+    });
+
+    // Top overflow child gets a bounded top_continuation spine stopping at y=20 (< f1's y=80)
+    expect(segs.filter((s) => s.kind === 'top_continuation')).toEqual([
+      { x1: 90, y1: 0, x2: 90, y2: 20, kind: 'top_continuation' },
+      { x1: 90, y1: 20, x2: 120, y2: 20, kind: 'top_continuation' },
+    ]);
+    // Lower orphan below f1 is downgraded to an isolated horizontal stub
+    expect(segs.filter((s) => s.kind === 'anchor_stub')).toEqual([
+      { x1: 90, y1: 190, x2: 120, y2: 190, kind: 'anchor_stub' },
     ]);
   });
 });

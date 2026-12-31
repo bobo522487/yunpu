@@ -17,8 +17,21 @@
     }
   }
 
+  handle /assets/* {
+    root * /srv
+    header Cache-Control "public, max-age=31536000, immutable"
+    file_server
+  }
+
+  handle /images/* {
+    root * /srv
+    header Cache-Control "public, max-age=86400"
+    file_server
+  }
+
   handle {
     root * /srv
+    header Cache-Control "no-cache"
     try_files {path} /index.html
     file_server
   }

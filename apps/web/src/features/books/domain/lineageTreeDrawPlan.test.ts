@@ -4,6 +4,7 @@ import {
   buildHorizontalLineageTreeDrawPlan,
   buildVerticalLineageTreeDrawPlan,
   computeDiaoxianFitMetrics,
+  VERTICAL_TREE_NODE_METRICS,
   computeVerticalNodeAnchorMetrics,
   createPdfHorizontalTreeMetrics,
   createPdfVerticalTreeMetrics,
@@ -273,8 +274,23 @@ describe('lineageTreeDrawPlan — pure geometry helpers & module boundaries', ()
       nameLength: 2,
       isFirstTierLarge: true,
     });
-    expect(anchor.dotCenterY).toBe(5);
+    expect(anchor.dotCenterY).toBe(
+      VERTICAL_TREE_NODE_METRICS.defaultTopOffsetPx +
+        VERTICAL_TREE_NODE_METRICS.dotSizePx / 2,
+    );
     expect(anchor.bottomY).toBeGreaterThan(anchor.dotCenterY);
+
+    const withTopCaption = computeVerticalNodeAnchorMetrics({
+      tierTopY: 0,
+      tierHeightPx: 120,
+      hasTopCaption: true,
+      hasBottomCaption: false,
+      nameLength: 2,
+      isFirstTierLarge: false,
+    });
+    expect(withTopCaption.dotCenterY - anchor.dotCenterY).toBe(
+      VERTICAL_TREE_NODE_METRICS.captionHeightPx,
+    );
   });
 
 });

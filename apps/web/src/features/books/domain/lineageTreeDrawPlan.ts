@@ -78,6 +78,33 @@ export interface VerticalNodeAnchorMetrics {
 }
 
 /**
+ * Single source of truth for vertical diaoxian node geometry shared across
+ * Web preview layout planning and PDF canvas rendering.
+ */
+export const VERTICAL_TREE_NODE_METRICS = {
+  defaultTopOffsetPx: 2,
+  defaultBottomMarginPx: 2,
+  captionHeightPx: 12, // 10px line + 2px margin
+  dotSizePx: 6,
+  nameFontPx: 13,
+  firstTierLargeFontPx: 15,
+  nameLineHeightRatio: 1.06,
+  dotToNameGapPx: 2,
+  bottomTailGapPx: 2,
+  eulerTopNameFontPx: 20,
+  eulerSubNameFontPx: 14.5,
+  eulerTopNameLineRatio: 1.12,
+  eulerSubNameLineRatio: 1.1,
+  eulerBottomMarginPx: 12,
+  eulerSubDotGapPx: 3,
+  pdfNameLineRatio: 1.15,
+  pdfNameMaxChars: 3,
+  pdfCaptionDotGapPx: 2,
+  pdfNameDotGapPx: 3,
+  pdfBottomClipMarginPx: 12,
+} as const;
+
+/**
  * Computes exact vertical dot center & bottom exit coordinates matching the DOM
  * layout of vertical diaoxian nodes so red connector lines never pierce names
  * or float away from dots when `topCaption` / `bottomCaption` vary.
@@ -92,16 +119,24 @@ export function computeVerticalNodeAnchorMetrics(params: {
   topOffsetPx?: number;
   bottomMarginPx?: number;
 }): VerticalNodeAnchorMetrics {
-  const topOffset = params.topOffsetPx ?? 2;
-  const bottomMargin = params.bottomMarginPx ?? 2;
-  const topCaptionH = params.hasTopCaption ? 12 : 0; // 10px line + 2px mb
-  const dotSize = 6;
+  const m = VERTICAL_TREE_NODE_METRICS;
+  const topOffset = params.topOffsetPx ?? m.defaultTopOffsetPx;
+  const bottomMargin = params.bottomMarginPx ?? m.defaultBottomMarginPx;
+  const topCaptionH = params.hasTopCaption ? m.captionHeightPx : 0;
+  const dotSize = m.dotSizePx;
   const dotCenterY = params.tierTopY + topOffset + topCaptionH + dotSize / 2;
-  const nameLinePx = (params.isFirstTierLarge ? 15 : 13) * 1.06;
+  const nameLinePx =
+    (params.isFirstTierLarge ? m.firstTierLargeFontPx : m.nameFontPx) *
+    m.nameLineHeightRatio;
   const nameH = Math.ceil(Math.max(1, params.nameLength) * nameLinePx);
-  const bottomCaptionH = params.hasBottomCaption ? 12 : 0; // 2px mt + 10px line
+  const bottomCaptionH = params.hasBottomCaption ? m.captionHeightPx : 0;
   const rawBottomY =
-    dotCenterY + dotSize / 2 + 2 + nameH + bottomCaptionH + 2;
+    dotCenterY +
+    dotSize / 2 +
+    m.dotToNameGapPx +
+    nameH +
+    bottomCaptionH +
+    m.bottomTailGapPx;
   const bottomY = Math.min(
     params.tierTopY + params.tierHeightPx - bottomMargin,
     rawBottomY,
@@ -896,7 +931,11 @@ export function buildVerticalLineageTreeDrawPlan(
         const isTopTier = n.tierIdx === 0;
         const topRefH = captions.continuationBack ? 46 : 0;
         const dotH = isTopTier ? 0 : 10;
-        const nameCharPx = isTopTier ? 20 * 1.12 : 14.5 * 1.1;
+        const nameCharPx = isTopTier
+          ? VERTICAL_TREE_NODE_METRICS.eulerTopNameFontPx *
+            VERTICAL_TREE_NODE_METRICS.eulerTopNameLineRatio
+          : VERTICAL_TREE_NODE_METRICS.eulerSubNameFontPx *
+            VERTICAL_TREE_NODE_METRICS.eulerSubNameLineRatio;
         const nameH = Math.ceil(
           Math.max(1, Array.from(n.person.name).length) * nameCharPx,
         );
@@ -997,14 +1036,16 @@ export function buildVerticalLineageTreeDrawPlan(
             ? 15
             : 2;
         const bottomY = Math.min(
-          tierTop + tierH - 12,
+          tierTop + tierH - VERTICAL_TREE_NODE_METRICS.eulerBottomMarginPx,
           dotCenterY + (isTopTier ? 0 : dotRadius * 2) + 2 + nameH + footH + 2,
         );
         anchorById.set(n.person.id, {
           x,
           dotCenterY,
           bottomY,
-          nameFont: isTopTier ? 20 : 14.5,
+          nameFont: isTopTier
+            ? VERTICAL_TREE_NODE_METRICS.eulerTopNameFontPx
+            : VERTICAL_TREE_NODE_METRICS.eulerSubNameFontPx,
         });
       } else {
         const m = computeVerticalNodeAnchorMetrics({
@@ -1021,7 +1062,7 @@ export function buildVerticalLineageTreeDrawPlan(
           x,
           dotCenterY: m.dotCenterY,
           bottomY: m.bottomY,
-          nameFont: 13,
+          nameFont: VERTICAL_TREE_NODE_METRICS.nameFontPx,
         });
       }
     }
@@ -1059,7 +1100,13 @@ export function buildVerticalLineageTreeDrawPlan(
       ? Math.round(refFont * 1.4)
       : Math.round(pxPerMm * 2.2);
     const pdfStdBlockH =
-      dotRadius * 2 + 4 + Math.round(metrics.baseNameFontPx * 1.15 * 2.5);
+      dotRadius * 2 +
+      4 +
+      Math.round(
+        metrics.baseNameFontPx *
+          VERTICAL_TREE_NODE_METRICS.pdfNameLineRatio *
+          2.5,
+      );
     nonEulerTopOffset = Math.max(
       pdfMinTopPad,
       Math.round((tierH - pdfStdBlockH) / 2),
@@ -1116,8 +1163,12 @@ export function buildVerticalLineageTreeDrawPlan(
           : tierY + eulerSubDotPad + dotRadius;
         const chars = Array.from(n.person.name);
         const nameEndY =
-          (isTopTier ? dotY : dotY + dotRadius + 3) +
-          chars.length * nameFont * 1.12;
+          (isTopTier
+            ? dotY
+            : dotY + dotRadius + VERTICAL_TREE_NODE_METRICS.eulerSubDotGapPx) +
+          chars.length *
+            nameFont *
+            VERTICAL_TREE_NODE_METRICS.eulerTopNameLineRatio;
         const footReserve = n.person.continuationPageRef
           ? Math.round(refFont * 4.8)
           : n.person.shixiPageRef
@@ -1133,9 +1184,16 @@ export function buildVerticalLineageTreeDrawPlan(
       } else {
         const dotY = tierY + nonEulerTopOffset + dotRadius;
         const nameFont = metrics.baseNameFontPx;
-        const chars = Array.from(n.person.name.slice(0, 3));
+        const chars = Array.from(
+          n.person.name.slice(0, VERTICAL_TREE_NODE_METRICS.pdfNameMaxChars),
+        );
         const nameEndY =
-          dotY + dotRadius + 4 + chars.length * nameFont * 1.15;
+          dotY +
+          dotRadius +
+          4 +
+          chars.length *
+            nameFont *
+            VERTICAL_TREE_NODE_METRICS.pdfNameLineRatio;
         const bottomY = Math.min(
           tierY + tierH - 6,
           nameEndY + Math.round(refFont * 1.5),

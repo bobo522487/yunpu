@@ -1,10 +1,15 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.LIVING_DISALLOWED_EVENT_MESSAGE = exports.VITAL_EVENT_TYPES = void 0;
 exports.getEventFieldVisibility = getEventFieldVisibility;
 exports.getEventLifecycleBand = getEventLifecycleBand;
 exports.resolveEventPlaceText = resolveEventPlaceText;
 exports.normalizeEventWritePatch = normalizeEventWritePatch;
+exports.formatSingletonEventConflictMessage = formatSingletonEventConflictMessage;
+exports.findDuplicateSingletonEventRecord = findDuplicateSingletonEventRecord;
+exports.validatePersonEventWrite = validatePersonEventWrite;
 const personDetailFormat_1 = require("./personDetailFormat");
+const personDetailTypes_1 = require("./personDetailTypes");
 const CAUSE_EVENT_TYPES = new Set(["death", "divorce"]);
 const AGENCY_EVENT_TYPES = new Set([
     "adoption",
@@ -94,4 +99,53 @@ function normalizeEventWritePatch(input, formatPlace = personDetailFormat_1.form
         hasStructuredPlace: false,
         structuredPlace: undefined,
     };
+}
+/** 规范的生卒核心事件集合（出生 / 去世）。 */
+exports.VITAL_EVENT_TYPES = new Set([
+    "birth",
+    "death",
+]);
+exports.LIVING_DISALLOWED_EVENT_MESSAGE = "在世状态不可添加去世或安葬事件，请先在基本资料中将状态切换为「已故」";
+/** 统一单条生命周期事件冲突文案（Web 与 API 共享，ADR-0233）。 */
+function formatSingletonEventConflictMessage(eventType) {
+    if (eventType === "burial") {
+        return "该族人已存在安葬记录，如需记录迁葬请使用「迁葬」事件";
+    }
+    return `该族人已存在「${(0, personDetailTypes_1.resolveEventTitle)(eventType)}」记录，每类仅可录入一条`;
+}
+/** 查找同族人已存在的同类单条生命周期事件（排除当前正在编辑的事件自身与夫妻关系事件）。 */
+function findDuplicateSingletonEventRecord(events, eventType, excludeEventId, normalizeType = (raw) => (raw !== null && raw !== void 0 ? raw : "").trim().toLowerCase()) {
+    if (!personDetailTypes_1.SINGLETON_LIFECYCLE_EVENT_TYPES.has(eventType)) {
+        return undefined;
+    }
+    return (events !== null && events !== void 0 ? events : []).find((ev) => !ev.relationId &&
+        normalizeType(ev.type) === eventType &&
+        (!excludeEventId || ev.id !== excludeEventId));
+}
+/**
+ * 族人生平事件写入统一校验（ADR-0233）：
+ * 1) 在世状态新增时禁止添加去世/安葬；
+ * 2) 生/卒/葬每类每位族人最多录入一条（编辑自身除外，迁葬 reburial 独立可重复）。
+ */
+function validatePersonEventWrite(input) {
+    const { mode, eventType, isLiving, existingEvents, excludeEventId, normalizeType, } = input;
+    if (mode === "create" &&
+        isLiving &&
+        personDetailTypes_1.DECEASED_ONLY_EVENT_TYPES.has(eventType)) {
+        return {
+            ok: false,
+            code: "living_disallowed",
+            message: exports.LIVING_DISALLOWED_EVENT_MESSAGE,
+        };
+    }
+    const duplicate = findDuplicateSingletonEventRecord(existingEvents, eventType, mode === "edit" ? excludeEventId : undefined, normalizeType);
+    if (duplicate) {
+        return {
+            ok: false,
+            code: "singleton_duplicate",
+            message: formatSingletonEventConflictMessage(eventType),
+            ...(duplicate.id ? { duplicateId: duplicate.id } : {}),
+        };
+    }
+    return { ok: true };
 }

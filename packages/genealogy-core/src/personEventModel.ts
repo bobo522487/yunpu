@@ -1,11 +1,11 @@
 import { formatDetailPlaceText } from "./personDetailFormat";
 import {
-  DECEASED_ONLY_EVENT_TYPES,
-  SINGLETON_LIFECYCLE_EVENT_TYPES,
-  resolveEventTitle,
   type CorePersonEventType,
   type CoreStructuredPlace,
+  DECEASED_ONLY_EVENT_TYPES,
   type DetailPlaceFormatter,
+  resolveEventTitle,
+  SINGLETON_LIFECYCLE_EVENT_TYPES,
 } from "./personDetailTypes";
 
 /**

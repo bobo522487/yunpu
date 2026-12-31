@@ -876,7 +876,7 @@ export function buildVerticalLineageTreeDrawPlan(
   >();
 
   const isVerticalStyle1 = !isEulerGrid && variant === 'style_1';
-  let topHeaderBandH = 0;
+  let topHeaderBandH: number;
   const nonEulerTopOffset = 8;
 
   if (metrics.mode === 'web') {

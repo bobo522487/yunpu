@@ -3,7 +3,7 @@
 # Names: development | test. Each name maps to its own Compose project,
 # ports, database name, and volumes, so the two can run side by side.
 # `containers` starts PostgreSQL + silo and runs migrations without starting
-# the API (for `pnpm run dev` and the desktop boot unit, see ADR-0233).
+# the API (for `pnpm run dev` and the desktop boot unit, see ADR-0234).
 set -eu
 
 if [ "$#" -ne 2 ]; then

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent installer for the desktop dev/test boot unit (ADR-0233).
+# Idempotent installer for the desktop dev/test boot unit (ADR-0234).
 # Installs and enables the user-level systemd unit `yunpu-dev-stack.service`
 # so a machine reboot brings back:
 #   dev infra (postgres + silo + migrations) -> pnpm run dev (API :3001 + Vite :3000)

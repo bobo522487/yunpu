@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reverse-order stop for the desktop dev & test environment (ADR-0233).
+# Reverse-order stop for the desktop dev & test environment (ADR-0234).
 # Used as ExecStop of `yunpu-dev-stack.service`; also safe to run manually.
 
 set -euo pipefail

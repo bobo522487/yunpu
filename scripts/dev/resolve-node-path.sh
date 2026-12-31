@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print the Node bin directory used by nvm on the desktop (ADR-0233).
+# Print the Node bin directory used by nvm on the desktop (ADR-0234).
 # Resolution order: NODE_BIN_DIR override -> nvm default alias -> highest nvm
 # version -> node on PATH. Shared by the dev boot scripts and installer.
 

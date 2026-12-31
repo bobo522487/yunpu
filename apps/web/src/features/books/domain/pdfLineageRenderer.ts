@@ -15,6 +15,12 @@ import {
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
+  annotatePageSpouseMerges,
+  buildFallbackRegisterSpans,
+  resolveModernTableGeometry,
+  resolveSuVerticalFlowGeometry,
+} from './lineageTableLayoutSpec';
+import {
   drawChamferedPlaque,
   drawImageCover,
   drawVerticalColumn,
@@ -337,17 +343,24 @@ export async function drawLineageTablePage(
     const headFont = regTypo.headingFontPx;
     const nameFont = regTypo.nameFontPx;
     const bodyFont = regTypo.bodyFontPx;
-    const refFont = Math.max(7, Math.round(bodyFont * 0.78));
-    const chartRefFont = Math.max(7, Math.round(nameFont * 0.72));
-    const lineStep = Math.round(bodyFont * regTypo.lineHeight);
-    const padX = Math.max(6, Math.round(bodyFont * 0.65));
-    const padY = Math.max(6, Math.round(bodyFont * 0.5));
-    const col1W = Math.round(box.w * 0.12);
-    const col2W = Math.round(box.w * 0.16);
-    const col1X = box.x;
-    const col2X = box.x + col1W;
-    const col3X = box.x + col1W + col2W;
-    const col3W = box.w - col1W - col2W;
+    const plaqueStyleId = scene.generationTitleBorderStyle ?? 'style_1';
+    const geo = resolveModernTableGeometry(box, regTypo, {
+      generationTitleBorderStyle: plaqueStyleId,
+      hasTitle: Boolean(scene.title),
+    });
+    const {
+      refFont,
+      chartRefFont,
+      lineStepPx: lineStep,
+      padX,
+      padY,
+      col1W,
+      col2W,
+      col3W,
+      col1X,
+      col2X,
+      col3X,
+    } = geo;
     const tableTopY = box.y + 2;
     const maxBottomY = box.y + box.h - 2;
     let y = tableTopY;
@@ -374,7 +387,7 @@ export async function drawLineageTablePage(
 
     // Row 0: 可选顶部通栏标题行（仅当无页眉模式启用标题时）
     if (scene.title) {
-      const titleRowH = Math.round(titleFont * 1.9);
+      const titleRowH = geo.titleRowH;
       ctx.fillStyle = ink;
       ctx.font = `700 ${titleFont}px ${titleFontFamily}`;
       ctx.textAlign = 'center';
@@ -389,75 +402,15 @@ export async function drawLineageTablePage(
       strokeHLine(y);
     }
 
-    const plaqueStyleId = scene.generationTitleBorderStyle ?? 'style_1';
     const normalFontStr = `400 ${bodyFont}px ${bodyFontFamily}`;
     const boldFontStr = `700 ${bodyFont}px ${bodyFontFamily}`;
     const pageRefFontStr = `400 ${refFont}px ${bodyFontFamily}`;
-
-    const buildFallbackSpans = (
-      entry: LineageTablePageScene['groups'][number]['entries'][number],
-    ): BiographyTextSpan[] => {
-      const spans: BiographyTextSpan[] = [];
-      const pushLineBreak = () => {
-        if (spans.length > 0) spans.push({ text: '\n', bold: false });
-      };
-      if (!entry.isSpouseRow && entry.fatherName) {
-        spans.push({ text: entry.fatherName, bold: true });
-        spans.push({ text: entry.rank ? entry.rank : '之子', bold: false });
-        if (entry.fatherCompactPageNo) {
-          spans.push({ text: ' ', bold: false });
-          spans.push({
-            text: `☞${entry.fatherCompactPageNo}`,
-            bold: false,
-            isPageRef: true,
-          });
-        }
-      }
-      if (!entry.isSpouseRow && entry.spouseFallback) {
-        pushLineBreak();
-        spans.push({ text: `${entry.spouseFallback.prefix} `, bold: false });
-        spans.push({ text: entry.spouseFallback.names, bold: true });
-      }
-      if (entry.sons.length > 0 || entry.daughters.length > 0) {
-        pushLineBreak();
-        const groups = [
-          entry.sons.length > 0
-            ? { label: entry.sonsCountLabel, list: entry.sons }
-            : null,
-          entry.daughters.length > 0
-            ? { label: entry.daughtersCountLabel, list: entry.daughters }
-            : null,
-        ].filter(
-          (g): g is { label: string; list: typeof entry.sons } => g !== null,
-        );
-        groups.forEach((g, gIdx) => {
-          if (gIdx > 0) spans.push({ text: '  ', bold: false });
-          spans.push({ text: `${g.label} `, bold: false });
-          g.list.forEach((c, cIdx) => {
-            if (cIdx > 0) spans.push({ text: ' ', bold: false });
-            spans.push({ text: c.name, bold: true });
-            if (c.annotation) {
-              spans.push({ text: `（${c.annotation}）`, bold: false });
-            }
-            if (c.compactPageNo) {
-              spans.push({ text: ' ', bold: false });
-              spans.push({
-                text: `☞${c.compactPageNo}`,
-                bold: false,
-                isPageRef: true,
-              });
-            }
-          });
-        });
-      }
-      return spans;
-    };
 
     for (const group of scene.groups) {
       if (y > maxBottomY - 36) break;
 
       if (group.branchHeader) {
-        const branchRowH = Math.round(headFont * 1.85);
+        const branchRowH = geo.branchRowH;
         ctx.fillStyle = '#7a2e22';
         ctx.font = `700 ${headFont}px ${headingFontFamily}`;
         ctx.textAlign = 'center';
@@ -470,15 +423,7 @@ export async function drawLineageTablePage(
       }
 
       // 世次通栏行（无内部竖线；默认 style_1 黑底圆角双线牌匾，简洁「一世」「二世」）
-      const plaqueW = Math.min(
-        Math.round(box.w * 0.24),
-        Math.round(headFont * 7.5),
-      );
-      const plaqueH =
-        plaqueStyleId === 'none'
-          ? Math.round(headFont * 1.55)
-          : Math.round(headFont * 1.95);
-      const genRowH = plaqueH + Math.round(padY * 1.3);
+      const { plaqueW, plaqueH, genRowH } = geo;
       if (plaqueStyleId === 'none') {
         ctx.fillStyle = ink;
         ctx.font = `700 ${headFont}px ${headingFontFamily}`;
@@ -535,27 +480,23 @@ export async function drawLineageTablePage(
         pendingCol1Span = null;
       };
 
-      for (let entryIdx = 0; entryIdx < group.entries.length; entryIdx += 1) {
-        const entry = group.entries[entryIdx];
+      const annotatedEntries = annotatePageSpouseMerges(group.entries);
+      for (const {
+        entry,
+        isMergedSpouseFollower,
+        nextIsMergedSpouse,
+      } of annotatedEntries) {
         if (y > maxBottomY - 20) break;
         const rowTopY = y;
-        const isMergedSpouseFollower = entry.isSpouseRow && entryIdx > 0;
-        const nextEntry = group.entries[entryIdx + 1];
-        const nextIsMergedSpouse = Boolean(nextEntry?.isSpouseRow);
 
         if (!isMergedSpouseFollower) {
           pendingCol1Span = { topY: rowTopY, entry };
         }
 
         const hasAvatar = Boolean(entry.avatarUrl);
-        const avatarW = hasAvatar
-          ? Math.max(
-              24,
-              Math.min(Math.round(col2W * 0.8), Math.round(bodyFont * 5.2)),
-            )
-          : 0;
-        const avatarH = hasAvatar ? Math.round((avatarW * 4) / 3) : 0;
-        const avatarGap = hasAvatar ? Math.round(bodyFont * 0.45) : 0;
+        const avatarW = hasAvatar ? geo.portraitW : 0;
+        const avatarH = hasAvatar ? geo.portraitH : 0;
+        const avatarGap = hasAvatar ? geo.avatarGap : 0;
 
         // Col 3 enjoys 100% of its 72% width now that portrait lives under name in Col 2
         const textStartX = col3X + padX;
@@ -574,7 +515,7 @@ export async function drawLineageTablePage(
                   ]
                 : []),
             ]
-          : buildFallbackSpans(entry);
+          : buildFallbackRegisterSpans(entry);
 
         const firstBaselineY = rowTopY + padY + bodyFont;
         const measuredEndY =
@@ -600,17 +541,17 @@ export async function drawLineageTablePage(
             : firstBaselineY + lineStep;
 
         const textContentH = Math.max(
-          Math.round(nameFont * 2.35),
-          measuredEndY - firstBaselineY + Math.round(bodyFont * 0.25),
+          geo.minNameContentH,
+          measuredEndY - firstBaselineY + geo.bioBottomPad,
         );
 
         const roleLineH =
           entry.isSpouseRow && entry.identityLabel
-            ? Math.round(bodyFont * 1.25)
+            ? geo.spouseRoleLineH
             : 0;
-        const nameLineH = Math.round(nameFont * 1.35);
+        const nameLineH = geo.nameLineH;
         const chartRefLineH = entry.chartCompactPageNo
-          ? Math.round(chartRefFont * 1.3)
+          ? geo.chartRefLineH
           : 0;
         const col2StackH =
           roleLineH + nameLineH + chartRefLineH + (hasAvatar ? avatarGap + avatarH : 0);
@@ -940,9 +881,8 @@ export async function drawLineageTablePage(
   // 苏式无横格流式右起竖排（ADR-0182，与 Web CompiledPageBody 同源）
   if (scene.variant === 'su_vertical_flow') {
     const titleFont = regTypo.titleFontPx;
-    const topY = scene.title
-      ? box.y + Math.round(titleFont * 1.6)
-      : box.y + 8;
+    const suGeo = resolveSuVerticalFlowGeometry(box, regTypo, Boolean(scene.title));
+    const { topY, colGap, badgeW, renderColH: colH } = suGeo;
     if (scene.title) {
       ctx.fillStyle = ink;
       ctx.font = `700 ${titleFont}px ${titleFontFamily}`;
@@ -951,9 +891,6 @@ export async function drawLineageTablePage(
     }
     const nameFont = regTypo.nameFontPx;
     const bioFont = regTypo.bodyFontPx;
-    const colGap = Math.max(2, Math.round(bioFont * (regTypo.lineHeight - 1)));
-    const badgeW = Math.round(nameFont * 1.45);
-    const colH = Math.max(40, box.y + box.h - topY - 12);
     let cursorRightX = box.x + box.w - 6;
 
     for (const group of scene.groups) {

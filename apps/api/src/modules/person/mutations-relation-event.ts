@@ -10,7 +10,7 @@ import {
   LINEAGE_PARENT_RELATION_KINDS,
   normalizeEventWritePatch,
 } from "@yunpu/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { conflict, notFound, validationError } from "../../lib/errors";
 import {
   assertCoupleRelationForPerson,
@@ -202,6 +202,34 @@ export async function deleteRelationMutation(
 
 // ---- PersonEvent mutations ----
 
+/**
+ * 仅在 API 层校验安葬（burial）单条唯一（ADR-0228）：
+ * 数据库索引 uq_person_event_singleton_vital 仍只锁 ('birth', 'death')，
+ * 以免破坏迁移 0084 之前或 GEDCOM 导入产生多条 BURI 的存量数据；迁葬请使用独立类型 reburial。
+ */
+async function assertSingletonBurialEvent(
+  tx: ProjectTx,
+  personId: string,
+  excludeEventId?: string,
+): Promise<void> {
+  const conditions = [
+    eq(personEvent.projectId, tx.projectId),
+    eq(personEvent.personId, personId),
+    eq(personEvent.type, "burial"),
+  ];
+  if (excludeEventId) {
+    conditions.push(ne(personEvent.id, excludeEventId));
+  }
+  const existing = await tx.db
+    .select({ id: personEvent.id })
+    .from(personEvent)
+    .where(and(...conditions))
+    .limit(1);
+  if (existing.length > 0) {
+    throw conflict("该人物已存在安葬事件（迁葬请使用「迁葬」类型）");
+  }
+}
+
 export async function createPersonEventMutation(
   tx: ProjectTx,
   personId: string,
@@ -254,6 +282,9 @@ export async function createPersonEventMutation(
     throw validationError({
       relationId: ["个人事件不得绑定 relationId"],
     });
+  }
+  if (input.type === "burial") {
+    await assertSingletonBurialEvent(tx, personId);
   }
   const rows = await tx.db
     .insert(personEvent)
@@ -327,6 +358,9 @@ export async function updatePersonEventMutation(
       });
     }
     ownerUpdates = { personId, relationId: null };
+  }
+  if (nextType === "burial" && existing.type !== "burial") {
+    await assertSingletonBurialEvent(tx, personId, eventId);
   }
 
   const set: Record<string, unknown> = {

@@ -25,7 +25,10 @@ import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
-import { resolveEventDisplayTitle } from '../utils/personEvents';
+import {
+  getExistingSingletonVitalTypes,
+  resolveEventDisplayTitle,
+} from '../utils/personEvents';
 import { ChildrenRankModal } from './ChildrenRankModal';
 import {
   PersonAttributeSubView,
@@ -400,6 +403,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               personDisplayName={events.targetDisplayName}
               allPersons={allPersons}
               spouseOptions={events.spouseOptions}
+              isLiving={person.isLiving}
+              existingVitalTypes={getExistingSingletonVitalTypes(person)}
               personMediaItems={personDetail.mediaItems}
               onPersonMediaChanged={() => void personDetail.retryMedia()}
               errorMessage={mutationError}
@@ -586,7 +591,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 </div>
               )}
 
-              {/* 1. 基本资料（行内直编 + 分段控件 + 生卒葬下钻） */}
+              {/* 1. 基本资料（姓名合并行内直编 + 性别男/女 + 在世状态） */}
               <PersonVitalsSection
                 readOnly={readOnly}
                 person={person}
@@ -595,9 +600,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 onSaveVitalMutation={(mutation) =>
                   onUpdatePersonAggregate(person.id, mutation)
                 }
-                onEditBirth={vitals.openBirthEvent}
-                onEditDeath={vitals.openDeathEvent}
-                onEditBurial={vitals.openBurialEvent}
               />
 
               {/* 2. 详细资料（称谓 + 属性，点击下钻） */}
@@ -610,11 +612,15 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 onEditAttribute={attributes.openEdit}
               />
 
-              {/* 3. 事件（点击下钻） */}
+              {/* 3. 生平事件（生卒葬置顶单例槽位 + 其他个人/夫妻事件，点击下钻） */}
               <PersonEventsSection
                 readOnly={readOnly}
+                person={person}
                 events={detailSections.events}
                 onCreateEvent={events.openCreate}
+                onEditBirth={vitals.openBirthEvent}
+                onEditDeath={vitals.openDeathEvent}
+                onEditBurial={vitals.openBurialEvent}
                 onEditPersonalEvent={events.openEditPersonal}
                 onEditCoupleEvent={events.openEditCouple}
               />

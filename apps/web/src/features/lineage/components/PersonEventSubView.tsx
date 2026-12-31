@@ -29,6 +29,7 @@ import {
   type EventEditContext,
   getEventFieldVisibility,
   resolveEventDisplayTitle,
+  SINGLETON_VITAL_EVENT_TYPES,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
 import { ClanPlaceInput } from './ClanPlaceInput';
@@ -53,6 +54,8 @@ interface PersonEventSubViewProps {
   personDisplayName: string;
   allPersons: PersonDto[];
   spouseOptions?: SpouseOption[];
+  isLiving?: boolean;
+  existingVitalTypes?: ReadonlySet<PersonEventType>;
   personMediaItems?: PersonMediaLinkItem[];
   onPersonMediaChanged?: () => void;
   errorMessage?: string | null;
@@ -67,12 +70,12 @@ interface PersonEventSubViewProps {
 export function resolveEventSubViewTitle(context: EventEditContext): string {
   const initType = context.initialEvent.type;
   if (initType === 'birth') return '出生信息';
-  if (initType === 'death') return '死亡信息';
+  if (initType === 'death') return '逝世信息';
   if (initType === 'burial') return '安葬信息';
-  if (context.mode === 'create') return '新增事件';
+  if (context.mode === 'create') return '新增生平事件';
   return initType
     ? `编辑${resolveEventDisplayTitle(initType, context.initialEvent.subType)}`
-    : '编辑事件';
+    : '编辑生平事件';
 }
 
 /**
@@ -84,6 +87,8 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   context,
   allPersons,
   spouseOptions = [],
+  isLiving = false,
+  existingVitalTypes,
   personMediaItems = [],
   onPersonMediaChanged,
   errorMessage = null,
@@ -121,13 +126,15 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
   const [galleryPickerOpen, setGalleryPickerOpen] = useState(false);
   const [togglingAssetId, setTogglingAssetId] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
+  const isEditMode = context.mode === 'edit';
   const isLockedVital = Boolean(
     context.initialEvent.type && VITAL_TYPES.has(context.initialEvent.type),
   );
   const isLockedBurial = context.initialEvent.type === 'burial';
   const isEditingCouple = Boolean(
-    context.mode === 'edit' &&
+    isEditMode &&
       (context.scope === 'couple' || context.sourceKind === 'couple_event'),
   );
   const hasSpouses = spouseOptions.length > 0;
@@ -139,8 +146,11 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
         isEditingCouple,
         hasSpouses,
         currentType: context.initialEvent.type,
+        includeVitals: true,
+        isLiving,
+        existingVitalTypes,
       }),
-    [context, isEditingCouple, hasSpouses],
+    [context, isEditingCouple, hasSpouses, isLiving, existingVitalTypes],
   );
 
   useEffect(() => {
@@ -165,6 +175,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     setEvidenceError(null);
     setGalleryPickerOpen(false);
     setTogglingAssetId(null);
+    setLocalError(null);
   }, [context, spouseOptions]);
 
   const savedEventId =
@@ -219,6 +230,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     (!isOtherType || subType.trim().length > 0);
 
   const handleSelectEventType = (nextType: PersonEventType) => {
+    setLocalError(null);
     setEventType(nextType);
     if (nextType === 'other') {
       requestAnimationFrame(() => {
@@ -231,6 +243,24 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     e.preventDefault();
     if (!canSubmit || !eventType) return;
 
+    if (!isEditMode && SINGLETON_VITAL_EVENT_TYPES.has(eventType)) {
+      if (isLiving && (eventType === 'death' || eventType === 'burial')) {
+        setLocalError('在世人物仅可添加出生事件');
+        return;
+      }
+      if (existingVitalTypes?.has(eventType)) {
+        const label =
+          eventType === 'birth'
+            ? '出生'
+            : eventType === 'death'
+              ? '逝世'
+              : '安葬';
+        setLocalError(`该人物已存在「${label}」事件，不可重复添加`);
+        return;
+      }
+    }
+
+    setLocalError(null);
     setSaving(true);
     try {
       await onSubmit(context, {
@@ -379,7 +409,19 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
       onSubmit={(e) => void handleSubmit(e)}
       className="flex flex-col gap-5"
     >
-      {!isLockedVital && !isLockedBurial && (
+      {(isEditMode || isLockedVital || isLockedBurial) && eventType && (
+        <div
+          data-testid="event-type-readonly"
+          className="flex items-center gap-2 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] dark:bg-muted/30 px-2.5 py-2"
+        >
+          <span className="text-[12px] text-[#6A7184] shrink-0">事件类型</span>
+          <span className="text-[13px] font-medium text-[#1F293A] dark:text-foreground">
+            {resolveEventDisplayTitle(eventType, subType)}
+          </span>
+        </div>
+      )}
+
+      {!isEditMode && !isLockedVital && !isLockedBurial && (
         <div className="flex flex-col gap-3.5">
           <div
             role="radiogroup"
@@ -423,7 +465,11 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
               </div>
             ))}
           </div>
+        </div>
+      )}
 
+      {(isCoupleEvent || showSubTypeField) && (
+        <div className="flex flex-col gap-3.5">
           {isCoupleEvent && (
             <div>
               <span className={labelClass}>配偶</span>
@@ -776,12 +822,12 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
         </div>
       )}
 
-      {errorMessage && (
+      {(localError || errorMessage) && (
         <div
           role="alert"
           className="rounded-[8px] bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
         >
-          {errorMessage}
+          {localError || errorMessage}
         </div>
       )}
 

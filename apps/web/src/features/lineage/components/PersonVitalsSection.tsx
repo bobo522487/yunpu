@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { composeDisplayName } from '@yunpu/genealogy-core';
 import type { PersonDto } from '../api';
 import {
   isAttachedSpouseNode,
@@ -10,16 +11,9 @@ import {
   buildVitalNameMutation,
 } from '../domain/personVitalMutations';
 import type { PersonGender } from '../types';
-import {
-  getPersonDateDisplay,
-  getPersonGender,
-  getPersonGivenName,
-  getPersonPlaceDisplay,
-  getPersonVitalEvent,
-} from '../utils/personDisplay';
+import { getPersonGender, getPersonGivenName } from '../utils/personDisplay';
 import {
   INSPECTOR_INPUT_CLASS,
-  InspectorDrillButton,
   InspectorPropertyRow,
   InspectorSection,
   InspectorSegmentedControl,
@@ -32,16 +26,15 @@ interface PersonVitalsSectionProps {
   onSaveVitalMutation: (
     mutation: PersonAggregateMutation,
   ) => Promise<boolean> | void;
-  onEditBirth: () => void;
-  onEditDeath: () => void;
-  onEditBurial: () => void;
   readOnly?: boolean;
 }
 
-const GENDER_OPTIONS: ReadonlyArray<{ value: PersonGender; label: string }> = [
+export const GENDER_OPTIONS: ReadonlyArray<{
+  value: PersonGender;
+  label: string;
+}> = [
   { value: 'male', label: '男' },
   { value: 'female', label: '女' },
-  { value: 'unknown', label: '未知' },
 ];
 
 type LivingStatus = 'living' | 'deceased';
@@ -51,97 +44,127 @@ const LIVING_OPTIONS: ReadonlyArray<{ value: LivingStatus; label: string }> = [
   { value: 'deceased', label: '已故' },
 ];
 
-function formatEventSummary(
-  dateText: string,
-  placeText: string,
-  descText: string,
-): string {
-  return [dateText, placeText, descText].filter(Boolean).join(' · ');
-}
-
 /**
- * NocoDB 风格「基本资料」扁平属性分组（ADR-0198）：
- * - 姓氏、名字、字辈采用 32px 行内输入框，失焦或回车自动保存；
- * - 性别与状态采用紧凑分段控件，点选即保存；
- * - 出生、死亡、安葬采用右侧下钻触发按钮，点击原地进入面板子视图；
- * - 在世人物隐藏死亡与安葬行，切为已故后自动显露。
+ * NocoDB 风格「基本资料」扁平属性分组（ADR-0198 / ADR-0228）：
+ * - 姓名默认合并展示，点击原地展开「姓氏」「名字」双输入框，整体失焦/回车保存并收起，Escape 回滚；
+ * - 隐藏「字辈」字段（后端 schema、搜索、书稿与 GEDCOM 保持兼容）；
+ * - 性别分段控件仅保留「男 / 女」（存量 unknown/other 在 UI 中呈未选中状态，不强行改写 DB）；
+ * - 生卒葬统一移入「生平事件」分组维护。
  */
 export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
   person,
   clanSurname = '',
   graphIndex,
   onSaveVitalMutation,
-  onEditBirth,
-  onEditDeath,
-  onEditBurial,
   readOnly = false,
 }) => {
   const surnameId = useId();
   const givenNameId = useId();
-  const genWordId = useId();
+  const nameEditorRef = useRef<HTMLDivElement>(null);
+  const surnameInputRef = useRef<HTMLInputElement>(null);
+  const skipBlurCommitRef = useRef(false);
 
   const resolvedInitialSurname =
     graphIndex && isAttachedSpouseNode(graphIndex, person.id)
       ? person.surname || ''
       : person.surname || clanSurname || '';
   const resolvedInitialGivenName = getPersonGivenName(person);
-  const resolvedInitialGenWord = person.generationWord ?? '';
   const currentGender = getPersonGender(person);
   const currentLiving: LivingStatus = person.isLiving ? 'living' : 'deceased';
 
+  const [editingName, setEditingName] = useState(false);
   const [surname, setSurname] = useState(resolvedInitialSurname);
   const [givenName, setGivenName] = useState(resolvedInitialGivenName);
-  const [generationWord, setGenerationWord] = useState(resolvedInitialGenWord);
   const [nameError, setNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setSurname(resolvedInitialSurname);
     setGivenName(resolvedInitialGivenName);
-    setGenerationWord(resolvedInitialGenWord);
     setNameError(null);
-  }, [
-    person.id,
-    resolvedInitialSurname,
-    resolvedInitialGivenName,
-    resolvedInitialGenWord,
-  ]);
+    setEditingName(false);
+  }, [person.id, resolvedInitialSurname, resolvedInitialGivenName]);
+
+  useEffect(() => {
+    if (editingName) {
+      surnameInputRef.current?.focus();
+    }
+  }, [editingName]);
+
+  const mergedDisplayName = composeDisplayName(
+    surname || resolvedInitialSurname,
+    givenName || resolvedInitialGivenName,
+  );
 
   const commitNameFields = async (overrides?: {
     surname?: string;
     givenName?: string;
-    generationWord?: string;
-  }) => {
-    if (readOnly || saving) return;
+  }): Promise<boolean> => {
+    if (readOnly || saving) return true;
     const nextSurname = (overrides?.surname ?? surname).trim();
     const nextGivenName = (overrides?.givenName ?? givenName).trim();
-    const nextGenWord = (overrides?.generationWord ?? generationWord).trim();
 
     if (
       nextSurname === resolvedInitialSurname.trim() &&
-      nextGivenName === resolvedInitialGivenName.trim() &&
-      nextGenWord === resolvedInitialGenWord.trim()
+      nextGivenName === resolvedInitialGivenName.trim()
     ) {
       setNameError(null);
-      return;
+      return true;
     }
 
     const built = buildVitalNameMutation(person, {
       surname: nextSurname,
       name: nextGivenName,
-      generationWord: nextGenWord,
     });
     if (!built.ok) {
       setNameError(built.error);
-      return;
+      return false;
     }
 
     setNameError(null);
     setSaving(true);
     try {
-      await onSaveVitalMutation(built.mutation);
+      const ok = await onSaveVitalMutation(built.mutation);
+      return ok !== false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleNameEditorBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (skipBlurCommitRef.current) {
+      skipBlurCommitRef.current = false;
+      return;
+    }
+    const nextFocus = e.relatedTarget as Node | null;
+    if (nextFocus && nameEditorRef.current?.contains(nextFocus)) {
+      return;
+    }
+    void commitNameFields().then((ok) => {
+      if (ok) {
+        setEditingName(false);
+      }
+    });
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      skipBlurCommitRef.current = true;
+      void commitNameFields().then((ok) => {
+        if (ok) {
+          setEditingName(false);
+        } else {
+          skipBlurCommitRef.current = false;
+        }
+      });
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      skipBlurCommitRef.current = true;
+      setSurname(resolvedInitialSurname);
+      setGivenName(resolvedInitialGivenName);
+      setNameError(null);
+      setEditingName(false);
     }
   };
 
@@ -167,84 +190,83 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
     }
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.currentTarget.blur();
-    } else if (e.key === 'Escape') {
-      setSurname(resolvedInitialSurname);
-      setGivenName(resolvedInitialGivenName);
-      setGenerationWord(resolvedInitialGenWord);
-      setNameError(null);
-      e.currentTarget.blur();
-    }
-  };
-
-  const birthEv = getPersonVitalEvent(person, 'birth');
-  const birthSummary = formatEventSummary(
-    getPersonDateDisplay(person, 'birth').trim(),
-    getPersonPlaceDisplay(person, 'birth').trim(),
-    birthEv?.description?.trim() || '',
-  );
-
-  const deathEv = getPersonVitalEvent(person, 'death');
-  const deathSummary = formatEventSummary(
-    getPersonDateDisplay(person, 'death').trim(),
-    getPersonPlaceDisplay(person, 'death').trim(),
-    deathEv?.cause?.trim() || deathEv?.description?.trim() || '',
-  );
-
-  const burialEv = getPersonVitalEvent(person, 'burial');
-  const burialSummary = formatEventSummary(
-    getPersonDateDisplay(person, 'burial').trim(),
-    getPersonPlaceDisplay(person, 'burial').trim(),
-    burialEv?.description?.trim() || '',
-  );
-
   return (
     <InspectorSection testId="section-vitals" title="基本资料">
-      <InspectorPropertyRow label="姓氏" htmlFor={surnameId}>
-        <input
-          id={surnameId}
-          type="text"
-          data-testid="vital-input-surname"
-          value={surname}
-          disabled={readOnly || saving}
-          maxLength={64}
-          onChange={(e) => setSurname(e.target.value)}
-          onBlur={() => void commitNameFields()}
-          onKeyDown={handleInputKeyDown}
-          className={INSPECTOR_INPUT_CLASS}
-        />
-      </InspectorPropertyRow>
-
-      <InspectorPropertyRow label="名字" htmlFor={givenNameId}>
-        <input
-          id={givenNameId}
-          type="text"
-          data-testid="vital-input-name"
-          value={givenName}
-          disabled={readOnly || saving}
-          maxLength={64}
-          onChange={(e) => setGivenName(e.target.value)}
-          onBlur={() => void commitNameFields()}
-          onKeyDown={handleInputKeyDown}
-          className={INSPECTOR_INPUT_CLASS}
-        />
-      </InspectorPropertyRow>
-
-      <InspectorPropertyRow label="字辈" htmlFor={genWordId}>
-        <input
-          id={genWordId}
-          type="text"
-          data-testid="vital-input-generation-word"
-          value={generationWord}
-          disabled={readOnly || saving}
-          maxLength={32}
-          onChange={(e) => setGenerationWord(e.target.value)}
-          onBlur={() => void commitNameFields()}
-          onKeyDown={handleInputKeyDown}
-          className={INSPECTOR_INPUT_CLASS}
-        />
+      <InspectorPropertyRow
+        label="姓名"
+        htmlFor={editingName ? surnameId : undefined}
+        className={editingName ? 'items-start' : undefined}
+        labelClassName={editingName ? 'pt-1.5' : undefined}
+      >
+        {editingName && !readOnly ? (
+          <div
+            ref={nameEditorRef}
+            data-testid="vital-name-editor"
+            onBlur={handleNameEditorBlur}
+            className="flex flex-col gap-1.5"
+          >
+            <div className="flex items-center gap-1.5">
+              <div className="w-[76px] shrink-0">
+                <label htmlFor={surnameId} className="sr-only">
+                  姓氏
+                </label>
+                <input
+                  ref={surnameInputRef}
+                  id={surnameId}
+                  type="text"
+                  data-testid="vital-input-surname"
+                  aria-label="姓氏"
+                  placeholder="姓氏"
+                  value={surname}
+                  disabled={saving}
+                  maxLength={64}
+                  onChange={(e) => setSurname(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  className={INSPECTOR_INPUT_CLASS}
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <label htmlFor={givenNameId} className="sr-only">
+                  名字
+                </label>
+                <input
+                  id={givenNameId}
+                  type="text"
+                  data-testid="vital-input-name"
+                  aria-label="名字"
+                  placeholder="名字"
+                  value={givenName}
+                  disabled={saving}
+                  maxLength={64}
+                  onChange={(e) => setGivenName(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  className={INSPECTOR_INPUT_CLASS}
+                />
+              </div>
+            </div>
+          </div>
+        ) : readOnly ? (
+          <div
+            data-testid="vital-name-display"
+            className="h-8 w-full rounded-[8px] border border-[#E7E7E9]/70 dark:border-border/70 bg-[#FAFAFB] dark:bg-muted/30 px-2.5 flex items-center text-[13px] font-medium text-[#1F293A] dark:text-foreground truncate"
+          >
+            {mergedDisplayName}
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-testid="vital-name-display"
+            aria-label={`编辑姓名：${mergedDisplayName}`}
+            disabled={saving}
+            onClick={() => {
+              skipBlurCommitRef.current = false;
+              setEditingName(true);
+            }}
+            className="h-8 w-full rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 flex items-center text-left text-[13px] font-medium text-[#1F293A] dark:text-foreground truncate transition-colors cursor-pointer hover:border-[#D1D5DB] hover:bg-[#FAFAFB] dark:hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/20 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {mergedDisplayName}
+          </button>
+        )}
       </InspectorPropertyRow>
 
       {nameError && (
@@ -274,43 +296,6 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
           onChange={(next) => void handleLivingChange(next)}
         />
       </InspectorPropertyRow>
-
-      <InspectorPropertyRow label="出生">
-        <InspectorDrillButton
-          testId="vital-cell-birth"
-          value={birthSummary}
-          placeholder="未填写"
-          ariaLabel="编辑出生信息"
-          readOnly={readOnly}
-          onClick={onEditBirth}
-        />
-      </InspectorPropertyRow>
-
-      {!person.isLiving && (
-        <>
-          <InspectorPropertyRow label="死亡">
-            <InspectorDrillButton
-              testId="vital-cell-death"
-              value={deathSummary}
-              placeholder="未填写"
-              ariaLabel="编辑死亡信息"
-              readOnly={readOnly}
-              onClick={onEditDeath}
-            />
-          </InspectorPropertyRow>
-
-          <InspectorPropertyRow label="安葬">
-            <InspectorDrillButton
-              testId="vital-cell-burial"
-              value={burialSummary}
-              placeholder="未填写"
-              ariaLabel="编辑安葬信息"
-              readOnly={readOnly}
-              onClick={onEditBurial}
-            />
-          </InspectorPropertyRow>
-        </>
-      )}
     </InspectorSection>
   );
 };

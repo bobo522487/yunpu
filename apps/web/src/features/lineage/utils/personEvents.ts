@@ -112,22 +112,105 @@ export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'engagement', label: '订婚' },
 ];
 
+/** 出生 / 逝世 / 安葬每人最多出现一次（ADR-0228）；迁葬 reburial 保持独立可重复。 */
+export const SINGLETON_VITAL_EVENT_TYPES: ReadonlySet<PersonEventType> = new Set([
+  'birth',
+  'death',
+  'burial',
+]);
+
+/** 返回人物已录入的生/卒/葬单例事件类型集合。 */
+export function getExistingSingletonVitalTypes(
+  person: Pick<PersonDto, 'events'> | null | undefined,
+): Set<PersonEventType> {
+  const existing = new Set<PersonEventType>();
+  for (const ev of person?.events ?? []) {
+    if (ev.relationId) continue;
+    const t = normalizeEventType(ev.type);
+    if (SINGLETON_VITAL_EVENT_TYPES.has(t)) {
+      existing.add(t);
+    }
+  }
+  return existing;
+}
+
+/** 校验某人物是否已存在同类型单例生/卒/葬事件。 */
+export function hasDuplicateSingletonVitalEvent(
+  person: Pick<PersonDto, 'events'> | null | undefined,
+  nextType: PersonEventType,
+  excludeEventId?: string,
+): boolean {
+  if (!SINGLETON_VITAL_EVENT_TYPES.has(nextType)) return false;
+  return Boolean(
+    person?.events?.some(
+      (ev) =>
+        !ev.relationId &&
+        ev.id !== excludeEventId &&
+        normalizeEventType(ev.type) === nextType,
+    ),
+  );
+}
+
 /**
  * 构建事件类型三大分类（生命周期 / 个人经历 / 家庭事件），
- * 复用 @yunpu/genealogy-core 单一真相源（ADR-0148）。
+ * 复用 @yunpu/genealogy-core 单一真相源（ADR-0148 / ADR-0228）。
+ *
+ * 当 Web 端新建态传入 `includeVitals: true` 时：
+ * - 在「生命周期」分组置顶 `出生`、`逝世`、`安葬`；
+ * - 若人物在世（`isLiving: true`），隐藏 `逝世` 与 `安葬`；
+ * - 若 `existingVitalTypes` 中已存在对应单例类型，则从新建选择器中过滤掉；
+ * - `reburial`（迁葬）始终作为独立类型保留。
  */
 export function buildEventTypeGroups(params: {
   mode: 'create' | 'edit';
   isEditingCouple: boolean;
   hasSpouses: boolean;
   currentType?: PersonEventType | '';
+  includeVitals?: boolean;
+  isLiving?: boolean;
+  existingVitalTypes?: ReadonlySet<PersonEventType>;
 }): EventTypeGroup[] {
-  return buildCoreEventTypeGroups({
+  const groups = buildCoreEventTypeGroups({
     mode: params.mode,
     isEditingCouple: params.isEditingCouple,
     hasSpouses: params.hasSpouses,
     includeCouple: true,
     currentType: params.currentType,
+  });
+
+  if (
+    params.mode !== 'create' ||
+    params.isEditingCouple ||
+    !params.includeVitals
+  ) {
+    return groups;
+  }
+
+  const isLiving = Boolean(params.isLiving);
+  const existing = params.existingVitalTypes;
+
+  return groups.map((group) => {
+    if (group.label !== '生命周期') return group;
+
+    const vitalPrefix: EventTypeOption[] = [];
+    if (!existing?.has('birth')) {
+      vitalPrefix.push({ value: 'birth', label: '出生' });
+    }
+    if (!isLiving && !existing?.has('death')) {
+      vitalPrefix.push({ value: 'death', label: '逝世' });
+    }
+
+    const rest = group.options.filter((opt) => {
+      if (opt.value === 'burial') {
+        return !isLiving && !existing?.has('burial');
+      }
+      return true;
+    });
+
+    return {
+      ...group,
+      options: [...vitalPrefix, ...rest],
+    };
   });
 }
 
@@ -362,8 +445,8 @@ export function buildEventSaveMutation(
     payload.relationId ?? context.initialEvent.relationId,
   );
   const existingByVital =
-    normalizedType === 'birth' || normalizedType === 'death'
-      ? getPersonVitalEvent(targetPerson, normalizedType)
+    SINGLETON_VITAL_EVENT_TYPES.has(normalizedType)
+      ? getPersonVitalEvent(targetPerson, normalizedType as 'birth' | 'death' | 'burial')
       : undefined;
   const targetEventId =
     context.mode === 'edit'

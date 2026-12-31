@@ -41,7 +41,9 @@ import {
   buildEventDeleteMutation,
   buildEventSaveMutation,
   type EventEditContext,
+  hasDuplicateSingletonVitalEvent,
   type PersonalEventItem,
+  SINGLETON_VITAL_EVENT_TYPES,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
 
@@ -396,6 +398,14 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
+    if (ctx.mode === 'create' && SINGLETON_VITAL_EVENT_TYPES.has(payload.type)) {
+      if (target.isLiving && (payload.type === 'death' || payload.type === 'burial')) {
+        return;
+      }
+      if (hasDuplicateSingletonVitalEvent(target, payload.type, ctx.sourceId)) {
+        return;
+      }
+    }
     const mutation = buildEventSaveMutation(target, payload, ctx);
     const ok = await onUpdatePersonAggregate(target.id, mutation);
     if (ok !== false) {

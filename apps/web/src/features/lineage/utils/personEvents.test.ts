@@ -8,6 +8,8 @@ import {
   buildEventSaveMutation,
   getEventFieldVisibility,
   buildEventTypeGroups,
+  getExistingSingletonVitalTypes,
+  hasDuplicateSingletonVitalEvent,
   PERSONAL_TYPE_RANK,
   sortUnifiedFacts,
   buildPersonalEvents,
@@ -616,5 +618,110 @@ describe('ADR-0158: 13 类事件字段矩阵与 place/cause/agency 持久化', (
     assert.equal(mutation.events?.create?.[0]?.agency, '贵州移动公司');
     assert.equal(mutation.events?.create?.[0]?.source, '民国二十四年老谱卷三');
     assert.equal(mutation.events?.create?.[0]?.description, '任技术总监');
+  });
+});
+
+
+describe('personEvents — ADR-0228 生卒葬单例去重与在世状态过滤', () => {
+  test('在世人物仅允许添加出生，隐藏逝世与安葬；迁葬保持独立', () => {
+    const groups = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: true,
+      includeVitals: true,
+      isLiving: true,
+      existingVitalTypes: new Set(),
+    });
+    const lifeValues = groups[0]!.options.map((o) => o.value);
+    assert.deepEqual(lifeValues, ['birth', 'reburial', 'cremation', 'adoption']);
+
+    const groupsWithBirth = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: true,
+      includeVitals: true,
+      isLiving: true,
+      existingVitalTypes: new Set(['birth']),
+    });
+    const lifeValuesWithBirth = groupsWithBirth[0]!.options.map((o) => o.value);
+    assert.deepEqual(lifeValuesWithBirth, ['reburial', 'cremation', 'adoption']);
+  });
+
+  test('已故人物可添加未录入的出生/逝世/安葬，已存在项从选择器过滤；迁葬始终保留', () => {
+    const emptyDeceased = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: false,
+      includeVitals: true,
+      isLiving: false,
+      existingVitalTypes: new Set(),
+    });
+    assert.deepEqual(
+      emptyDeceased[0]!.options.map((o) => o.value),
+      ['birth', 'death', 'burial', 'reburial', 'cremation', 'adoption'],
+    );
+
+    const partialDeceased = buildEventTypeGroups({
+      mode: 'create',
+      isEditingCouple: false,
+      hasSpouses: false,
+      includeVitals: true,
+      isLiving: false,
+      existingVitalTypes: new Set(['birth', 'burial']),
+    });
+    assert.deepEqual(
+      partialDeceased[0]!.options.map((o) => o.value),
+      ['death', 'reburial', 'cremation', 'adoption'],
+    );
+  });
+
+  test('getExistingSingletonVitalTypes 与 hasDuplicateSingletonVitalEvent 仅拦截 birth/death/burial，不拦截 reburial', () => {
+    const person = makePerson('p-1', '陈明', {
+      isLiving: false,
+      events: [
+        makeEventDto({ id: 'ev-b', type: 'birth' }),
+        makeEventDto({ id: 'ev-bu', type: 'burial' }),
+        makeEventDto({ id: 'ev-rb', type: 'reburial' }),
+      ],
+    });
+    const existing = getExistingSingletonVitalTypes(person);
+    assert.deepEqual([...existing].sort(), ['birth', 'burial']);
+    assert.equal(hasDuplicateSingletonVitalEvent(person, 'birth'), true);
+    assert.equal(hasDuplicateSingletonVitalEvent(person, 'burial'), true);
+    assert.equal(hasDuplicateSingletonVitalEvent(person, 'burial', 'ev-bu'), false);
+    assert.equal(hasDuplicateSingletonVitalEvent(person, 'death'), false);
+    assert.equal(hasDuplicateSingletonVitalEvent(person, 'reburial'), false);
+  });
+
+  test('buildEventSaveMutation 将已存在的 burial 视为单例更新而非重复创建', () => {
+    const person = makePerson('p-1', '陈明', {
+      isLiving: false,
+      events: [makeEventDto({ id: 'ev-bu', type: 'burial', place: '旧山' })],
+    });
+    const mutation = buildEventSaveMutation(
+      person,
+      {
+        type: 'burial',
+        structuredDate: null,
+        place: '新山',
+        structuredPlace: null,
+        description: '',
+      },
+      {
+        mode: 'create',
+        targetPersonId: 'p-1',
+        initialEvent: {
+          type: 'burial',
+          structuredDate: null,
+          place: null,
+          structuredPlace: null,
+          description: '',
+        },
+      },
+    );
+    assert.equal(mutation.events?.create, undefined);
+    assert.equal(mutation.events?.update?.length, 1);
+    assert.equal(mutation.events?.update?.[0]?.id, 'ev-bu');
+    assert.equal(mutation.events?.update?.[0]?.place, '新山');
   });
 });

@@ -20,7 +20,7 @@ import {
   getBookWidgetDefinition,
   isLegacyBookWidgetType,
 } from '../domain/bookWidgetRegistry';
-import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
+import { useBookEditSession } from '../context/BookEditSessionContext';
 import type {
   BookWidgetInstance,
   CatalogCanvasPageNode,
@@ -90,7 +90,8 @@ export const BookStandardWidgetInspector: React.FC<BookStandardWidgetInspectorPr
   onUpdateWidgets,
   onClearSelection,
 }) => {
-  const setCopiedWidget = useBookSidebarSlotStore((s) => s.setCopiedWidget);
+  const editSession = useBookEditSession();
+  const setCopiedWidget = editSession?.setCopiedWidget;
 
   const updateWidget = (
     widgetId: string,
@@ -303,7 +304,7 @@ export const BookStandardWidgetInspector: React.FC<BookStandardWidgetInspectorPr
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCopiedWidget(activeWidget)}
+                    onClick={() => setCopiedWidget?.(activeWidget)}
                     title="复制组件以便跨页粘贴"
                     className="yp-touch-target inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-[8px] border border-[#E7E7E9] dark:border-border px-2.5 text-[12px] text-[#374151] dark:text-foreground transition-colors hover:bg-[#F5F6F8] dark:hover:bg-accent"
                   >
@@ -340,7 +341,8 @@ export const BookCanvasPageInspector: React.FC<BookCanvasPageInspectorProps> = (
   onRequestAddWidget,
   onRemovePage,
 }) => {
-  const copiedWidget = useBookSidebarSlotStore((s) => s.copiedWidget);
+  const editSession = useBookEditSession();
+  const copiedWidget = editSession?.copiedWidget ?? null;
   const widgets = node.widgets ?? [];
   const activeWidget = selectedWidgetId
     ? widgets.find((w) => w.id === selectedWidgetId) ?? null

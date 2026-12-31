@@ -1,4 +1,3 @@
-import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   buildCanvasComponentStylePatch,
@@ -57,6 +56,8 @@ export interface UseBookCanvasComponentActionsOptions {
     command: BookCatalogCommand,
   ) => { blockedReason?: string };
   onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
+  onHistoryApplied?: (bookId: string) => void;
+  onCopyWidget?: (widget: BookWidgetInstance) => void;
 }
 
 /**
@@ -70,6 +71,8 @@ export function useBookCanvasComponentActions({
   updateBookMeta,
   rawDispatchCatalogCommand,
   onSelectTarget,
+  onHistoryApplied,
+  onCopyWidget,
 }: UseBookCanvasComponentActionsOptions) {
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(
     null,
@@ -120,6 +123,7 @@ export function useBookCanvasComponentActions({
     book,
     canWrite,
     onApplySnapshot: applySnapshot,
+    onHistoryApplied,
   });
 
   const dispatchCatalogCommand = useCallback(
@@ -413,10 +417,10 @@ export function useBookCanvasComponentActions({
       const collection = resolvePageWidgetCollection(book, selectedTarget);
       const targetWidget = collection?.widgets.find((w) => w.id === widgetId);
       if (targetWidget) {
-        useBookSidebarSlotStore.getState().setCopiedWidget(targetWidget);
+        onCopyWidget?.(targetWidget);
       }
     },
-    [book, selectedTarget],
+    [book, selectedTarget, onCopyWidget],
   );
 
   const effectiveSelectedComponentId =

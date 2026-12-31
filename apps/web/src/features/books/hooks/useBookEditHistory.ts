@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import type { BookMetaInput, BookRecord } from '../types';
 
 export const BOOK_EDIT_HISTORY_LIMIT = 50;
@@ -138,6 +137,7 @@ export interface UseBookEditHistoryOptions {
   book: BookRecord | null;
   canWrite: boolean;
   onApplySnapshot: (bookId: string, snapshot: BookEditSnapshot) => void;
+  onHistoryApplied?: (bookId: string) => void;
 }
 
 /**
@@ -149,6 +149,7 @@ export function useBookEditHistory({
   book,
   canWrite,
   onApplySnapshot,
+  onHistoryApplied,
 }: UseBookEditHistoryOptions) {
   const [stack, setStack] = useState<BookHistoryStack>(createBookHistoryStack);
   const bookRef = useRef<BookRecord | null>(book);
@@ -177,12 +178,12 @@ export function useBookEditHistory({
       if (target) {
         queueMicrotask(() => {
           onApplySnapshot(current.id, target);
-          useBookSidebarSlotStore.getState().bumpHistoryVersion();
+          onHistoryApplied?.(current.id);
         });
       }
       return nextStack;
     });
-  }, [canWrite, onApplySnapshot]);
+  }, [canWrite, onApplySnapshot, onHistoryApplied]);
 
   const handleRedo = useCallback(() => {
     const current = bookRef.current;
@@ -195,12 +196,12 @@ export function useBookEditHistory({
       if (target) {
         queueMicrotask(() => {
           onApplySnapshot(current.id, target);
-          useBookSidebarSlotStore.getState().bumpHistoryVersion();
+          onHistoryApplied?.(current.id);
         });
       }
       return nextStack;
     });
-  }, [canWrite, onApplySnapshot]);
+  }, [canWrite, onApplySnapshot, onHistoryApplied]);
 
   useEffect(() => {
     if (!canWrite || !activeBookId) return;

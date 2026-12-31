@@ -41,7 +41,7 @@ import {
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
-import type { FixedBookPageKey } from '../types';
+import type { BookWidgetInstance, FixedBookPageKey } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import { BookFocusedCanvasStage } from './BookFocusedCanvasStage';
@@ -53,6 +53,11 @@ import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
 import { BookPublishPopover } from './BookPublishPopover';
 import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
+import {
+  BookEditSessionProvider,
+  bumpBookRevision,
+  type BookEditSessionValue,
+} from '../context/BookEditSessionContext';
 import { BookSharePopover } from './BookSharePopover';
 import { BookSidebarComponentTree } from './BookSidebarComponentTree';
 import { type BookUnifiedReaderStageHandle } from './BookUnifiedReaderStage';
@@ -368,6 +373,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
   };
 
+  const [revisionsByBookId, setRevisionsByBookId] = useState<
+    Record<string, number>
+  >({});
+  const [copiedWidget, setCopiedWidget] = useState<BookWidgetInstance | null>(
+    null,
+  );
+  const handleHistoryApplied = useCallback((bookId: string) => {
+    setRevisionsByBookId((prev) => bumpBookRevision(prev, bookId));
+  }, []);
+
   const canvasActions = useBookCanvasComponentActions({
     book: activeBook ?? null,
     layout: liveEdition?.layoutSnapshot ?? activeBook?.layoutConfig ?? null,
@@ -376,7 +391,24 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     updateBookMeta,
     rawDispatchCatalogCommand,
     onSelectTarget: handleSelectTarget,
+    onHistoryApplied: handleHistoryApplied,
+    onCopyWidget: setCopiedWidget,
   });
+  const bookEditSession = useMemo<BookEditSessionValue>(
+    () => ({
+      bookId: activeBook?.id ?? null,
+      recordBeforeChange: canvasActions.history.recordBeforeChange,
+      revisionsByBookId,
+      copiedWidget,
+      setCopiedWidget,
+    }),
+    [
+      activeBook?.id,
+      canvasActions.history.recordBeforeChange,
+      revisionsByBookId,
+      copiedWidget,
+    ],
+  );
   const dispatchCatalogCommand = canvasActions.dispatchCatalogCommand;
 
   if (booksLoading && !activeBook) {
@@ -564,10 +596,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   );
 
   return (
-    <div
-      data-testid="book-workbench-unified"
-      className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden"
-    >
+    <BookEditSessionProvider value={bookEditSession}>
+      <div
+        data-testid="book-workbench-unified"
+        className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden"
+      >
       {isPortaledToSidebar && portalHost
         ? createPortal(renderChecklist('sidebar-tree'), portalHost)
         : null}
@@ -772,7 +805,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
                   canvasActions.handleSelectCanvasComponent(null)
                 }
                 onRemoveFixedPage={handleRemoveFixedPage}
-                onBeforeBookMetaChange={canvasActions.history.recordBeforeChange}
                 onCommitComponentText={canvasActions.handleCommitComponentText}
                 onToggleComponentVisibility={
                   canvasActions.handleToggleComponentVisibility
@@ -866,6 +898,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         }}
         onCancel={() => setPendingRemoveFixedPage(null)}
       />
-    </div>
+      </div>
+    </BookEditSessionProvider>
   );
 };

@@ -6,6 +6,7 @@ import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { uploadArticleAssetRequest } from '../../articles/api';
 import { useBookStore } from '../../../store/useBookStore';
+import { useBookEditSession } from '../context/BookEditSessionContext';
 import {
   useBookActions,
   useBookQrCodeQuery,
@@ -34,7 +35,6 @@ export interface BookSettingsPageProps {
   frontMatterSurfaceMode?: FrontMatterSurfaceMode;
   /** 嵌入模式（contextSection）下追加在同一滚动区底部的扩展设置槽位 */
   embeddedFooter?: React.ReactNode;
-  onBeforeMutate?: () => void;
 }
 
 /**
@@ -49,9 +49,9 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   onPreviewFocus,
   frontMatterSurfaceMode = 'full',
   embeddedFooter,
-  onBeforeMutate,
 }) => {
   const { projectId, project, canWrite } = useActiveProject();
+  const editSession = useBookEditSession();
   const selectBook = useBookStore((s) => s.selectBook);
 
   const booksQuery = useBooksQuery(projectId);
@@ -92,7 +92,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
       options?: { replacePublishingMeta?: boolean },
     ): Promise<boolean> => {
       if (!book || !canWrite) return true;
-      onBeforeMutate?.();
+      editSession?.recordBeforeChange();
       await updateBookMeta(book.id, {
         bookName: nextDraft.bookName,
         volumeNo: nextDraft.volumeNo,
@@ -104,7 +104,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
       });
       return true;
     },
-    [book, canWrite, onBeforeMutate, updateBookMeta],
+    [book, canWrite, editSession, updateBookMeta],
   );
 
   const uploadAsset = useCallback(

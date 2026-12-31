@@ -798,3 +798,113 @@ describe('deepened diaoxian geometry IR helpers', () => {
     expect(vCont.continuationForward).toEqual({ pageNo: 7, label: '下接7页' });
   });
 });
+
+describe('horizontal & vertical lineage tree continuation / extent optimizations', () => {
+  it('separates multiple overflow fathers in the same horizontal column instead of welding them to one top spine', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'a1', name: '甲一', generation: 2, fatherId: 'fa', parentOnPrevPage: true },
+      { id: 'a2', name: '甲二', generation: 2, fatherId: 'fa', parentOnPrevPage: true },
+      { id: 'b1', name: '乙一', generation: 2, fatherId: 'fb', parentOnPrevPage: true },
+      { id: 'b2', name: '乙二', generation: 2, fatherId: 'fb', parentOnPrevPage: true },
+      { id: 'c1', name: '丙一', generation: 2, fatherId: 'fc', parentOnPrevPage: true },
+    ];
+    const layout = computeHorizontalDiaoxianLayout(persons, 4);
+    const yById = new Map<string, number>([
+      ['a1', 20],
+      ['a2', 60],
+      ['b1', 120],
+      ['b2', 160],
+      ['c1', 220],
+    ]);
+    const segs = computeHorizontalDiaoxianConnectors({
+      edges: layout.edges,
+      topContinuationNodes: layout.topContinuationNodes,
+      getAnchor: (id) => ({ dotX: 80, y: yById.get(id) ?? 0, colIdx: 0 }),
+      getSpineXForColumn: () => 50,
+      getAnchorStubStartX: () => 50,
+      contTopY: 0,
+    });
+
+    const verticalSpines = segs.filter(
+      (s) => s.kind === 'top_continuation' && s.x1 === s.x2,
+    );
+    // Father A gets [0, 60] from contTopY; Father B gets isolated [120, 160]; Father C (single child) gets isolated anchor_stub only
+    expect(verticalSpines).toEqual([
+      { x1: 50, y1: 0, x2: 50, y2: 60, kind: 'top_continuation' },
+      { x1: 50, y1: 120, x2: 50, y2: 160, kind: 'top_continuation' },
+    ]);
+    expect(
+      segs.some(
+        (s) => s.kind === 'anchor_stub' && s.y1 === 220 && s.y2 === 220,
+      ),
+    ).toBe(true);
+  });
+
+  it('prevents topSpouseContinuationNodes below an in-page spouse group from drawing a full-height top spine', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'p1', name: '主一', generation: 1, fatherId: null },
+      { id: 'p1s', name: '配一', generation: 1, fatherId: null, isSpouse: true, spouseOfId: 'p1' },
+      { id: 'p2s', name: '承配', generation: 1, fatherId: null, isSpouse: true, spouseOfId: 'p0', parentOnPrevPage: true },
+    ];
+    const layout = computeHorizontalDiaoxianLayout(persons, 4);
+    const yById = new Map<string, number>([
+      ['p1', 20],
+      ['p1s', 60],
+      ['p2s', 140],
+    ]);
+    const segs = computeHorizontalDiaoxianConnectors({
+      edges: layout.edges,
+      spouseEdges: layout.spouseEdges,
+      topContinuationNodes: layout.topContinuationNodes,
+      topSpouseContinuationNodes: layout.topSpouseContinuationNodes,
+      getAnchor: (id) => ({ dotX: 80, y: yById.get(id) ?? 0, colIdx: 0 }),
+      getSpineXForColumn: () => 40,
+      getSpouseBusXForColumn: () => 70,
+      contTopY: 0,
+    });
+    // Must not draw a top_spouse_continuation vertical line from y=0 down to y=140 across p1/p1s
+    expect(
+      segs.some(
+        (s) =>
+          s.kind === 'top_spouse_continuation' &&
+          s.x1 === s.x2 &&
+          s.y1 === 0 &&
+          s.y2 === 140,
+      ),
+    ).toBe(false);
+    // Still draws the horizontal tick into p2s
+    expect(
+      segs.some(
+        (s) =>
+          s.kind === 'top_spouse_continuation' &&
+          s.y1 === 140 &&
+          s.y2 === 140 &&
+          s.x2 === 80,
+      ),
+    ).toBe(true);
+  });
+
+  it('reserves extra horizontal extent in vertical layout when parentContinuationName is present', () => {
+    const plain = computeVerticalDiaoxianLayout(
+      [
+        { id: 'n1', name: '甲', generation: 2, fatherId: null },
+        { id: 'n2', name: '乙', generation: 2, fatherId: null },
+      ],
+      'rtl_center',
+    );
+    const withContLabel = computeVerticalDiaoxianLayout(
+      [
+        {
+          id: 'n1',
+          name: '甲',
+          generation: 2,
+          fatherId: null,
+          parentContinuationName: '承前页·隆均下',
+        },
+        { id: 'n2', name: '乙', generation: 2, fatherId: null },
+      ],
+      'rtl_center',
+    );
+    expect(withContLabel.totalUnits).toBeGreaterThan(plain.totalUnits);
+  });
+});

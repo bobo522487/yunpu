@@ -515,7 +515,9 @@ function computeVerticalNodeExtents(
   const digits = p.shixiPageRef ? String(p.shixiPageRef).length : 0;
   // Reserve symmetric horizontal half-width for centered bottom page refs (e.g. 105页 / 下接105页)
   // so adjacent vertical columns never overlap even at 3–4 digit page numbers or 承前启后 labels.
-  const hasCont = Boolean(p.continuationPageRef || p.continuationFromPageRef);
+  const hasCont = Boolean(
+    p.continuationPageRef || p.continuationFromPageRef || p.parentContinuationName,
+  );
   const captionHalf = hasCont
     ? 1.08
     : digits >= 4
@@ -1269,6 +1271,7 @@ export function computeHorizontalDiaoxianConnectors(params: {
   const segments: DiaoxianLineSegment[] = [];
   const spineKey = (x: number) => Math.round(x * 2) / 2;
   const minParentChildYBySpineX = new Map<number, number>();
+  const minSpouseBusYByBusX = new Map<number, number>();
   const emittedStubNodeIds = new Set<string>();
 
   for (const edge of edges) {
@@ -1341,6 +1344,11 @@ export function computeHorizontalDiaoxianConnectors(params: {
     const ys = [partnerPos.y, ...spAnchors.map((a) => a.y)];
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
+    const busKey = spineKey(busX);
+    const prevSpouseMinY = minSpouseBusYByBusX.get(busKey);
+    if (prevSpouseMinY === undefined || minY < prevSpouseMinY) {
+      minSpouseBusYByBusX.set(busKey, minY);
+    }
 
     if (busX !== partnerPos.dotX) {
       segments.push({
@@ -1409,23 +1417,68 @@ export function computeHorizontalDiaoxianConnectors(params: {
       }
 
       if (verticalTopItems.length > 0) {
-        const maxY = Math.max(...verticalTopItems.map((it) => it.anchor.y));
-        segments.push({
-          x1: spineX,
-          y1: contTopY,
-          x2: spineX,
-          y2: maxY,
-          kind: 'top_continuation',
-        });
-        for (const { anchor: a } of verticalTopItems) {
-          segments.push({
-            x1: spineX,
-            y1: a.y,
-            x2: a.dotX,
-            y2: a.y,
-            kind: 'top_continuation',
-          });
+        verticalTopItems.sort((a, b) => a.anchor.y - b.anchor.y);
+        const groups: Array<{
+          fatherKey: string;
+          items: Array<{ node: HorizontalDiaoxianNode; anchor: DiaoxianNodeAnchor }>;
+        }> = [];
+        const groupMap = new Map<
+          string,
+          Array<{ node: HorizontalDiaoxianNode; anchor: DiaoxianNodeAnchor }>
+        >();
+        for (const it of verticalTopItems) {
+          const fatherKey = it.node.person.fatherId ?? `__anon_${it.node.person.id}`;
+          let list = groupMap.get(fatherKey);
+          if (!list) {
+            list = [];
+            groupMap.set(fatherKey, list);
+            groups.push({ fatherKey, items: list });
+          }
+          list.push(it);
         }
+
+        groups.forEach((group, groupIdx) => {
+          const groupYs = group.items.map((it) => it.anchor.y);
+          const groupMinY = Math.min(...groupYs);
+          const groupMaxY = Math.max(...groupYs);
+          if (groupIdx === 0) {
+            segments.push({
+              x1: spineX,
+              y1: contTopY,
+              x2: spineX,
+              y2: groupMaxY,
+              kind: 'top_continuation',
+            });
+            for (const { anchor: a } of group.items) {
+              segments.push({
+                x1: spineX,
+                y1: a.y,
+                x2: a.dotX,
+                y2: a.y,
+                kind: 'top_continuation',
+              });
+            }
+          } else if (group.items.length > 1) {
+            segments.push({
+              x1: spineX,
+              y1: groupMinY,
+              x2: spineX,
+              y2: groupMaxY,
+              kind: 'top_continuation',
+            });
+            for (const { anchor: a } of group.items) {
+              segments.push({
+                x1: spineX,
+                y1: a.y,
+                x2: a.dotX,
+                y2: a.y,
+                kind: 'top_continuation',
+              });
+            }
+          } else {
+            isolatedStubItems.push(group.items[0]!);
+          }
+        });
       }
 
       for (const { node, anchor } of isolatedStubItems) {
@@ -1447,38 +1500,80 @@ export function computeHorizontalDiaoxianConnectors(params: {
   }
 
   if (topSpouseContinuationNodes.length > 0) {
-    const byCol = new Map<number, DiaoxianNodeAnchor[]>();
+    const byCol = new Map<
+      number,
+      Array<{ node: HorizontalDiaoxianNode; anchor: DiaoxianNodeAnchor }>
+    >();
     for (const tn of topSpouseContinuationNodes) {
       const anchor = getAnchor(tn.person.id);
       if (!anchor) continue;
       const list = byCol.get(tn.colIdx) ?? [];
-      list.push(anchor);
+      list.push({ node: tn, anchor });
       byCol.set(tn.colIdx, list);
     }
-    for (const [colIdx, anchors] of byCol.entries()) {
+    for (const [colIdx, items] of byCol.entries()) {
       const busX =
-        getSpouseBusXForColumn?.(colIdx, anchors[0]?.dotX) ??
-        anchors[0]?.dotX ??
+        getSpouseBusXForColumn?.(colIdx, items[0]?.anchor.dotX) ??
+        items[0]?.anchor.dotX ??
         0;
-      const maxY = Math.max(...anchors.map((a) => a.y));
-      segments.push({
-        x1: busX,
-        y1: contTopY,
-        x2: busX,
-        y2: maxY,
-        kind: 'top_spouse_continuation',
-      });
-      for (const a of anchors) {
-        if (busX !== a.dotX) {
+      const firstInPageSpouseY = minSpouseBusYByBusX.get(spineKey(busX));
+      const sorted = [...items].sort((a, b) => a.anchor.y - b.anchor.y);
+      const groups: Array<{
+        partnerKey: string;
+        items: Array<{ node: HorizontalDiaoxianNode; anchor: DiaoxianNodeAnchor }>;
+      }> = [];
+      const groupMap = new Map<
+        string,
+        Array<{ node: HorizontalDiaoxianNode; anchor: DiaoxianNodeAnchor }>
+      >();
+      for (const it of sorted) {
+        const partnerKey = it.node.person.spouseOfId ?? `__sp_${it.node.person.id}`;
+        let list = groupMap.get(partnerKey);
+        if (!list) {
+          list = [];
+          groupMap.set(partnerKey, list);
+          groups.push({ partnerKey, items: list });
+        }
+        list.push(it);
+      }
+
+      groups.forEach((group, groupIdx) => {
+        const groupYs = group.items.map((it) => it.anchor.y);
+        const groupMinY = Math.min(...groupYs);
+        const groupMaxY = Math.max(...groupYs);
+        const crossesInPageSpouse =
+          firstInPageSpouseY !== undefined && groupMinY >= firstInPageSpouseY;
+
+        if (groupIdx === 0 && !crossesInPageSpouse) {
           segments.push({
             x1: busX,
-            y1: a.y,
-            x2: a.dotX,
-            y2: a.y,
+            y1: contTopY,
+            x2: busX,
+            y2: groupMaxY,
+            kind: 'top_spouse_continuation',
+          });
+        } else if (groupMaxY > groupMinY) {
+          segments.push({
+            x1: busX,
+            y1: groupMinY,
+            x2: busX,
+            y2: groupMaxY,
             kind: 'top_spouse_continuation',
           });
         }
-      }
+
+        for (const { anchor: a } of group.items) {
+          if (busX !== a.dotX) {
+            segments.push({
+              x1: busX,
+              y1: a.y,
+              x2: a.dotX,
+              y2: a.y,
+              kind: 'top_spouse_continuation',
+            });
+          }
+        }
+      });
     }
   }
 

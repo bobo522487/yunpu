@@ -16,6 +16,10 @@ import {
   computeEulerTypographyPx,
   EULER_CHAR_STEP_RATIO,
 } from '../domain/eulerRegisterLayout';
+import {
+  MODERN_TABLE_COL_PERCENT_STRINGS,
+  annotatePageSpouseMerges,
+} from '../domain/lineageTableLayoutSpec';
 import type { BookLayoutConfig } from '../types';
 import { CompiledCanvasPageBody } from './CompiledCanvasPageBody';
 import { CompiledLineageTreeBody } from './CompiledLineageTreeBody';
@@ -757,9 +761,9 @@ export const CompiledPageBody: React.FC<{
         >
           <table className="w-full table-fixed border-collapse border border-[#1c1815]">
             <colgroup>
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '16%' }} />
-              <col style={{ width: '72%' }} />
+              <col style={{ width: MODERN_TABLE_COL_PERCENT_STRINGS.col1 }} />
+              <col style={{ width: MODERN_TABLE_COL_PERCENT_STRINGS.col2 }} />
+              <col style={{ width: MODERN_TABLE_COL_PERCENT_STRINGS.col3 }} />
             </colgroup>
             {body.title && (
               <thead>
@@ -821,22 +825,8 @@ export const CompiledPageBody: React.FC<{
                       </div>
                     </td>
                   </tr>
-                  {group.entries.map((entry, entryIdx) => {
-                    // ADR-0195 v3: 夫妻不分栏 — 第 1 列（父名/排行）跨行合并主脉族人及其紧随配偶行
-                    const isMergedSpouseFollower =
-                      entry.isSpouseRow && entryIdx > 0;
-                    let col1RowSpan = 1;
-                    if (!isMergedSpouseFollower) {
-                      let nextIdx = entryIdx + 1;
-                      while (
-                        nextIdx < group.entries.length &&
-                        group.entries[nextIdx].isSpouseRow
-                      ) {
-                        col1RowSpan += 1;
-                        nextIdx += 1;
-                      }
-                    }
-                    return (
+                  {annotatePageSpouseMerges(group.entries).map(
+                    ({ entry, isMergedSpouseFollower, col1RowSpan }) => (
                     <tr
                       key={entry.key}
                       data-modern-table-person-row={entry.id}
@@ -1033,8 +1023,7 @@ export const CompiledPageBody: React.FC<{
                         </div>
                       </td>
                     </tr>
-                    );
-                  })}
+                  ))}
                 </React.Fragment>
               ))}
             </tbody>

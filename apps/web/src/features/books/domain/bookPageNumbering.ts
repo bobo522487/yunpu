@@ -17,6 +17,12 @@ import { remapEulerGridPageCrossRefs } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import { resolveRegisterTypography } from './bookTextMeasurer';
 import {
+  estimateFallbackRegisterLines,
+  groupAtomicRegisterBlocks,
+  resolveModernTableGeometry,
+  resolveSuVerticalFlowGeometry,
+} from './lineageTableLayoutSpec';
+import {
   ptToPx,
   resolveTocTypography,
   resolvePaperDimensionsMm,
@@ -375,11 +381,8 @@ export function paginateLineageTableEntries(
   if (registerVariant === 'su_vertical_flow') {
     const nameFont = regTypo.nameFontPx;
     const bodyFont = regTypo.bodyFontPx;
-    const colGap = Math.max(2, Math.round(bodyFont * (regTypo.lineHeight - 1)));
-    const usableW = Math.max(120, Math.floor(box.w * 0.95));
-    const usableColH = Math.max(100, box.h - titleReserveH - 12);
-    const charsPerCol = Math.max(1, Math.floor(usableColH / (bodyFont * 1.08)));
-    const plaqueColW = Math.round((nameFont + colGap) * 1.65);
+    const { colGap, usableW, charsPerCol, plaqueColW } =
+      resolveSuVerticalFlowGeometry(box, regTypo, hasPageTitle);
 
     const pages: CompiledLineageEntry[][] = [];
     let current: CompiledLineageEntry[] = [];
@@ -475,33 +478,26 @@ export function paginateLineageTableEntries(
   const headFont = regTypo.headingFontPx;
   const nameFont = regTypo.nameFontPx;
   const bodyFont = regTypo.bodyFontPx;
-  const lineStepPx = Math.max(
-    bodyFont + 2,
-    Math.round(bodyFont * regTypo.lineHeight),
-  );
-  const padX = Math.max(6, Math.round(bodyFont * 0.65));
-  const padY = Math.max(6, Math.round(bodyFont * 0.5));
+  const modernGeo = resolveModernTableGeometry(box, regTypo, {
+    generationTitleBorderStyle: resolved.generationTitleBorderStyle,
+    hasTitle: hasPageTitle,
+  });
+  const lineStepPx = Math.max(bodyFont + 2, modernGeo.lineStepPx);
+  const padY = modernGeo.padY;
   const indentPx = Math.round(bodyFont * 2);
   // ADR-0195 v3 & ADR-0230: 现代横排无表头三列表格（12% : 16% : 72%），度量与 pdfLineageRenderer 同源
-  const pageTopReserveH = titleReserveH + (isModernTable ? 2 : 4);
-  const col1WEst = Math.round(box.w * 0.12);
-  const col2WEst = Math.round(box.w * 0.16);
-  const col3WEst = box.w - col1WEst - col2WEst;
+  const pageTopReserveH = isModernTable
+    ? modernGeo.pageTopReserveH
+    : titleReserveH + 4;
   const bodyAvailW = isModernTable
-    ? Math.max(bodyFont * 10, col3WEst - padX * 2)
+    ? modernGeo.bodyAvailW
     : Math.max(bodyFont * 12, box.w - indentPx - 8);
   const charsPerLine = Math.max(10, Math.floor(bodyAvailW / bodyFont));
   const plaqueTotalH = isModernTable
-    ? Math.round(
-        (((resolved.generationTitleBorderStyle ?? 'style_1') === 'none'
-          ? Math.round(headFont * 1.55)
-          : Math.round(headFont * 1.95)) +
-          Math.round(padY * 1.3)) *
-          densityFactor,
-      )
+    ? Math.round(modernGeo.genRowH * densityFactor)
     : Math.round((headFont * 1.95 + bodyFont * 1.2) * densityFactor);
   const branchHeaderH = isModernTable
-    ? Math.round(headFont * 1.85 * densityFactor)
+    ? Math.round(modernGeo.branchRowH * densityFactor)
     : Math.round(headFont * 1.65 * densityFactor);
 
   const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
@@ -522,46 +518,26 @@ export function paginateLineageTableEntries(
         eh += lineStepPx;
       }
     } else {
-      let fallbackLines = 0;
-      if (!entry.isSpouseRow && entry.fatherName) {
-        fallbackLines += 1;
-      }
-      if (!entry.isSpouseRow && entry.spousesText) {
-        fallbackLines += 1;
-      }
-      if (entry.childrenRefs && entry.childrenRefs.length > 0) {
-        const childrenText = `子一 ${entry.childrenRefs
-          .map(
-            (c) =>
-              `${c.name}${c.annotation ? `（${c.annotation}）` : ''}${c.pageRef ? ` ${c.pageRef}` : ''}`,
-          )
-          .join(' ')}`;
-        fallbackLines += Math.max(
-          1,
-          Math.ceil(estimateWeightedChars(childrenText) / charsPerLine),
-        );
-      }
+      const fallbackLines = estimateFallbackRegisterLines(
+        entry,
+        charsPerLine,
+        estimateWeightedChars,
+      );
       eh +=
-        Math.max(1, fallbackLines) * lineStepPx +
-        (isModernTable ? Math.round(bodyFont * 0.25) : 0);
+        fallbackLines * lineStepPx +
+        (isModernTable ? modernGeo.bioBottomPad : 0);
     }
     if (isModernTable) {
-      const portraitWEst = Math.max(
-        24,
-        Math.min(Math.round(col2WEst * 0.8), Math.round(bodyFont * 5.2)),
-      );
-      const portraitHEst = Math.round((portraitWEst * 4) / 3);
-      const chartRefFont = Math.max(7, Math.round(nameFont * 0.72));
       const col2ContentH =
-        (entry.isSpouseRow ? Math.round(bodyFont * 1.25) : 0) +
-        Math.round(nameFont * 1.35) +
-        (entry.chartPageRef ? Math.round(chartRefFont * 1.3) : 0);
+        (entry.isSpouseRow ? modernGeo.spouseRoleLineH : 0) +
+        modernGeo.nameLineH +
+        (entry.chartPageRef ? modernGeo.chartRefLineH : 0);
       const minContentH = hasPortrait
         ? Math.max(
-            Math.round(nameFont * 2.35),
-            col2ContentH + Math.round(bodyFont * 0.45) + portraitHEst,
+            modernGeo.minNameContentH,
+            col2ContentH + modernGeo.avatarGap + modernGeo.portraitH,
           )
-        : Math.max(Math.round(nameFont * 2.35), col2ContentH);
+        : Math.max(modernGeo.minNameContentH, col2ContentH);
       eh = Math.max(minContentH, eh) + padY * 2;
     } else {
       eh += Math.round(bodyFont * 0.65);
@@ -571,36 +547,12 @@ export function paginateLineageTableEntries(
 
   // ADR-0230: 现代三列表格中将主脉族人及其紧随合并的配偶行作为原子块分页，避免夫妻行跨页裂开；
   // 若单个块超过整页可用高度则降级为逐行排布。
-  const entryBlocks: CompiledLineageEntry[][] = [];
-  if (isModernTable) {
-    let idx = 0;
-    while (idx < orderedEntries.length) {
-      const head = orderedEntries[idx];
-      const block: CompiledLineageEntry[] = [head];
-      idx += 1;
-      if (!head.isSpouseRow) {
-        while (
-          idx < orderedEntries.length &&
-          orderedEntries[idx].isSpouseRow &&
-          orderedEntries[idx].generation === head.generation &&
-          !orderedEntries[idx].branchHeader
-        ) {
-          block.push(orderedEntries[idx]);
-          idx += 1;
-        }
-      }
-      const blockTotalH = block.reduce((sum, item) => sum + estimateEntryHeight(item), 0);
-      if (block.length > 1 && pageTopReserveH + plaqueTotalH + blockTotalH > usableH) {
-        for (const item of block) entryBlocks.push([item]);
-      } else {
-        entryBlocks.push(block);
-      }
-    }
-  } else {
-    for (const entry of orderedEntries) {
-      entryBlocks.push([entry]);
-    }
-  }
+  const entryBlocks: CompiledLineageEntry[][] = isModernTable
+    ? groupAtomicRegisterBlocks(orderedEntries, {
+        maxBlockHeight: usableH - pageTopReserveH - plaqueTotalH,
+        estimateEntryHeight,
+      })
+    : orderedEntries.map((entry) => [entry]);
 
   const pages: CompiledLineageEntry[][] = [];
   let current: CompiledLineageEntry[] = [];

@@ -34,19 +34,17 @@ import {
   getPersonAvatarUrl,
   getPersonGender,
   getPersonGeneration,
-  getPersonVitalEvent,
   normalizeEventType,
   resolvePersonDisplayName,
 } from '../utils/personDisplay';
 import {
   buildEventDeleteMutation,
   buildEventSaveMutation,
-  DECEASED_ONLY_EVENT_TYPES,
+  buildLifecycleEventEditContext,
   type EventEditContext,
-  findDuplicateSingletonEvent,
   type PersonalEventItem,
-  SINGLETON_LIFECYCLE_EVENT_TYPES,
   type UnifiedEventSubmitPayload,
+  validatePersonEventWriteForPerson,
 } from '../utils/personEvents';
 
 const EMPTY_GRAPH_INDEX = buildLineageGraphIndex({ persons: [], relations: [] });
@@ -235,100 +233,12 @@ export function usePersonDetailController({
     await commitBio(autoBiography);
   };
 
-  const openVitalBirthEventModal = () => {
-    if (!person) return;
-    const birthEv = getPersonVitalEvent(person, 'birth');
-    const hasBirth = Boolean(
-      birthEv?.structuredDate ||
-        birthEv?.place ||
-        birthEv?.structuredPlace ||
-        birthEv?.description,
-    );
-    setAttributeModalContext(null);
-    setEventEditContext({
-      mode: hasBirth ? 'edit' : 'create',
-      scope: 'personal',
-      sourceKind: 'custom_event',
-      sourceId: birthEv?.id,
-      targetPersonId: person.id,
-      canDelete: hasBirth,
-      initialEvent: {
-        type: 'birth',
-        structuredDate: birthEv?.structuredDate ?? null,
-        place: birthEv?.place ?? null,
-        structuredPlace: birthEv?.structuredPlace ?? null,
-        source: birthEv?.source ?? null,
-        description: birthEv?.description ?? '',
-      },
-    });
-  };
-
-  const openVitalDeathEventModal = () => {
-    if (!person || person.isLiving) return;
-    const deathEv = getPersonVitalEvent(person, 'death');
-    const hasDeath = Boolean(deathEv);
-    setAttributeModalContext(null);
-    setEventEditContext({
-      mode: hasDeath ? 'edit' : 'create',
-      scope: 'personal',
-      sourceKind: 'custom_event',
-      sourceId: deathEv?.id,
-      targetPersonId: person.id,
-      initialIsLiving: Boolean(person.isLiving),
-      canDelete: hasDeath,
-      initialEvent: {
-        type: 'death',
-        structuredDate: deathEv?.structuredDate ?? null,
-        place: deathEv?.place ?? null,
-        structuredPlace: deathEv?.structuredPlace ?? null,
-        cause: deathEv?.cause ?? null,
-        source: deathEv?.source ?? null,
-        description: deathEv?.description ?? '',
-      },
-    });
-  };
-
-  const openVitalBurialEventModal = () => {
-    if (!person || person.isLiving) return;
-    const burialEv = getPersonVitalEvent(person, 'burial');
-    const hasBurial = Boolean(
-      burialEv?.structuredDate ||
-        burialEv?.place ||
-        burialEv?.structuredPlace ||
-        burialEv?.source ||
-        burialEv?.description,
-    );
-    setAttributeModalContext(null);
-    setEventEditContext({
-      mode: hasBurial ? 'edit' : 'create',
-      scope: 'personal',
-      sourceKind: 'custom_event',
-      sourceId: burialEv?.id,
-      targetPersonId: person.id,
-      canDelete: hasBurial,
-      initialEvent: {
-        type: 'burial',
-        structuredDate: burialEv?.structuredDate ?? null,
-        place: burialEv?.place ?? null,
-        structuredPlace: burialEv?.structuredPlace ?? null,
-        source: burialEv?.source ?? null,
-        description: burialEv?.description ?? '',
-      },
-    });
-  };
-
   const openCreateLifecycleEvent = (type: LifecycleEventSlotType) => {
     if (!person) return;
-    if (type === 'birth') {
-      openVitalBirthEventModal();
-      return;
-    }
-    if (person.isLiving) return;
-    if (type === 'death') {
-      openVitalDeathEventModal();
-      return;
-    }
-    openVitalBurialEventModal();
+    const nextCtx = buildLifecycleEventEditContext(person, type);
+    if (!nextCtx) return;
+    setAttributeModalContext(null);
+    setEventEditContext(nextCtx);
   };
 
   const openCreateEventModal = () => {
@@ -426,22 +336,13 @@ export function usePersonDetailController({
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
 
-    if (
-      ctx.mode === 'create' &&
-      target.isLiving &&
-      DECEASED_ONLY_EVENT_TYPES.has(payload.type)
-    ) {
-      return;
-    }
-
-    if (
-      SINGLETON_LIFECYCLE_EVENT_TYPES.has(payload.type) &&
-      findDuplicateSingletonEvent(
-        target,
-        payload.type,
-        ctx.mode === 'edit' ? ctx.sourceId : undefined,
-      )
-    ) {
+    const validation = validatePersonEventWriteForPerson({
+      person: target,
+      mode: ctx.mode,
+      eventType: payload.type,
+      excludeEventId: ctx.mode === 'edit' ? ctx.sourceId : undefined,
+    });
+    if (!validation.ok) {
       return;
     }
 

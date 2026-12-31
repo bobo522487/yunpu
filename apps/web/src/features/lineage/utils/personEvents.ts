@@ -1,8 +1,12 @@
 import {
   buildCoreEventTypeGroups,
+  COUPLE_EVENT_TYPE_SET,
   DECEASED_ONLY_EVENT_TYPES,
   EVENT_TYPE_LABELS as CORE_EVENT_TYPE_LABELS,
+  findDuplicateSingletonEventRecord,
   SINGLETON_LIFECYCLE_EVENT_TYPES,
+  validatePersonEventWrite as coreValidatePersonEventWrite,
+  VITAL_EVENT_TYPES,
   getEventFieldVisibility as coreGetEventFieldVisibility,
   getEventLifecycleBand as coreGetEventLifecycleBand,
   PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
@@ -118,7 +122,12 @@ export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
  * 构建事件类型三大分类（生命周期 / 个人经历 / 家庭事件），
  * 复用 @yunpu/genealogy-core 单一真相源（ADR-0148）。
  */
-export { DECEASED_ONLY_EVENT_TYPES, SINGLETON_LIFECYCLE_EVENT_TYPES };
+export {
+  COUPLE_EVENT_TYPE_SET,
+  DECEASED_ONLY_EVENT_TYPES,
+  SINGLETON_LIFECYCLE_EVENT_TYPES,
+  VITAL_EVENT_TYPES,
+};
 
 /** 收集族人已录入的单条生命周期事件类型（birth / death / burial），用于新增选择器禁用与保存前查重。 */
 export function collectExistingSingletonEventTypes(
@@ -141,15 +150,78 @@ export function findDuplicateSingletonEvent(
   type: PersonEventType,
   editingEventId?: string | null,
 ) {
-  if (!SINGLETON_LIFECYCLE_EVENT_TYPES.has(type)) {
-    return undefined;
-  }
-  return (person?.events ?? []).find(
-    (ev) =>
-      !ev.relationId &&
-      normalizeEventType(ev.type) === type &&
-      ev.id !== editingEventId,
+  return findDuplicateSingletonEventRecord(
+    person?.events,
+    type,
+    editingEventId,
+    normalizeEventType,
   );
+}
+
+/** 统一校验族人生平事件写入（在世禁写 + 生/卒/葬单条查重），复用 genealogy-core 单一真相源。 */
+export function validatePersonEventWriteForPerson(params: {
+  person: PersonDto | null | undefined;
+  mode: 'create' | 'edit';
+  eventType: PersonEventType;
+  excludeEventId?: string | null;
+}) {
+  return coreValidatePersonEventWrite({
+    mode: params.mode,
+    eventType: params.eventType,
+    isLiving: Boolean(params.person?.isLiving),
+    existingEvents: params.person?.events,
+    excludeEventId: params.excludeEventId,
+    normalizeType: normalizeEventType,
+  });
+}
+
+export type LifecycleSlotType = 'birth' | 'death' | 'burial';
+
+/** 统一装配生/卒/葬事件编辑上下文（在世状态拦截图解去世与安葬，存在记录则自动切入编辑态）。 */
+export function buildLifecycleEventEditContext(
+  person: PersonDto,
+  type: LifecycleSlotType,
+): EventEditContext | null {
+  if (DECEASED_ONLY_EVENT_TYPES.has(type) && person.isLiving) {
+    return null;
+  }
+  const ev = getPersonVitalEvent(person, type);
+  const hasExisting =
+    type === 'death'
+      ? Boolean(ev)
+      : type === 'burial'
+        ? Boolean(
+            ev?.structuredDate ||
+              ev?.place ||
+              ev?.structuredPlace ||
+              ev?.source ||
+              ev?.description,
+          )
+        : Boolean(
+            ev?.structuredDate ||
+              ev?.place ||
+              ev?.structuredPlace ||
+              ev?.description,
+          );
+
+  return {
+    mode: hasExisting ? 'edit' : 'create',
+    scope: 'personal',
+    sourceKind: 'custom_event',
+    sourceId: ev?.id,
+    targetPersonId: person.id,
+    ...(type === 'death' ? { initialIsLiving: Boolean(person.isLiving) } : {}),
+    canDelete: hasExisting,
+    initialEvent: {
+      type,
+      structuredDate: ev?.structuredDate ?? null,
+      place: ev?.place ?? null,
+      structuredPlace: ev?.structuredPlace ?? null,
+      ...(type === 'death' ? { cause: ev?.cause ?? null } : {}),
+      source: ev?.source ?? null,
+      description: ev?.description ?? '',
+    },
+  };
 }
 
 export function buildEventTypeGroups(params: {

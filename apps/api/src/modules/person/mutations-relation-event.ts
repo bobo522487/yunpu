@@ -7,6 +7,7 @@ import type {
 } from "@yunpu/shared";
 import {
   COUPLE_EVENT_TYPES,
+  formatSingletonEventConflictMessage,
   LINEAGE_PARENT_RELATION_KINDS,
   normalizeEventWritePatch,
 } from "@yunpu/shared";
@@ -221,7 +222,7 @@ async function assertSingletonBurialAvailable(
     .where(and(...conditions))
     .limit(1);
   if (existing.length > 0) {
-    throw conflict("该族人已存在安葬记录，如需记录迁葬请使用「迁葬」事件");
+    throw conflict(formatSingletonEventConflictMessage("burial"));
   }
 }
 

@@ -27,24 +27,16 @@ import { type PersonEventType } from '../types';
 import {
   buildEventTypeGroups,
   collectExistingSingletonEventTypes,
-  DECEASED_ONLY_EVENT_TYPES,
+  COUPLE_EVENT_TYPE_SET,
   type EventEditContext,
-  findDuplicateSingletonEvent,
   getEventFieldVisibility,
   resolveEventDisplayTitle,
-  SINGLETON_LIFECYCLE_EVENT_TYPES,
   type UnifiedEventSubmitPayload,
+  validatePersonEventWriteForPerson,
+  VITAL_EVENT_TYPES,
 } from '../utils/personEvents';
 import { ClanPlaceInput } from './ClanPlaceInput';
 import { INSPECTOR_INPUT_CLASS } from './PersonInspectorPrimitives';
-
-const COUPLE_TYPES = new Set<PersonEventType>([
-  'marriage',
-  'divorce',
-  'engagement',
-]);
-
-const VITAL_TYPES = new Set<PersonEventType>(['birth', 'death']);
 
 export interface SpouseOption {
   relationId: string;
@@ -147,7 +139,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   );
 
   const isLockedVital = Boolean(
-    context.initialEvent.type && VITAL_TYPES.has(context.initialEvent.type),
+    context.initialEvent.type && VITAL_EVENT_TYPES.has(context.initialEvent.type),
   );
   const isLockedBurial = context.initialEvent.type === 'burial';
   const isEditMode = context.mode === 'edit';
@@ -238,7 +230,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     };
   }, [projectId, savedEventId]);
 
-  const isCoupleEvent = Boolean(eventType && COUPLE_TYPES.has(eventType));
+  const isCoupleEvent = Boolean(eventType && COUPLE_EVENT_TYPE_SET.has(eventType));
   const isOtherType = eventType === 'other';
   const showDetailFields = !showTypePicker || Boolean(eventType);
   const { showCause, showAgency, showDescription } =
@@ -276,31 +268,15 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     e.preventDefault();
     if (!canSubmit || !eventType) return;
 
-    if (
-      context.mode === 'create' &&
-      isTargetLiving &&
-      DECEASED_ONLY_EVENT_TYPES.has(eventType)
-    ) {
-      setValidationError(
-        '在世状态不可添加去世或安葬事件，请先在基本资料中将状态切换为「已故」',
-      );
+    const validation = validatePersonEventWriteForPerson({
+      person: resolvedTargetPerson,
+      mode: context.mode,
+      eventType,
+      excludeEventId: context.mode === 'edit' ? context.sourceId : undefined,
+    });
+    if (!validation.ok) {
+      setValidationError(validation.message);
       return;
-    }
-
-    if (SINGLETON_LIFECYCLE_EVENT_TYPES.has(eventType)) {
-      const duplicate = findDuplicateSingletonEvent(
-        resolvedTargetPerson,
-        eventType,
-        context.mode === 'edit' ? context.sourceId : undefined,
-      );
-      if (duplicate) {
-        setValidationError(
-          eventType === 'burial'
-            ? '该族人已存在安葬记录，如需记录迁葬请使用「迁葬」事件'
-            : `该族人已存在「${resolveEventDisplayTitle(eventType)}」记录，每类仅可录入一条`,
-        );
-        return;
-      }
     }
 
     setValidationError(null);

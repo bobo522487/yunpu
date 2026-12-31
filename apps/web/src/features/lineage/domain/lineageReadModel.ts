@@ -23,6 +23,7 @@ import {
   getFactComparableDateKey,
   PERSONAL_TYPE_RANK,
   sortUnifiedFacts,
+  VITAL_EVENT_TYPES,
   type PersonalEventItem,
 } from '../utils/personEvents';
 import {
@@ -72,11 +73,6 @@ export interface LineageReadModel {
     attributes?: readonly PersonAttributeDto[],
   ) => PersonDetailSections;
 }
-
-const VITAL_EVENT_TYPES = new Set<PersonEventType>([
-  'birth',
-  'death',
-]);
 
 export interface BasicInfoAliasItem {
   id: string;

@@ -1,9 +1,12 @@
 export {
+  COUPLE_EVENT_TYPE_SET,
   type CorePersonNameKind,
   type EventFieldVisibility,
+  formatSingletonEventConflictMessage,
   getEventFieldVisibility,
   getEventLifecycleBand,
   LABEL_TO_PERSON_NAME_KIND,
+  LIVING_DISALLOWED_EVENT_MESSAGE,
   normalizeEventWritePatch,
   PERSON_NAME_KIND_LABELS,
   PERSON_NAME_KIND_SPECS,
@@ -14,6 +17,8 @@ export {
   resolvePersonNameKind,
   resolvePersonNameLabel,
   resolvePersonNameSemantics,
+  VITAL_EVENT_TYPES,
+  validatePersonEventWrite,
 } from "@yunpu/genealogy-core";
 export * from "./bookDefaults";
 export * from "./bookEditionFingerprint";

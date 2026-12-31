@@ -147,12 +147,17 @@ export function useArticleEditorSession({
   const hasPendingArticleEditRef = useRef(hasPendingArticleEdit);
   hasPendingArticleEditRef.current = hasPendingArticleEdit;
 
-  const mentionPeopleRef = useRef<MentionCandidate[]>([]);
-  mentionPeopleRef.current = flattenMentionCandidates(
+  const mentionPeople = flattenMentionCandidates(
     projectId,
     personsByChart,
     graphIndexByChart,
   );
+  const mentionPeopleRef = useRef<MentionCandidate[]>([]);
+  mentionPeopleRef.current = mentionPeople;
+  const mentionSignature = mentionPeople
+    .map((p) => `${p.personId}:${p.name}`)
+    .join('|');
+  const lastMentionSignatureRef = useRef(mentionSignature);
 
   const extensions = useMemo(() => {
     return createArticleExtensions({
@@ -356,11 +361,13 @@ export function useArticleEditorSession({
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
+    if (lastMentionSignatureRef.current === mentionSignature) return;
+    lastMentionSignatureRef.current = mentionSignature;
     if (isEditorComposing(editor, isEditorComposingRef.current)) return;
     const tr = editor.state.tr.setMeta('personMentionRefresh', Date.now());
     tr.setMeta('addToHistory', false);
     editor.view.dispatch(tr);
-  }, [editor, personsByChart]);
+  }, [editor, mentionSignature]);
 
   useEffect(() => {
     void ensureArticleWebfontsLoaded();

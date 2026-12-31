@@ -298,6 +298,8 @@ export interface OpenApiComponents {
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
+    lineageLineColor?: "black" | "red";
+    lineagePersonPageRef?: "below_arabic" | "beside_chinese" | "none";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
@@ -348,6 +350,8 @@ export interface OpenApiComponents {
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
+    lineageLineColor?: "black" | "red";
+    lineagePersonPageRef?: "below_arabic" | "beside_chinese" | "none";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
@@ -390,6 +394,8 @@ export interface OpenApiComponents {
     pageNumberStyle?: "chinese" | "arabic";
     lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
+    lineageLineColor?: "black" | "red";
+    lineagePersonPageRef?: "below_arabic" | "beside_chinese" | "none";
     lineageTreeGenerations?: number;
     registerStyle?: "euler_grid" | "flow" | "modern_table";
     eulerChartMode?: "split" | "inline_brief";
@@ -1317,6 +1323,8 @@ export interface OpenApiComponents {
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
+    lineageLineColor?: "black" | "red";
+    lineagePersonPageRef?: "below_arabic" | "beside_chinese" | "none";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
@@ -2037,6 +2045,8 @@ export interface OpenApiComponents {
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
+    lineageLineColor?: "black" | "red";
+    lineagePersonPageRef?: "below_arabic" | "beside_chinese" | "none";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";

@@ -29,6 +29,8 @@ import type {
   BookChildrenOrderPolicy,
   BookLineageEntryOrder,
   BookLineageStyle,
+  BookLineageLineColor,
+  BookLineagePersonPageRef,
   BookLineageTreeVariant,
   BookPageNumberStyle,
   BookPaperSize,
@@ -93,6 +95,8 @@ export type {
   BookChildrenOrderPolicy,
   BookLineageEntryOrder,
   BookLineageStyle,
+  BookLineageLineColor,
+  BookLineagePersonPageRef,
   BookLineageTreeVariant,
   BookPageNumberStyle,
   BookPaperSize,
@@ -255,7 +259,7 @@ export interface VerticalCrossPageBus {
   parentName: string;
   parentGeneration: number;
   childGeneration: number;
-  flow: 'to_left' | 'from_right' | 'through';
+  flow: 'to_left' | 'from_right' | 'to_right' | 'from_left' | 'through';
   childIds: string[];
   parentOnThisPage: boolean;
   edgeLabel?: string;

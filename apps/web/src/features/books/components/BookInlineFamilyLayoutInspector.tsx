@@ -7,6 +7,8 @@ import {
   type BookBorderStyle,
   type BookEulerChartMode,
   type BookGenerationTitleBorderStyle,
+  type BookLineageLineColor,
+  type BookLineagePersonPageRef,
   type BookLineageTreeVariant,
   type BookPaperSize,
   type BookPhotoDisplayMode,
@@ -45,7 +47,11 @@ import {
   GENERATION_TITLE_BORDER_STYLE_OPTIONS,
   getLineageTreeVariantSpec,
   HEADER_STYLE_OPTIONS,
+  LINEAGE_LINE_COLOR_OPTIONS,
+  LINEAGE_PERSON_PAGE_REF_OPTIONS,
   LINEAGE_TREE_VARIANT_MATRIX,
+  resolveEffectiveLineageLineColor,
+  resolveEffectiveLineagePersonPageRef,
   PAGE_BORDER_STYLE_OPTIONS,
   PAGE_NUMBER_OPTIONS,
   patchFamilyPresetOptionInstant,
@@ -478,6 +484,16 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     treeDirection,
     currentVariant,
     effectiveProfile.lineageTreeGenerations,
+  );
+  const currentLineColor = resolveEffectiveLineageLineColor(
+    treeDirection,
+    currentVariant,
+    effectiveProfile.lineageLineColor ?? currentLayout.lineageLineColor,
+  );
+  const currentPersonPageRef = resolveEffectiveLineagePersonPageRef(
+    treeDirection,
+    currentVariant,
+    effectiveProfile.lineagePersonPageRef ?? currentLayout.lineagePersonPageRef,
   );
   const currentBinding = effectiveProfile.bindingStyle ?? 'thread';
   const allowedPaperSizes = getAllowedPaperSizesForBinding(currentBinding);
@@ -1324,6 +1340,46 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                   />
                 </div>
               )}
+            </InspectorPropertyRow>
+
+            <InspectorPropertyRow label="垂丝线颜色">
+              <InspectorSegmentedControl
+                testId="inline-preset-group-line-color"
+                ariaLabel="垂丝线颜色"
+                disabled={isDisabled}
+                value={currentLineColor}
+                options={LINEAGE_LINE_COLOR_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  testId: `inline-preset-line-color-${opt.value}`,
+                }))}
+                onChange={(val) =>
+                  handlePatchPresetOption({
+                    lineageLineColor: val as BookLineageLineColor,
+                  })
+                }
+              />
+            </InspectorPropertyRow>
+
+            <InspectorPropertyRow label="显示人物页码">
+              <div data-testid="inline-preset-group-person-page-ref">
+                <FormSelect
+                  size="sm"
+                  aria-label="显示人物页码"
+                  disabled={isDisabled}
+                  value={currentPersonPageRef}
+                  onValueChange={(val) =>
+                    handlePatchPresetOption({
+                      lineagePersonPageRef: val as BookLineagePersonPageRef,
+                    })
+                  }
+                  className="w-full h-8 rounded-[8px] border-[#E7E7E9] bg-white dark:bg-card"
+                  options={LINEAGE_PERSON_PAGE_REF_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                  }))}
+                />
+              </div>
             </InspectorPropertyRow>
           </InspectorSection>
 

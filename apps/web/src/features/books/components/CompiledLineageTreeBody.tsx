@@ -77,6 +77,8 @@ export const CompiledLineageTreeBody: React.FC<{
         variant: body.variant,
         pageNumberStyle,
         showSpouse: body.showSpouse,
+        lineColor: body.lineColor,
+        personPageRefMode: body.personPageRefMode,
       },
       createWebHorizontalTreeMetrics({ viewportHeight }),
     );
@@ -131,6 +133,7 @@ export const CompiledLineageTreeBody: React.FC<{
         className="h-full flex flex-col"
         data-diaoxian-direction="horizontal"
         data-diaoxian-variant={variant}
+        data-diaoxian-line-color={canvas.lineColor}
         data-chart-geometry={body.chartGeometry}
       >
         {body.title && (
@@ -184,7 +187,7 @@ export const CompiledLineageTreeBody: React.FC<{
                     y1={seg.y1}
                     x2={seg.x2}
                     y2={seg.y2}
-                    stroke={seg.isSecondary ? '#7a2e22' : '#c81e1e'}
+                    stroke={seg.isSecondary ? '#7a2e22' : canvas.strokeColor}
                     strokeWidth="1.2"
                     strokeDasharray={seg.isSecondary ? '4 3' : undefined}
                     vectorEffect="non-scaling-stroke"
@@ -206,8 +209,12 @@ export const CompiledLineageTreeBody: React.FC<{
                           ? 'border border-dashed border-[#9c9288] bg-[#faf8f5] rounded-[2px]'
                           : `rounded-full ${
                               node.isFemale
-                                ? 'bg-white border-[1.5px] border-[#c81e1e]'
-                                : 'bg-[#c81e1e]'
+                                ? canvas.lineColor === 'black'
+                                  ? 'bg-white border-[1.5px] border-[#1c1815]'
+                                  : 'bg-white border-[1.5px] border-[#c81e1e]'
+                                : canvas.lineColor === 'black'
+                                  ? 'bg-[#1c1815]'
+                                  : 'bg-[#c81e1e]'
                             }`
                       }`}
                       style={{
@@ -249,7 +256,15 @@ export const CompiledLineageTreeBody: React.FC<{
                           captions.isMissingPlaceholder ? 'true' : undefined
                         }
                       >
-                        {p.name}
+                        <span>{p.name}</span>
+                        {captions.besidePageRef && (
+                          <span
+                            className="ml-0.5 text-[8.5px] font-normal text-[#6b635b]"
+                            data-testid="diaoxian-beside-page-ref"
+                          >
+                            {captions.besidePageRef.label}
+                          </span>
+                        )}
                       </div>
                       {captions.kinshipNote && (
                         <div
@@ -360,6 +375,8 @@ export const CompiledLineageTreeBody: React.FC<{
       crossPageBuses: body.crossPageBuses,
       pageNumberStyle,
       showSpouse: body.showSpouse,
+      lineColor: body.lineColor,
+      personPageRefMode: body.personPageRefMode,
     },
     createWebVerticalTreeMetrics({ viewportHeight }),
   );
@@ -402,6 +419,20 @@ export const CompiledLineageTreeBody: React.FC<{
         />
       );
     }
+    if (variant === 'style_1') {
+      return (
+        <div
+          className="min-w-[24px] min-h-[64px] flex items-center justify-center px-1.5 py-2 border-[1.5px] border-[#b91c1c] outline outline-1 outline-offset-[-3px] outline-[#dc2626]/70 bg-white text-[#1c1815] text-[10.5px] font-bold leading-[1.2] tracking-widest rounded-[4px]"
+          style={{
+            writingMode: 'vertical-rl',
+            textOrientation: 'upright',
+            fontFamily: chartFontFamily,
+          }}
+        >
+          {label}
+        </div>
+      );
+    }
     if (variantSpec.isDetailed) {
       return (
         <div
@@ -435,6 +466,7 @@ export const CompiledLineageTreeBody: React.FC<{
       className="h-full flex flex-col"
       data-diaoxian-direction="vertical"
       data-diaoxian-variant={variant}
+      data-diaoxian-line-color={canvas.lineColor}
       data-chart-geometry={body.chartGeometry}
       data-euler-show-plaques={isEulerGrid ? String(showPlaques) : undefined}
     >
@@ -475,7 +507,7 @@ export const CompiledLineageTreeBody: React.FC<{
               <path
                 key={`${conn.parentId}-${conn.childId}`}
                 d={`M ${conn.x1} ${conn.y1} L ${conn.x1} ${conn.midY} L ${conn.x2} ${conn.midY} L ${conn.x2} ${conn.y2}`}
-                stroke={conn.isSecondary ? '#7a2e22' : '#c81e1e'}
+                stroke={conn.isSecondary ? '#7a2e22' : canvas.strokeColor}
                 strokeWidth="1.25"
                 strokeDasharray={conn.isSecondary ? '4 3' : undefined}
                 fill="none"
@@ -494,7 +526,7 @@ export const CompiledLineageTreeBody: React.FC<{
                     y1={bus.parentDrop.y1}
                     x2={bus.parentDrop.x}
                     y2={bus.parentDrop.y2}
-                    stroke="#c81e1e"
+                    stroke={canvas.strokeColor}
                     strokeWidth="1.25"
                     vectorEffect="non-scaling-stroke"
                   />
@@ -504,7 +536,7 @@ export const CompiledLineageTreeBody: React.FC<{
                   y1={bus.busY}
                   x2={bus.busEndX}
                   y2={bus.busY}
-                  stroke="#c81e1e"
+                  stroke={canvas.strokeColor}
                   strokeWidth="1.25"
                   vectorEffect="non-scaling-stroke"
                 />
@@ -515,7 +547,7 @@ export const CompiledLineageTreeBody: React.FC<{
                     y1={drop.y1}
                     x2={drop.x}
                     y2={drop.y2}
-                    stroke={drop.isSecondary ? '#7a2e22' : '#c81e1e'}
+                    stroke={drop.isSecondary ? '#7a2e22' : canvas.strokeColor}
                     strokeWidth="1.25"
                     strokeDasharray={drop.isSecondary ? '4 3' : undefined}
                     vectorEffect="non-scaling-stroke"
@@ -541,7 +573,7 @@ export const CompiledLineageTreeBody: React.FC<{
                 y1={line.y1}
                 x2={line.x}
                 y2={line.y2}
-                stroke="#c81e1e"
+                stroke={canvas.strokeColor}
                 strokeWidth="1.25"
                 vectorEffect="non-scaling-stroke"
               />
@@ -613,8 +645,12 @@ export const CompiledLineageTreeBody: React.FC<{
                                   ? 'border border-dashed border-[#9c9288] bg-[#faf8f5] rounded-[2px]'
                                   : `rounded-full ${
                                       isFemale
-                                        ? 'bg-white border-[1.5px] border-[#c81e1e]'
-                                        : 'bg-[#c81e1e]'
+                                        ? canvas.lineColor === 'black'
+                                          ? 'bg-white border-[1.5px] border-[#1c1815]'
+                                          : 'bg-white border-[1.5px] border-[#c81e1e]'
+                                        : canvas.lineColor === 'black'
+                                          ? 'bg-[#1c1815]'
+                                          : 'bg-[#c81e1e]'
                                     }`
                               }`}
                               style={{ width: '6px', height: '6px' }}
@@ -640,6 +676,19 @@ export const CompiledLineageTreeBody: React.FC<{
                             >
                               {person.name}
                             </div>
+                            {captions.besidePageRef && (
+                              <div
+                                className="absolute left-full top-0 ml-[2px] text-[9px] leading-[1.1] text-[#5c544d] whitespace-nowrap"
+                                style={{
+                                  writingMode: 'vertical-rl',
+                                  textOrientation: 'upright',
+                                  fontFamily: chartFontFamily,
+                                }}
+                                data-testid="diaoxian-beside-page-ref"
+                              >
+                                {captions.besidePageRef.label}
+                              </div>
+                            )}
                             {captions.spouseItems.length > 0 && (
                               <div
                                 className="absolute right-full top-0 mr-[2px] text-[9.5px] leading-[1.12] flex gap-[1px] whitespace-nowrap"
@@ -725,7 +774,53 @@ export const CompiledLineageTreeBody: React.FC<{
                           top: '2px',
                         }}
                       >
-                        {captions.continuationBack && (
+                        {captions.ancestorLabel && (
+                          <div
+                            className="text-[8.5px] leading-[1.08] text-[#3a332d] mb-0.5 whitespace-nowrap"
+                            style={{
+                              writingMode: 'vertical-rl',
+                              textOrientation: 'upright',
+                              fontFamily: SERIF_FONT,
+                            }}
+                            data-testid="diaoxian-ancestor-label"
+                          >
+                            {captions.ancestorLabel}
+                          </div>
+                        )}
+                        {captions.continuationBackMeta ? (
+                          <div
+                            className="flex flex-col items-center mb-0.5 text-[#3a332d] whitespace-nowrap"
+                            data-testid="diaoxian-continuation-back"
+                          >
+                            {captions.continuationBackMeta.fatherNote && (
+                              <span
+                                className="text-[8px] leading-[1.08]"
+                                style={{
+                                  writingMode: 'vertical-rl',
+                                  textOrientation: 'upright',
+                                  fontFamily: SERIF_FONT,
+                                }}
+                              >
+                                {captions.continuationBackMeta.fatherNote}
+                              </span>
+                            )}
+                            {onJumpToPage && captions.continuationBack ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onJumpToPage(captions.continuationBack!.pageNo)
+                                }
+                                className="text-[8px] leading-[10px] tabular-nums hover:text-primary cursor-pointer"
+                              >
+                                {captions.continuationBackMeta.pageTag}
+                              </button>
+                            ) : (
+                              <span className="text-[8px] leading-[10px] tabular-nums">
+                                {captions.continuationBackMeta.pageTag}
+                              </span>
+                            )}
+                          </div>
+                        ) : captions.continuationBack ? (
                           <div
                             className="text-[7.5px] leading-[1.08] text-[#7a2e22] whitespace-nowrap"
                             style={{
@@ -748,7 +843,7 @@ export const CompiledLineageTreeBody: React.FC<{
                               captions.continuationBack.label
                             )}
                           </div>
-                        )}
+                        ) : null}
                         {!captions.continuationBack &&
                           captions.parentContinuationName && (
                             <div className="text-[7.5px] leading-[9px] text-[#7a2e22] whitespace-nowrap">
@@ -766,10 +861,15 @@ export const CompiledLineageTreeBody: React.FC<{
                               ? 'border border-dashed border-[#9c9288] bg-[#faf8f5] rounded-[2px]'
                               : `rounded-full ${
                                   isFemale
-                                    ? 'bg-white border-[1.5px] border-[#c81e1e]'
-                                    : 'bg-[#c81e1e]'
+                                    ? canvas.lineColor === 'black'
+                                      ? 'bg-white border-[1.5px] border-[#1c1815]'
+                                      : 'bg-white border-[1.5px] border-[#c81e1e]'
+                                    : canvas.lineColor === 'black'
+                                      ? 'bg-[#1c1815]'
+                                      : 'bg-[#c81e1e]'
                                 }`
                           }`}
+                          data-testid="diaoxian-gender-dot"
                           style={{ width: '6px', height: '6px' }}
                         />
                         <div className="relative flex flex-col items-center">
@@ -805,6 +905,19 @@ export const CompiledLineageTreeBody: React.FC<{
                           >
                             {person.name}
                           </div>
+                          {captions.besidePageRef && (
+                            <div
+                              className="absolute right-full top-0 mr-[2px] text-[8.5px] leading-[1.1] text-[#5c544d] whitespace-nowrap"
+                              style={{
+                                writingMode: 'vertical-rl',
+                                textOrientation: 'upright',
+                                fontFamily: SERIF_FONT,
+                              }}
+                              data-testid="diaoxian-beside-page-ref"
+                            >
+                              {captions.besidePageRef.label}
+                            </div>
+                          )}
                           {captions.spouseItems.length > 0 && (
                             <div
                               className="absolute left-full top-0 ml-[2px] text-[9.5px] leading-[1.15] flex gap-[1px] whitespace-nowrap"

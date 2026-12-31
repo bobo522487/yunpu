@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
+  CompiledLineageTreeBody,
   computeDiaoxianFitMetrics,
   computeVerticalNodeAnchorMetrics,
 } from './CompiledLineageTreeBody';
@@ -168,5 +169,46 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
     );
     expect(vShortHtml).toContain('min-h-[64px]');
     expect(vShortHtml).toContain('justify-center');
+  });
+
+  it('renders vertical style_1 with left plaques, black lines by default, solid/hollow gender dots, 始祖, P-page continuation, and personPageRef modes', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledLineageTreeBody, {
+        body: {
+          kind: 'lineage_tree',
+          title: '',
+          direction: 'vertical',
+          variant: 'style_1',
+          chartGeometry: 'su_beads',
+          eulerChartMode: 'split',
+          generationsPerPage: 5,
+          generations: [1, 2, 3, 4, 5],
+          showSpouse: false,
+          personPageRefMode: 'beside_chinese',
+          persons: [
+            { id: 'a1', name: '李渊', generation: 1, fatherId: null, sex: 'male', shixiPageRef: 7 },
+            { id: 'a2', name: '平阳', generation: 2, fatherId: 'a1', sex: 'female', shixiPageRef: 9 },
+          ],
+          typography: {
+            body: { fontFamily: 'song', fontSizePt: 11 },
+            h1: { fontFamily: 'song', fontSizePt: 16 },
+            h2: { fontFamily: 'song', fontSizePt: 14 },
+            h3: { fontFamily: 'song', fontSizePt: 12 },
+            lineHeight: 1.6,
+          },
+        },
+        pageNumberStyle: 'arabic',
+      }),
+    );
+    expect(html).toContain('data-diaoxian-line-color="black"');
+    expect(html).toContain('stroke="#1c1815"');
+    expect(html).toContain('bg-[#1c1815]');
+    expect(html).toContain('bg-white border-[1.5px] border-[#1c1815]');
+    expect(html).toContain('data-testid="diaoxian-ancestor-label"');
+    expect(html).toContain('始祖');
+    expect(html).toContain('data-testid="diaoxian-beside-page-ref"');
+    expect(html).toContain('>七<');
+    expect(html).toContain('一世');
+    expect(html).toContain('五世');
   });
 });

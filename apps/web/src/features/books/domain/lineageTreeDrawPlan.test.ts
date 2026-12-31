@@ -117,18 +117,13 @@ describe('lineageTreeDrawPlan — vertical draw plan (Web & PDF parity)', () => 
       expect(plan.prevPageContinuationLines).toHaveLength(0);
     }
 
-    // 同代欧式 midY 严格贴合同一水平线（tier 0 -> 1）
-    const expectedWebBusY =
-      webPlan.canvas.startY +
-      webPlan.canvas.tierH -
-      Math.max(10, Math.round(webPlan.canvas.tierH * 0.14));
-    expect(webPlan.crossPageBuses[0]!.busY).toBe(expectedWebBusY);
-
-    const expectedPdfBusY =
-      pdfPlan.canvas.startY +
-      pdfPlan.canvas.tierH -
-      Math.max(10, Math.round(pdfPlan.canvas.tierH * 0.14));
-    expect(pdfPlan.crossPageBuses[0]!.busY).toBe(expectedPdfBusY);
+    // 同代欧式 midY 严格贴合上下世牌匾之间的中心水平线（tier 0 -> 1 边界）
+    expect(webPlan.crossPageBuses[0]!.busY).toBe(
+      webPlan.canvas.startY + webPlan.canvas.tierH,
+    );
+    expect(pdfPlan.crossPageBuses[0]!.busY).toBe(
+      pdfPlan.canvas.startY + pdfPlan.canvas.tierH,
+    );
   });
 
   it('produces prevPageContinuationLines for orphan parentOnPrevPage nodes in non-Euler vertical charts', () => {
@@ -176,14 +171,18 @@ describe('lineageTreeDrawPlan — vertical draw plan (Web & PDF parity)', () => 
       }),
     );
 
+    expect(webPlan.canvas.topHeaderBandH).toBe(34);
+    expect(webPlan.canvas.startY).toBe(34);
     expect(webPlan.prevPageContinuationLines).toHaveLength(1);
     expect(webPlan.prevPageContinuationLines[0]!.personId).toBe('orphan1');
-    expect(webPlan.prevPageContinuationLines[0]!.y1).toBe(0);
+    expect(webPlan.prevPageContinuationLines[0]!.y1).toBe(webPlan.canvas.startY);
     expect(webPlan.connectors[0]!.isSecondary).toBe(true);
 
+    expect(pdfPlan.canvas.topHeaderBandH).toBe(Math.round(3 * 8.5));
+    expect(pdfPlan.canvas.startY).toBe(90 + pdfPlan.canvas.topHeaderBandH);
     expect(pdfPlan.prevPageContinuationLines).toHaveLength(1);
     expect(pdfPlan.prevPageContinuationLines[0]!.personId).toBe('orphan1');
-    expect(pdfPlan.prevPageContinuationLines[0]!.y1).toBe(90);
+    expect(pdfPlan.prevPageContinuationLines[0]!.y1).toBe(pdfPlan.canvas.startY);
     expect(pdfPlan.connectors[0]!.isSecondary).toBe(true);
   });
 });
@@ -372,8 +371,10 @@ describe('lineageTreeDrawPlan — horizontal PDF childColIdx & vertical lower-ti
       expect(plan.variantSpec.verticalMode).toBe('ltr_left');
       expect(plan.canvas.lineColor).toBe('black');
       expect(plan.canvas.strokeColor).toBe('#1c1815');
+      expect(plan.canvas.topHeaderBandH).toBe(34);
+      expect(plan.canvas.startY).toBe(34);
       expect(plan.canvas.height).toBeCloseTo(800, 1);
-      expect(plan.canvas.tierH).toBeCloseTo(800 / genCount, 1);
+      expect(plan.canvas.tierH).toBeCloseTo((800 - 34) / genCount, 1);
     }
   });
 
@@ -419,5 +420,55 @@ describe('lineageTreeDrawPlan — horizontal PDF childColIdx & vertical lower-ti
     expect(vBlackBelow.canvas.lineColor).toBe('black');
     expect(vBlackBelow.nodes[0]?.captions.bottomCaption).toBe('12');
     expect(vBlackBelow.nodes[0]?.captions.besidePageRef).toBeNull();
+  });
+
+  it('centers vertical connector midY between generation plaques and skips piercing top continuation line when continuationBackMeta is shown', () => {
+    const plan = buildVerticalLineageTreeDrawPlan(
+      {
+        persons: [
+          makePerson({
+            id: 'top-cont',
+            name: '建业',
+            generation: 6,
+            fatherId: 'prev-father',
+            parentContinuationName: '承前页·李渊下',
+            parentOnPrevPage: true,
+            continuationFromPageRef: 4,
+            continuationPageRef: 8,
+          }),
+          makePerson({
+            id: 'child-a',
+            name: '长子',
+            generation: 7,
+            fatherId: 'top-cont',
+          }),
+          makePerson({
+            id: 'child-b',
+            name: '次子',
+            generation: 7,
+            fatherId: 'top-cont',
+          }),
+        ],
+        variant: 'style_1',
+        generations: [6, 7, 8, 9, 10],
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createWebVerticalTreeMetrics({ viewportHeight: 800 }),
+    );
+
+    // 顶部保留区域呈现 父名之子 / P4，不再画穿过上接文字的竖桩，且不渲染下接
+    expect(plan.prevPageContinuationLines).toHaveLength(0);
+    expect(plan.nodes[0]!.captions.continuationBackMeta).toEqual({
+      fatherNote: '李渊之子',
+      pageTag: 'P4',
+    });
+    expect(plan.nodes[0]!.captions.continuationForward).toBeNull();
+
+    // 同代横线 midY 严格落在 tier 0 与 tier 1 牌匾间隙正中（tiers[1].topY）
+    expect(plan.connectors).toHaveLength(2);
+    for (const c of plan.connectors) {
+      expect(c.midY).toBe(plan.tiers[1]!.topY);
+    }
   });
 });

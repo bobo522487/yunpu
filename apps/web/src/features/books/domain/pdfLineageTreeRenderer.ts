@@ -636,9 +636,20 @@ export function drawLineageTreePage(
         const colX = node.x - Math.round(node.nameFont * 0.85);
         const maxY = tierY + tierH - 10;
         const stepY = spouseFont * 1.12;
-        let cy = nameStartY;
+        const spouseSlice = captions.spouseItems.slice(0, 2);
+        const totalChars = spouseSlice.reduce(
+          (sum, sp) => sum + Array.from(sp.prefix).length + Array.from(sp.name).length,
+          0,
+        );
+        const gapSpan = Math.max(0, spouseSlice.length - 1) * Math.round(spouseFont * 0.25);
+        const spouseSpan = Math.max(0, totalChars - 1) * stepY + gapSpan;
+        const husbandBottomBaselineY = Math.min(
+          maxY,
+          nameEndY - node.nameFont * 1.12,
+        );
+        let cy = husbandBottomBaselineY - spouseSpan;
         ctx.textAlign = 'center';
-        for (const sp of captions.spouseItems.slice(0, 2)) {
+        for (const sp of spouseSlice) {
           for (const ch of Array.from(sp.prefix)) {
             if (cy > maxY) break;
             ctx.fillStyle = '#6b635b';
@@ -791,7 +802,7 @@ export function drawLineageTreePage(
     ctx.font = `${captions.isMissingPlaceholder ? '400' : '700'} ${node.nameFont}px ${font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    drawVerticalColumn(
+    const nameEndY = drawVerticalColumn(
       ctx,
       p.name.slice(0, 3),
       node.x,
@@ -841,9 +852,20 @@ export function drawLineageTreePage(
       const colX = node.x + Math.round(node.nameFont * 0.85);
       const maxY = tierY + tierH - 10;
       const stepY = spouseFont * 1.12;
-      let cy = node.dotCenterY + dotR + spouseFont + 4;
+      const spouseSlice = captions.spouseItems.slice(0, 2);
+      const totalChars = spouseSlice.reduce(
+        (sum, sp) => sum + Array.from(sp.prefix).length + Array.from(sp.name).length,
+        0,
+      );
+      const gapSpan = Math.max(0, spouseSlice.length - 1) * Math.round(spouseFont * 0.25);
+      const spouseSpan = Math.max(0, totalChars - 1) * stepY + gapSpan;
+      const husbandBottomBaselineY = Math.min(
+        maxY,
+        nameEndY - node.nameFont * 1.15,
+      );
+      let cy = husbandBottomBaselineY - spouseSpan;
       ctx.textAlign = 'center';
-      for (const sp of captions.spouseItems.slice(0, 2)) {
+      for (const sp of spouseSlice) {
         for (const ch of Array.from(sp.prefix)) {
           if (cy > maxY) break;
           ctx.fillStyle = '#6b635b';

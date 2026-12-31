@@ -67,13 +67,13 @@ export function resolveCrossPageBusSpan(params: {
 /** 欧式世系图纯汉字世数标签（不带「第」字，ADR-0186 Q8，复用 eulerRegisterLayout 单一实现）。 */
 export { formatEulerGenerationLabel } from './eulerRegisterLayout';
 
-/** 确定性分支横梁 Y 坐标（Web 与 PDF 共享，保证跨页对开像素齐平）。 */
+/** 确定性分支横梁 Y 坐标（位于相邻两世牌匾间隙正中，Web 与 PDF 共享，保证同页与跨页横线严格齐平且不穿过世数牌匾）。 */
 export function computeEulerTierMidY(
   tierTopY: (tierIdx: number) => number,
-  tierH: number,
+  _tierH: number,
   parentTierIdx: number,
 ): number {
-  return tierTopY(parentTierIdx + 1) - Math.max(10, Math.round(tierH * 0.14));
+  return tierTopY(parentTierIdx + 1);
 }
 
 export interface HorizontalDiaoxianNode {
@@ -1911,21 +1911,22 @@ export function resolveDiaoxianNodeCaptions(params: {
     };
   }
 
-  // ADR-0182 / 标准 8.8.5: 竖排世系图必须完整输出「上承/下接」双向页码指示
-  const continuationForward = person.continuationPageRef
-    ? {
-        pageNo: person.continuationPageRef,
-        label: `下接${formatCompactPageNo(person.continuationPageRef, pageNumberStyle)}页`,
-      }
-    : null;
+  const isVerticalStyle1 = variant === 'style_1';
+
+  // ADR-0182 / 标准 8.8.5: 竖排样式二/三保留「上承/下接」双向页码指示；竖排样式一仅在顶头预留上接区，不输出底部「下接」
+  const continuationForward =
+    !isVerticalStyle1 && person.continuationPageRef
+      ? {
+          pageNo: person.continuationPageRef,
+          label: `下接${formatCompactPageNo(person.continuationPageRef, pageNumberStyle)}页`,
+        }
+      : null;
   const continuationBack = person.continuationFromPageRef
     ? {
         pageNo: person.continuationFromPageRef,
         label: `上承${formatCompactPageNo(person.continuationFromPageRef, pageNumberStyle)}页`,
       }
     : null;
-
-  const isVerticalStyle1 = variant === 'style_1';
   const ancestorLabel =
     isVerticalStyle1 &&
     !isMissingPlaceholder &&

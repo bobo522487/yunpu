@@ -89,8 +89,11 @@ export function computeVerticalNodeAnchorMetrics(params: {
   hasBottomCaption: boolean;
   nameLength: number;
   isFirstTierLarge: boolean;
+  topOffsetPx?: number;
+  bottomMarginPx?: number;
 }): VerticalNodeAnchorMetrics {
-  const topOffset = 2;
+  const topOffset = params.topOffsetPx ?? 2;
+  const bottomMargin = params.bottomMarginPx ?? 2;
   const topCaptionH = params.hasTopCaption ? 12 : 0; // 10px line + 2px mb
   const dotSize = 6;
   const dotCenterY = params.tierTopY + topOffset + topCaptionH + dotSize / 2;
@@ -99,7 +102,10 @@ export function computeVerticalNodeAnchorMetrics(params: {
   const bottomCaptionH = params.hasBottomCaption ? 12 : 0; // 2px mt + 10px line
   const rawBottomY =
     dotCenterY + dotSize / 2 + 2 + nameH + bottomCaptionH + 2;
-  const bottomY = Math.min(params.tierTopY + params.tierHeightPx - 2, rawBottomY);
+  const bottomY = Math.min(
+    params.tierTopY + params.tierHeightPx - bottomMargin,
+    rawBottomY,
+  );
   return { dotCenterY, bottomY };
 }
 
@@ -786,6 +792,8 @@ export interface VerticalLineageTreeDrawPlan {
     refFont: number;
     eulerTopDotPad: number;
     eulerSubDotPad: number;
+    topHeaderBandH: number;
+    nonEulerTopOffset: number;
     lineColor: BookLineageLineColor;
     strokeColor: string;
   };
@@ -867,13 +875,18 @@ export function buildVerticalLineageTreeDrawPlan(
     { x: number; dotCenterY: number; bottomY: number; nameFont: number }
   >();
 
+  const isVerticalStyle1 = !isEulerGrid && variant === 'style_1';
+  let topHeaderBandH = 0;
+  const nonEulerTopOffset = 8;
+
   if (metrics.mode === 'web') {
     badgePct = showPlaques ? metrics.badgePct : 0;
     treePct = 100 - badgePct;
     treeOffsetPct = showPlaques && isLeftBadge ? badgePct : 0;
     dotRadius = metrics.dotRadius;
     refFont = 9.5;
-    startY = 0;
+    topHeaderBandH = isVerticalStyle1 ? 34 : 0;
+    startY = topHeaderBandH;
     width = metrics.svgWidth;
 
     let maxRequiredTierH = isEulerGrid ? 108 : variantSpec.isDetailed ? 76 : 74;
@@ -900,16 +913,14 @@ export function buildVerticalLineageTreeDrawPlan(
         const probe = computeVerticalNodeAnchorMetrics({
           tierTopY: 0,
           tierHeightPx: 400,
-          hasTopCaption: Boolean(
-            captions.topCaption ||
-              captions.ancestorLabel ||
-              captions.continuationBackMeta,
-          ),
+          hasTopCaption: Boolean(captions.topCaption),
           hasBottomCaption: Boolean(captions.bottomCaption),
           nameLength: Array.from(n.person.name).length,
           isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
+          topOffsetPx: nonEulerTopOffset,
+          bottomMarginPx: 6,
         });
-        maxRequiredTierH = Math.max(maxRequiredTierH, probe.bottomY + 6);
+        maxRequiredTierH = Math.max(maxRequiredTierH, probe.bottomY + 8);
       }
     }
 
@@ -921,18 +932,18 @@ export function buildVerticalLineageTreeDrawPlan(
       count: vLayout.generations.length,
       baseStepPx: baseTierH,
       minStepPx: maxRequiredTierH,
-      extraPaddingPx: 0,
+      extraPaddingPx: topHeaderBandH,
       availableHeightPx: metrics.viewportHeight,
       expandToFill: true,
     });
     tierH = fit.stepPx;
-    height = Math.max(tierH, vLayout.generations.length * tierH);
+    height = startY + Math.max(tierH, vLayout.generations.length * tierH);
 
     treeAreaX = (treeOffsetPct / 100) * width;
     treeAreaW = (treePct / 100) * width;
     leftEdge = 0;
     rightTreeEdge = ((treeOffsetPct + treePct) / 100) * width;
-    prevContTopY = 0;
+    prevContTopY = startY;
     prevContUsesDotRadius = false;
     edgeLabelInset = 6;
 
@@ -947,7 +958,7 @@ export function buildVerticalLineageTreeDrawPlan(
     eulerSubDotPad = 8;
 
     tiers = vLayout.generations.map((gen, tierIdx) => {
-      const topY = tierIdx * tierH;
+      const topY = startY + tierIdx * tierH;
       const badgeW = (badgePct / 100) * width;
       return {
         gen,
@@ -971,7 +982,7 @@ export function buildVerticalLineageTreeDrawPlan(
       const x = ((treeOffsetPct + n.centerRatio * treePct) / 100) * width;
       if (isEulerGrid) {
         const isTopTier = n.tierIdx === 0;
-        const tierTop = n.tierIdx * tierH;
+        const tierTop = startY + n.tierIdx * tierH;
         const dotCenterY = isTopTier
           ? tierTop + eulerTopDotPad
           : tierTop + eulerSubDotPad + dotRadius;
@@ -997,16 +1008,14 @@ export function buildVerticalLineageTreeDrawPlan(
       } else {
         const isFirstTierLarge = n.tierIdx === 0 && variant === 'style_1';
         const m = computeVerticalNodeAnchorMetrics({
-          tierTopY: n.tierIdx * tierH,
+          tierTopY: startY + n.tierIdx * tierH,
           tierHeightPx: tierH,
-          hasTopCaption: Boolean(
-            captions.topCaption ||
-              captions.ancestorLabel ||
-              captions.continuationBackMeta,
-          ),
+          hasTopCaption: Boolean(captions.topCaption),
           hasBottomCaption: Boolean(captions.bottomCaption),
           nameLength: Array.from(n.person.name).length,
           isFirstTierLarge,
+          topOffsetPx: nonEulerTopOffset,
+          bottomMarginPx: 6,
         });
         anchorById.set(n.person.id, {
           x,
@@ -1019,7 +1028,8 @@ export function buildVerticalLineageTreeDrawPlan(
   } else {
     // PDF vertical mode
     const { box, pxPerMm } = metrics;
-    startY = metrics.startY;
+    topHeaderBandH = isVerticalStyle1 ? Math.round(pxPerMm * 8.5) : 0;
+    startY = metrics.startY + topHeaderBandH;
     width = box.w;
     height = box.h;
     const treeH = box.h - (startY - box.y);
@@ -1114,7 +1124,7 @@ export function buildVerticalLineageTreeDrawPlan(
       } else {
         const topPad = variantSpec.isDetailed
           ? Math.round(refFont * 1.4)
-          : Math.round(pxPerMm * 1.6);
+          : Math.round(pxPerMm * 2.2);
         const dotY = tierY + topPad + dotRadius;
         const isFirstTier = n.tierIdx === 0 && variant === 'style_1';
         const nameFont = isFirstTier
@@ -1159,10 +1169,9 @@ export function buildVerticalLineageTreeDrawPlan(
     },
   }).map((conn) => {
     const parentNode = vLayout.nodeById.get(conn.parentId);
-    const midY =
-      isEulerGrid && parentNode
-        ? computeEulerTierMidY(tierTopYFn, tierH, parentNode.tierIdx)
-        : conn.midY;
+    const midY = parentNode
+      ? computeEulerTierMidY(tierTopYFn, tierH, parentNode.tierIdx)
+      : conn.midY;
     return {
       ...conn,
       midY,
@@ -1224,6 +1233,8 @@ export function buildVerticalLineageTreeDrawPlan(
         n.person.parentOnPrevPage &&
         (!n.person.fatherId || !vLayout.nodeById.has(n.person.fatherId))
       ) {
+        const caps = captionsByPersonId.get(n.person.id);
+        if (n.tierIdx === 0 && caps?.continuationBackMeta) continue;
         const pos = anchorById.get(n.person.id);
         if (!pos) continue;
         const lineTopY =
@@ -1287,6 +1298,8 @@ export function buildVerticalLineageTreeDrawPlan(
       refFont,
       eulerTopDotPad,
       eulerSubDotPad,
+      topHeaderBandH,
+      nonEulerTopOffset,
       lineColor:
         input.lineColor ?? (variant === 'style_1' && !isEulerGrid ? 'black' : 'red'),
       strokeColor:

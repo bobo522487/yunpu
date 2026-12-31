@@ -59,6 +59,11 @@ export function formatSpouseFallbackLine(entry: {
   return { prefix, names, text: `${prefix} ${names}` };
 }
 
+function sanitizeDiaoxianSpouseText(raw?: string | null): string {
+  if (!raw) return '';
+  return raw.replace(/(?:\\n|\/n|\r?\n)+/g, '').trim();
+}
+
 export interface DiaoxianSpouseItem {
   prefix: string;
   name: string;
@@ -79,16 +84,18 @@ export function buildDiaoxianSpouseItems(
   if (spouses.length === 0) return [];
   const hasExplicit = options.configuredPrefix !== undefined;
   const basePrefix = hasExplicit
-    ? (options.configuredPrefix ?? '').trim()
+    ? sanitizeDiaoxianSpouseText(options.configuredPrefix)
     : options.subjectSex === 'female'
       ? '适'
       : '配';
 
   const result: DiaoxianSpouseItem[] = [];
   spouses.forEach((sp, index) => {
-    const name = formatBookSpouseName(sp);
+    const name = sanitizeDiaoxianSpouseText(formatBookSpouseName(sp));
     if (!name) return;
-    const rawRel = (sp.id ? options.getRoleLabel?.(sp.id) : undefined)?.trim() || '';
+    const rawRel = sanitizeDiaoxianSpouseText(
+      sp.id ? options.getRoleLabel?.(sp.id) : undefined,
+    );
     let prefix: string;
     if (index === 0) {
       prefix = basePrefix;
@@ -115,14 +122,15 @@ export function parseLegacySpousesTextToItems(
   spousesText?: string | null,
   fallbackPrefix = '配',
 ): DiaoxianSpouseItem[] {
-  const raw = spousesText?.trim();
+  const raw = sanitizeDiaoxianSpouseText(spousesText);
   if (!raw) return [];
+  const cleanFallback = sanitizeDiaoxianSpouseText(fallbackPrefix);
   const parts = raw
     .split(/[、,，\s]+/)
-    .map((s) => s.trim())
+    .map((s) => sanitizeDiaoxianSpouseText(s))
     .filter(Boolean);
   return parts.map((name, idx) => ({
-    prefix: idx === 0 ? fallbackPrefix : fallbackPrefix === '配' ? '继配' : fallbackPrefix,
+    prefix: idx === 0 ? cleanFallback : cleanFallback === '配' ? '继配' : cleanFallback,
     name,
   }));
 }
@@ -148,7 +156,12 @@ export function resolveDiaoxianSpouseItems(
 ): DiaoxianSpouseItem[] {
   if (!showTreeSpouse) return [];
   if (person.spouses && person.spouses.length > 0) {
-    return person.spouses.filter((item) => Boolean(item.name?.trim()));
+    return person.spouses
+      .map((item) => ({
+        prefix: sanitizeDiaoxianSpouseText(item.prefix),
+        name: sanitizeDiaoxianSpouseText(item.name),
+      }))
+      .filter((item) => Boolean(item.name));
   }
   return parseLegacySpousesTextToItems(person.spousesText);
 }

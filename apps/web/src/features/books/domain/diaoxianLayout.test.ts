@@ -779,23 +779,39 @@ describe('deepened diaoxian geometry IR helpers', () => {
     expect(v3.bottomCaption).toBe('12页');
   });
 
-  it('emits classical 上承/下接 continuation labels for vertical charts (ADR-0182 / 8.8.5)', () => {
-    const vCont = resolveDiaoxianNodeCaptions({
-      person: {
-        id: 'p-v',
-        name: '承继子',
-        generation: 5,
-        fatherId: 'p-4',
-        continuationFromPageRef: 3,
-        continuationPageRef: 7,
-      },
+  it('emits classical 上承/下接 continuation labels for vertical style_2/style_3 and omits 下接 for vertical style_1', () => {
+    const person = {
+      id: 'p-v',
+      name: '承继子',
+      generation: 5,
+      fatherId: 'p-4',
+      parentContinuationName: '承前页·父名下',
+      continuationFromPageRef: 3,
+      continuationPageRef: 7,
+    };
+    const vStyle2 = resolveDiaoxianNodeCaptions({
+      person,
+      direction: 'vertical',
+      variant: 'style_2',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    });
+    expect(vStyle2.continuationBack).toEqual({ pageNo: 3, label: '上承3页' });
+    expect(vStyle2.continuationForward).toEqual({ pageNo: 7, label: '下接7页' });
+
+    const vStyle1 = resolveDiaoxianNodeCaptions({
+      person,
       direction: 'vertical',
       variant: 'style_1',
       pageNumberStyle: 'arabic',
       showSpouse: false,
     });
-    expect(vCont.continuationBack).toEqual({ pageNo: 3, label: '上承3页' });
-    expect(vCont.continuationForward).toEqual({ pageNo: 7, label: '下接7页' });
+    expect(vStyle1.continuationBack).toEqual({ pageNo: 3, label: '上承3页' });
+    expect(vStyle1.continuationBackMeta).toEqual({
+      fatherNote: '父名之子',
+      pageTag: 'P3',
+    });
+    expect(vStyle1.continuationForward).toBeNull();
   });
 });
 

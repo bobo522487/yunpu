@@ -408,7 +408,7 @@ export interface FallbackRegisterLineEstimateInput {
   childrenRefs?: readonly {
     name: string;
     annotation?: string | null;
-    pageRef?: string | null;
+    pageRef?: string | number | null;
   }[];
 }
 

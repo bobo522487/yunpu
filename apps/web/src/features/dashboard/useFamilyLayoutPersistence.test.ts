@@ -15,7 +15,7 @@ describe('useFamilyLayoutPersistence / executeFamilyLayoutPersist', () => {
     const updatedRecord = {
       projectId: 'proj-1',
       version: 4,
-      layoutConfig: { ...DEFAULT_FAMILY_LAYOUT, paperSize: 'A4' as const },
+      layoutConfig: { ...DEFAULT_FAMILY_LAYOUT, paperSize: 'd16_210x285' as const },
       updatedAt: '2027-01-01T00:00:00.000Z',
     };
     const updateLayout = vi.fn().mockResolvedValue(updatedRecord);

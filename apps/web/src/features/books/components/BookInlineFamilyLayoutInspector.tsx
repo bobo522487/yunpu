@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   composeBookLayoutConfig,
+  extractFamilyLayoutConfig,
   type BookBorderStyle,
   type BookEulerChartMode,
   type BookGenerationTitleBorderStyle,

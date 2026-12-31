@@ -2,6 +2,23 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { loadEnvFile } from "../packages/db/src/load-env.ts";
 
+// Load repo-root .env into this process so the API and Vite children inherit
+// the development configuration (database, S3, auth, public URLs) without
+// relying on a shell that exported those variables first. Shell-exported
+// values win; a missing .env is tolerated for exported-only setups.
+function loadRootEnvIntoProcess() {
+  try {
+    const fileEnv = loadEnvFile(resolve(process.cwd(), ".env"));
+    for (const [key, value] of Object.entries(fileEnv)) {
+      if (process.env[key] === undefined) process.env[key] = value;
+    }
+  } catch {
+    // Missing .env is fine when the caller exported variables directly.
+  }
+}
+
+loadRootEnvIntoProcess();
+
 function resolveApiPort() {
   if (process.env.PORT?.trim()) {
     return process.env.PORT.trim();

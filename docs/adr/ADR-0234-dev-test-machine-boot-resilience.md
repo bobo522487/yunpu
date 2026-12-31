@@ -19,7 +19,7 @@
 1. **用户级 systemd 单元 `yunpu-dev-stack.service` 独占开机启动**（rootless Podman 归属用户管理器；桌面机 `bobo` 已开启 linger，开机无需登录即可拉起用户单元）：
    - `ExecStart=scripts/dev/start-stack.sh`，按依赖与就绪顺序执行：
      1. `scripts/env.sh containers development`：启动开发库 + silo 并等待健康、初始化角色、执行迁移；
-     2. `pnpm run dev`：由 `scripts/dev.mjs` 启动 API :3001 与 Vite :3000（沿用仓库根 `.env` 与既有 HMR 开发方式），写入 `.local/runtime/dev-all.pid` 并以进程组方式托管，日志追加到 `.local/runtime/dev-all.log`；
+     2. `pnpm run dev`：由 `scripts/dev.mjs` 启动 API :3001 与 Vite :3000（沿用仓库根 `.env` 与既有 HMR 开发方式；`dev.mjs` 现在会把根 `.env` 注入子进程环境，已导出的 shell 值优先，不再依赖外部 shell 预先 `export`），写入 `.local/runtime/dev-all.pid` 并以进程组方式托管，日志追加到 `.local/runtime/dev-all.log`；
      3. `podman start cloudflared`：拉起 dev 隧道容器，并等待 `https://yunpu-dev.t-plus.com.cn/api/ready` 返回 `ok:true`（最多 120 秒）；
      4. `scripts/env.sh up test`：按测试环境既定契约重建全新基线（容器 + 迁移 + API :3010）；
      5. `scripts/dev/smoke.sh`：校验 dev API、Vite 代理、公网 dev 域名与测试 API，任一失败则单元非零退出。

@@ -160,7 +160,7 @@ function buildCoreEventTypeGroups(params) {
             return false;
         }
         if (exports.SINGLETON_VITAL_EVENT_TYPES.has(value) &&
-            existingSet?.has(value)) {
+            existingSet !== null && existingSet.has(value)) {
             return false;
         }
         return true;

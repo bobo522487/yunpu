@@ -253,7 +253,7 @@ export function buildCoreEventTypeGroups(params: {
       }
       if (
         SINGLETON_VITAL_EVENT_TYPES.has(value) &&
-        existingSet?.has(value)
+        existingSet !== null && existingSet.has(value)
       ) {
         return false;
       }

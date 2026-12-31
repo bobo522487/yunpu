@@ -79,7 +79,7 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
 
     await expect
       .element(screen.getByTestId('section-events'))
-      .toHaveTextContent('生平事件');
+      .toHaveTextContent(/生平事件/);
     await expect.element(screen.getByTestId('event-slot-birth')).toBeVisible();
     await expect
       .element(screen.getByTestId('event-slot-death'))
@@ -211,6 +211,6 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
       .not.toBeInTheDocument();
     const readonlyHeader = screen.getByTestId('event-type-readonly');
     await expect.element(readonlyHeader).toBeVisible();
-    await expect.element(readonlyHeader).toHaveTextContent('教育');
+    await expect.element(readonlyHeader).toHaveTextContent(/教育/);
   });
 });

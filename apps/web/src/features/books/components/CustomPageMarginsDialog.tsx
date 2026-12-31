@@ -11,9 +11,7 @@ import {
   CUSTOM_PAGE_MARGIN_MAX_MM,
   CUSTOM_PAGE_MARGIN_MIN_MM,
   clampCustomPageMarginsMm,
-  formatCustomMarginScaleLabel,
-  resolveCustomPageMarginTransform,
-  resolvePageEdgeMarginsMm,
+  resolveDefaultPageEdgeMarginsMm,
   resolvePaperDimensionsMm,
   type CustomPageMarginsMm,
 } from '../domain/bookTypesettingSpec';
@@ -68,7 +66,7 @@ export const CustomPageMarginsDialog: React.FC<CustomPageMarginsDialogProps> = (
     [layout.paperSize],
   );
   const defaultEdgeMm = useMemo(
-    () => resolvePageEdgeMarginsMm(layout),
+    () => resolveDefaultPageEdgeMarginsMm(layout),
     [layout],
   );
 
@@ -95,14 +93,9 @@ export const CustomPageMarginsDialog: React.FC<CustomPageMarginsDialogProps> = (
     }
   }, [open, initialDraft]);
 
-  const previewTransform = useMemo(
-    () =>
-      resolveCustomPageMarginTransform({
-        paperMm,
-        defaultEdgeMm,
-        customMargins: draft,
-      }),
-    [paperMm, defaultEdgeMm, draft],
+  const activeMargins = useMemo(
+    () => clampCustomPageMarginsMm(draft, paperMm),
+    [draft, paperMm],
   );
 
   const handleFieldChange = (
@@ -145,17 +138,19 @@ export const CustomPageMarginsDialog: React.FC<CustomPageMarginsDialogProps> = (
   const paperX = (svgW - drawPaperW) / 2;
   const paperY = (svgH - drawPaperH) / 2;
 
-  const defRect = previewTransform?.defaultRectMm ?? {
+  const defRect = {
     xMm: defaultEdgeMm.leftMm,
     yMm: defaultEdgeMm.topMm,
-    wMm: paperMm.widthMm - defaultEdgeMm.leftMm - defaultEdgeMm.rightMm,
-    hMm: paperMm.heightMm - defaultEdgeMm.topMm - defaultEdgeMm.bottomMm,
+    wMm: Math.max(1, paperMm.widthMm - defaultEdgeMm.leftMm - defaultEdgeMm.rightMm),
+    hMm: Math.max(1, paperMm.heightMm - defaultEdgeMm.topMm - defaultEdgeMm.bottomMm),
   };
-  const tgtRect = previewTransform?.targetRectMm ?? defRect;
-  const activeMargins = previewTransform?.margins ?? draft;
-  const scaleLabel = formatCustomMarginScaleLabel(
-    previewTransform?.scaleDeltaPercent ?? 0,
-  );
+  const tgtRect = {
+    xMm: activeMargins.leftMm,
+    yMm: activeMargins.topMm,
+    wMm: Math.max(1, paperMm.widthMm - activeMargins.leftMm - activeMargins.rightMm),
+    hMm: Math.max(1, paperMm.heightMm - activeMargins.topMm - activeMargins.bottomMm),
+  };
+  const frameSizeLabel = `${formatMmValue(tgtRect.wMm)}×${formatMmValue(tgtRect.hMm)} mm`;
 
   const bindingLabel =
     BINDING_LABELS[layout.bindingStyle ?? 'thread'] ?? '标准装订';
@@ -227,11 +222,11 @@ export const CustomPageMarginsDialog: React.FC<CustomPageMarginsDialogProps> = (
 
             <div className="text-[11px] text-muted-foreground">
               四边可填 {CUSTOM_PAGE_MARGIN_MIN_MM}~{CUSTOM_PAGE_MARGIN_MAX_MM}{' '}
-              mm，步进 0.5 mm。
+              mm，步进 0.5 mm；以单页（奇数页）为准，偶数页左右自动镜像。
             </div>
 
             <p className="text-xs leading-relaxed text-muted-foreground pt-1 border-t border-border/60">
-              版心整体等比缩放，谱文、世系表、谱眉连同字号一起缩放，排版与分页不变。整本谱书各版式共用这一份设置。
+              按「整页 → 去页边距 → 去页眉/版心 → 内容区」重新排版与分页，字号保持不变。整本谱书各版式共用这一份设置。
             </p>
           </div>
 
@@ -242,7 +237,7 @@ export const CustomPageMarginsDialog: React.FC<CustomPageMarginsDialogProps> = (
                 viewBox={`0 0 ${svgW} ${svgH}`}
                 className="w-full max-w-[360px] h-auto select-none"
                 role="img"
-                aria-label={`版心预览，${scaleLabel}`}
+                aria-label={`单页版心预览，${frameSizeLabel}`}
               >
                 {/* Paper outline */}
                 <rect
@@ -293,11 +288,11 @@ export const CustomPageMarginsDialog: React.FC<CustomPageMarginsDialogProps> = (
                   x={tgtX + tgtW / 2}
                   y={tgtY + tgtH / 2 + 13}
                   textAnchor="middle"
-                  fontSize="11"
+                  fontSize="10.5"
                   fill="#6b7280"
-                  data-testid="custom-margin-scale-label"
+                  data-testid="custom-margin-frame-size-label"
                 >
-                  {scaleLabel}
+                  {frameSizeLabel}
                 </text>
 
                 {/* Top margin callout */}
@@ -379,7 +374,7 @@ export const CustomPageMarginsDialog: React.FC<CustomPageMarginsDialogProps> = (
               </svg>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              灰色虚线为默认版心；单位 mm。
+              灰色虚线为默认版心；图示为单页（奇数页），偶数页左右自动镜像；单位 mm。
             </p>
           </div>
         </div>

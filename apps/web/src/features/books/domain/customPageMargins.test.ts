@@ -3,13 +3,20 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FAMILY_LAYOUT } from '@yunpu/shared';
 import { CompiledPageRenderer } from '../components/CompiledPageRenderer';
-import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
+import type {
+  BookLayoutConfig,
+  BookRecord,
+  CompiledPage,
+} from '../types';
+import { resolvePageChromeGeometry } from './banxinChromeModel';
 import { switchFamilyPresetInstant } from './bookLayoutPresets';
+import { paginateLineageTableEntries } from './bookPageNumbering';
 import {
   clampCustomPageMarginsMm,
-  formatCustomMarginScaleLabel,
-  resolveBookCustomPageMarginTransform,
-  resolveCustomPageMarginTransform,
+  formatCustomPageMarginsSummary,
+  resolveDefaultPageEdgeMarginsMm,
+  resolveMirroredCustomPageEdgeMarginsMm,
+  resolvePageEdgeMarginsMm,
 } from './bookTypesettingSpec';
 import { RecordingDrawContext } from './recordingDrawContext';
 
@@ -27,6 +34,15 @@ const BASE_LAYOUT: BookLayoutConfig = {
   startPageNo: 1,
   headerStyle: 'style_1',
   openDirection: 'right',
+};
+
+const MODERN_LEFT_OPEN_LAYOUT: BookLayoutConfig = {
+  ...BASE_LAYOUT,
+  bindingStyle: 'hardcover',
+  lineageStyle: 'modern_double',
+  paperSize: 'd16_210x285',
+  headerStyle: 'style_3',
+  openDirection: 'left',
 };
 
 const BASE_BOOK = {
@@ -49,7 +65,7 @@ const BASE_BOOK = {
   layoutConfig: BASE_LAYOUT,
 } as unknown as BookRecord;
 
-describe('customPageMargins uniform scaling', () => {
+describe('customPageMargins mirrored physical reflow (ADR-0231)', () => {
   it('clamps 4-edge margins to 0~60 mm with 1 decimal and protects min 40x60 mm content area', () => {
     const clamped = clampCustomPageMarginsMm(
       { topMm: -5, bottomMm: 72.34, leftMm: 12.66, rightMm: 100 },
@@ -62,66 +78,168 @@ describe('customPageMargins uniform scaling', () => {
       rightMm: 60,
     });
 
-    // Extreme narrow paper still preserves >= 40 mm content width
     const tight = clampCustomPageMarginsMm(
       { topMm: 60, bottomMm: 60, leftMm: 60, rightMm: 60 },
       { widthMm: 100, heightMm: 140 },
     );
     expect(100 - tight.leftMm - tight.rightMm).toBeGreaterThanOrEqual(40);
     expect(140 - tight.topMm - tight.bottomMm).toBeGreaterThanOrEqual(60);
+    expect(
+      formatCustomPageMarginsSummary({
+        topMm: 20,
+        bottomMm: 22.5,
+        leftMm: 28,
+        rightMm: 14,
+      }),
+    ).toBe('20/22.5/28/14 mm');
   });
 
-  it('computes uniform aspect-preserving scale and centers leftover slack without distortion', () => {
-    const paperMm = { widthMm: 185, heightMm: 290 };
-    // Default thread: top=30, bottom=38, left=0, right=30 => default frame 155x222
-    const defaultEdgeMm = { topMm: 30, bottomMm: 38, leftMm: 0, rightMm: 30 };
+  it('uses odd page as baseline and automatically mirrors left/right on even pages for both open directions', () => {
+    const customMargins = { topMm: 20, bottomMm: 24, leftMm: 30, rightMm: 12 };
+    const paperMm = { widthMm: 210, heightMm: 285 };
 
-    // Narrower margins enlarge content frame uniformly
-    const zoomIn = resolveCustomPageMarginTransform({
-      paperMm,
-      defaultEdgeMm,
-      customMargins: { topMm: 15, bottomMm: 15, leftMm: 10, rightMm: 10 },
-    });
-    expect(zoomIn).not.toBeNull();
-    // availW = 165 (165/155 = 1.0645), availH = 260 (260/222 = 1.1712) => limited by width
-    expect(zoomIn!.scale).toBeCloseTo(165 / 155, 5);
-    expect(zoomIn!.targetRectMm.xMm).toBeCloseTo(10, 4);
-    expect(zoomIn!.targetRectMm.wMm).toBeCloseTo(165, 4);
-    // Vertical leftover centered inside [15, 275]
-    const expectedScaledH = 222 * (165 / 155);
-    expect(zoomIn!.targetRectMm.yMm).toBeCloseTo(
-      15 + (260 - expectedScaledH) / 2,
-      4,
-    );
-    // Verify corner transform maps (defLeft, defTop) -> (targetX, targetY)
+    // Left-open (modern book): odd page = right side (banxinSide='right'), even page = left side (banxinSide='left')
     expect(
-      zoomIn!.translateXMm + defaultEdgeMm.leftMm * zoomIn!.scale,
-    ).toBeCloseTo(zoomIn!.targetRectMm.xMm, 5);
-    expect(
-      zoomIn!.translateYMm + defaultEdgeMm.topMm * zoomIn!.scale,
-    ).toBeCloseTo(zoomIn!.targetRectMm.yMm, 5);
-    expect(formatCustomMarginScaleLabel(zoomIn!.scaleDeltaPercent)).toBe(
-      '放大 6.5%',
-    );
-
-    // Wider margins shrink content frame uniformly
-    const zoomOut = resolveCustomPageMarginTransform({
-      paperMm,
-      defaultEdgeMm,
-      customMargins: { topMm: 50, bottomMm: 50, leftMm: 30, rightMm: 30 },
-    });
-    expect(zoomOut!.scale).toBeLessThan(1);
-    expect(formatCustomMarginScaleLabel(zoomOut!.scaleDeltaPercent)).toMatch(
-      /^缩小 \d+\.\d%$/,
-    );
-
-    expect(
-      resolveCustomPageMarginTransform({
+      resolveMirroredCustomPageEdgeMarginsMm({
+        customMargins,
         paperMm,
-        defaultEdgeMm,
-        customMargins: undefined,
+        openDirection: 'left',
+        banxinSide: 'right',
       }),
-    ).toBeNull();
+    ).toEqual({ topMm: 20, bottomMm: 24, leftMm: 30, rightMm: 12 });
+    expect(
+      resolveMirroredCustomPageEdgeMarginsMm({
+        customMargins,
+        paperMm,
+        openDirection: 'left',
+        banxinSide: 'left',
+      }),
+    ).toEqual({ topMm: 20, bottomMm: 24, leftMm: 12, rightMm: 30 });
+
+    // Right-open (ancient thread book): odd page = left side (banxinSide='left'), even page = right side (banxinSide='right')
+    expect(
+      resolveMirroredCustomPageEdgeMarginsMm({
+        customMargins,
+        paperMm,
+        openDirection: 'right',
+        banxinSide: 'left',
+      }),
+    ).toEqual({ topMm: 20, bottomMm: 24, leftMm: 30, rightMm: 12 });
+    expect(
+      resolveMirroredCustomPageEdgeMarginsMm({
+        customMargins,
+        paperMm,
+        openDirection: 'right',
+        banxinSide: 'right',
+      }),
+    ).toEqual({ topMm: 20, bottomMm: 24, leftMm: 12, rightMm: 30 });
+
+    // resolvePageEdgeMarginsMm applies custom margins while resolveDefaultPageEdgeMarginsMm preserves defaults
+    const layoutWithCustom: BookLayoutConfig = {
+      ...MODERN_LEFT_OPEN_LAYOUT,
+      customPageMargins: customMargins,
+    };
+    expect(resolvePageEdgeMarginsMm(layoutWithCustom, 'right')).toEqual({
+      topMm: 20,
+      bottomMm: 24,
+      leftMm: 30,
+      rightMm: 12,
+    });
+    expect(resolvePageEdgeMarginsMm(layoutWithCustom, 'left')).toEqual({
+      topMm: 20,
+      bottomMm: 24,
+      leftMm: 12,
+      rightMm: 30,
+    });
+    expect(resolveDefaultPageEdgeMarginsMm(layoutWithCustom, 'right')).toEqual({
+      topMm: 22,
+      bottomMm: 22,
+      leftMm: 26,
+      rightMm: 18,
+    });
+  });
+
+  it('deducts custom margins then header/chrome into contentBox without distorting the perpendicular axis', () => {
+    const pxPerMm = 4;
+    const widthPx = 210 * pxPerMm;
+    const heightPx = 285 * pxPerMm;
+
+    const baseGeom = resolvePageChromeGeometry({
+      layout: {
+        ...MODERN_LEFT_OPEN_LAYOUT,
+        customPageMargins: { topMm: 20, bottomMm: 20, leftMm: 30, rightMm: 14 },
+      },
+      widthPx,
+      heightPx,
+      pxPerMm,
+      banxinSide: 'right',
+    });
+
+    // Increasing only topMm shrinks contentBox.h without changing contentBox.w
+    const tallerTopGeom = resolvePageChromeGeometry({
+      layout: {
+        ...MODERN_LEFT_OPEN_LAYOUT,
+        customPageMargins: { topMm: 40, bottomMm: 20, leftMm: 30, rightMm: 14 },
+      },
+      widthPx,
+      heightPx,
+      pxPerMm,
+      banxinSide: 'right',
+    });
+    expect(tallerTopGeom.contentBox.w).toBe(baseGeom.contentBox.w);
+    expect(tallerTopGeom.contentBox.h).toBeLessThan(baseGeom.contentBox.h);
+    expect(baseGeom.contentBox.h - tallerTopGeom.contentBox.h).toBe(
+      20 * pxPerMm,
+    );
+
+    // Even page mirrors left/right margin while keeping exact same contentBox dimensions
+    const evenGeom = resolvePageChromeGeometry({
+      layout: {
+        ...MODERN_LEFT_OPEN_LAYOUT,
+        customPageMargins: { topMm: 20, bottomMm: 20, leftMm: 30, rightMm: 14 },
+      },
+      widthPx,
+      heightPx,
+      pxPerMm,
+      banxinSide: 'left',
+    });
+    expect(evenGeom.contentBox.w).toBe(baseGeom.contentBox.w);
+    expect(evenGeom.contentBox.h).toBe(baseGeom.contentBox.h);
+    expect(evenGeom.marginLeftPx).toBe(14 * pxPerMm);
+    expect(evenGeom.marginRightPx).toBe(30 * pxPerMm);
+  });
+
+  it('reflows pagination dynamically when custom margins tighten or widen', () => {
+    const entries: Parameters<typeof paginateLineageTableEntries>[0] = Array.from(
+      { length: 30 },
+      (_, i) => ({
+        id: `m-${i}`,
+        generation: 1 + Math.floor(i / 10),
+        name: `测试族人${i + 1}`,
+        fatherName: '测试父',
+        summaryText: '生于某年，勤俭持家，育有二子一女，德行兼备，乡里称贤。',
+        childrenNames: [],
+      }),
+    );
+
+    const narrowMarginPages = paginateLineageTableEntries(
+      entries,
+      {
+        ...MODERN_LEFT_OPEN_LAYOUT,
+        customPageMargins: { topMm: 10, bottomMm: 10, leftMm: 12, rightMm: 12 },
+      },
+      true,
+    );
+    const wideMarginPages = paginateLineageTableEntries(
+      entries,
+      {
+        ...MODERN_LEFT_OPEN_LAYOUT,
+        customPageMargins: { topMm: 50, bottomMm: 50, leftMm: 40, rightMm: 40 },
+      },
+      true,
+    );
+
+    expect(narrowMarginPages.length).toBeLessThan(wideMarginPages.length);
   });
 
   it('preserves customPageMargins as a shared global setting when switching style presets', () => {
@@ -138,14 +256,11 @@ describe('customPageMargins uniform scaling', () => {
     });
   });
 
-  it('applies CSS scale transform on interior pages in CompiledPageRenderer and skips cover/blank_spacer', () => {
+  it('renders mirrored physical padding without CSS scale on interior pages and skips cover/blank_spacer', () => {
     const layoutWithCustom: BookLayoutConfig = {
-      ...BASE_LAYOUT,
-      customPageMargins: { topMm: 15, bottomMm: 15, leftMm: 10, rightMm: 10 },
+      ...MODERN_LEFT_OPEN_LAYOUT,
+      customPageMargins: { topMm: 15, bottomMm: 18, leftMm: 28, rightMm: 12 },
     };
-    const expectedTransform =
-      resolveBookCustomPageMarginTransform(layoutWithCustom);
-    expect(expectedTransform).not.toBeNull();
 
     const interiorPage: CompiledPage = {
       pageNo: 1,
@@ -157,18 +272,34 @@ describe('customPageMargins uniform scaling', () => {
       hallName: '测试堂',
       contentHtml: '<p>正文内容</p>',
     };
-    const interiorHtml = renderToStaticMarkup(
+
+    // Odd page (right side in left-open book): left=28, right=12
+    const oddHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
         page: interiorPage,
         book: BASE_BOOK,
         layout: layoutWithCustom,
+        banxinSide: 'right',
       }),
     );
-    expect(interiorHtml).toContain('data-custom-page-margins="15/10/15/10"');
-    expect(interiorHtml).toContain('data-custom-margin-stage="true"');
-    expect(interiorHtml).toContain(
-      `scale(${expectedTransform!.scale.toFixed(6)})`,
+    expect(oddHtml).toContain('data-page-margins="15/12/18/28"');
+    expect(oddHtml).toContain('data-custom-page-margins="15/12/18/28"');
+    expect(oddHtml).toContain('padding-left:75px;padding-right:32px');
+    expect(oddHtml).not.toContain('data-custom-margin-stage');
+    expect(oddHtml).not.toContain('data-margin-scale');
+
+    // Even page (left side in left-open book): mirrored left=12, right=28
+    const evenHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: { ...interiorPage, pageNo: 2 },
+        book: BASE_BOOK,
+        layout: layoutWithCustom,
+        banxinSide: 'left',
+      }),
     );
+    expect(evenHtml).toContain('data-page-margins="15/28/18/12"');
+    expect(evenHtml).toContain('data-custom-page-margins="15/28/18/12"');
+    expect(evenHtml).toContain('padding-left:32px;padding-right:75px');
 
     const blankPage: CompiledPage = {
       pageNo: 2,
@@ -186,7 +317,7 @@ describe('customPageMargins uniform scaling', () => {
         layout: layoutWithCustom,
       }),
     );
-    expect(blankHtml).not.toContain('data-custom-margin-stage');
+    expect(blankHtml).not.toContain('data-custom-page-margins');
 
     const coverPage: CompiledPage = {
       pageNo: 0,
@@ -204,7 +335,7 @@ describe('customPageMargins uniform scaling', () => {
         layout: layoutWithCustom,
       }),
     );
-    expect(coverHtml).not.toContain('data-custom-margin-stage');
+    expect(coverHtml).not.toContain('data-custom-page-margins');
   });
 
   it('scales vector rect, path, and text coordinates/sizes in RecordingDrawContext', () => {
@@ -213,7 +344,6 @@ describe('customPageMargins uniform scaling', () => {
       measureText: (t: string) => ({ width: t.length * 10 }),
     } as unknown as CanvasRenderingContext2D;
 
-    // 1 px = 1 pt for clean arithmetic (widthPx === widthPt)
     const ctx = new RecordingDrawContext(mockMeasureCtx, 200, 300, 200);
     ctx.save();
     ctx.translate(10, 20);

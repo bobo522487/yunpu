@@ -328,6 +328,8 @@ export type CompiledPage = SharedCompiledPage & {
     continuationPageRef?: number;
     continuationFromPageRef?: number;
     parentOnPrevPage?: boolean;
+    /** 跨世父子（父世数 < 本窗起始世），横排续页仅绘独立短续接桩而不贯通页顶竖线 */
+    isGenerationGapContinuation?: boolean;
     /** 缺世断层自动补齐的「失考」占位节点（ADR-0182） */
     isMissingPlaceholder?: boolean;
     /** 兼祧次房保留的终端虚线挂线节点（ADR-0182） */

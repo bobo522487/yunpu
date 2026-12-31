@@ -200,12 +200,21 @@ export function buildHorizontalDiaoxianWindows(
       }
       // Preserve original ordering so partners always precede their spouses
       const anchors = persons.filter((p) => anchorIds.has(p.id));
-      // If any descendant has a generation-gap father (< startGen), keep a flag so no dot is left unlinked
+      // If any descendant has a generation-gap father (< startGen), mark it as a
+      // generation-gap continuation with explicit father attribution so renderers draw
+      // an isolated left stub instead of a full-height top_continuation spine that would
+      // slice through in-page startGen families.
       const normalizedDescendants = descendants.map((d) => {
         if (!d.isSpouse && d.fatherId && !anchorIds.has(d.fatherId)) {
           const father = byIdAll.get(d.fatherId);
           if (father && father.generation < startGen) {
-            return { ...d, parentOnPrevPage: true };
+            return {
+              ...d,
+              parentOnPrevPage: true,
+              isGenerationGapContinuation: true,
+              parentContinuationName:
+                d.parentContinuationName ?? `承前页·${father.name}下`,
+            };
           }
         }
         return d;
@@ -259,6 +268,7 @@ export function buildHorizontalDiaoxianWindows(
           if (sliceNodes.length === 0) continue;
 
           const sliceIds = new Set(sliceNodes.map((n) => n.person.id));
+          const attributedOverflowFatherIds = new Set<string>();
           const slicePersons = sliceNodes.map((n) => {
             const hasParentOnPrevSlice = n.person.isSpouse
               ? isVerticalContinuation &&
@@ -269,9 +279,26 @@ export function buildHorizontalDiaoxianWindows(
                 Boolean(n.person.fatherId) &&
                 !sliceIds.has(n.person.fatherId!) &&
                 fullLayout.nodeById.has(n.person.fatherId!);
-            return hasParentOnPrevSlice
-              ? { ...n.person, parentOnPrevPage: true }
-              : n.person;
+            if (!hasParentOnPrevSlice) return n.person;
+            if (!n.person.isSpouse && n.person.fatherId) {
+              const fatherNode = fullLayout.nodeById.get(n.person.fatherId);
+              const isFirstForFather = !attributedOverflowFatherIds.has(
+                n.person.fatherId,
+              );
+              attributedOverflowFatherIds.add(n.person.fatherId);
+              if (
+                isFirstForFather &&
+                fatherNode &&
+                !n.person.parentContinuationName
+              ) {
+                return {
+                  ...n.person,
+                  parentOnPrevPage: true,
+                  parentContinuationName: `承前页·${fatherNode.person.name}下`,
+                };
+              }
+            }
+            return { ...n.person, parentOnPrevPage: true };
           });
           slices.push({
             startGen,
@@ -1240,6 +1267,9 @@ export function computeHorizontalDiaoxianConnectors(params: {
     defaultRightOffset = 0,
   } = params;
   const segments: DiaoxianLineSegment[] = [];
+  const spineKey = (x: number) => Math.round(x * 2) / 2;
+  const minParentChildYBySpineX = new Map<number, number>();
+  const emittedStubNodeIds = new Set<string>();
 
   for (const edge of edges) {
     const parentPos = getAnchor(edge.parentId);
@@ -1264,6 +1294,11 @@ export function computeHorizontalDiaoxianConnectors(params: {
     const ys = [parentPos.y, ...childAnchors.map((c) => c.y)];
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
+    const key = spineKey(spineX);
+    const prevMinY = minParentChildYBySpineX.get(key);
+    if (prevMinY === undefined || minY < prevMinY) {
+      minParentChildYBySpineX.set(key, minY);
+    }
 
     segments.push({
       x1: parentRightX,
@@ -1339,32 +1374,74 @@ export function computeHorizontalDiaoxianConnectors(params: {
   }
 
   if (topContinuationNodes.length > 0) {
-    const byCol = new Map<number, DiaoxianNodeAnchor[]>();
+    const byCol = new Map<
+      number,
+      Array<{ node: HorizontalDiaoxianNode; anchor: DiaoxianNodeAnchor }>
+    >();
     for (const tn of topContinuationNodes) {
       const anchor = getAnchor(tn.person.id);
       if (!anchor) continue;
       const list = byCol.get(tn.colIdx) ?? [];
-      list.push(anchor);
+      list.push({ node: tn, anchor });
       byCol.set(tn.colIdx, list);
     }
-    for (const [colIdx, anchors] of byCol.entries()) {
+    for (const [colIdx, items] of byCol.entries()) {
       const spineX = getSpineXForColumn(colIdx);
-      const maxY = Math.max(...anchors.map((a) => a.y));
-      segments.push({
-        x1: spineX,
-        y1: contTopY,
-        x2: spineX,
-        y2: maxY,
-        kind: 'top_continuation',
-      });
-      for (const a of anchors) {
+      const firstParentChildY = minParentChildYBySpineX.get(spineKey(spineX));
+      const verticalTopItems: Array<{
+        node: HorizontalDiaoxianNode;
+        anchor: DiaoxianNodeAnchor;
+      }> = [];
+      const isolatedStubItems: Array<{
+        node: HorizontalDiaoxianNode;
+        anchor: DiaoxianNodeAnchor;
+      }> = [];
+
+      for (const item of items) {
+        const isGap = Boolean(item.node.person.isGenerationGapContinuation);
+        const crossesInPageFamily =
+          firstParentChildY !== undefined && item.anchor.y >= firstParentChildY;
+        if (isGap || crossesInPageFamily) {
+          isolatedStubItems.push(item);
+        } else {
+          verticalTopItems.push(item);
+        }
+      }
+
+      if (verticalTopItems.length > 0) {
+        const maxY = Math.max(...verticalTopItems.map((it) => it.anchor.y));
         segments.push({
           x1: spineX,
-          y1: a.y,
-          x2: a.dotX,
-          y2: a.y,
+          y1: contTopY,
+          x2: spineX,
+          y2: maxY,
           kind: 'top_continuation',
         });
+        for (const { anchor: a } of verticalTopItems) {
+          segments.push({
+            x1: spineX,
+            y1: a.y,
+            x2: a.dotX,
+            y2: a.y,
+            kind: 'top_continuation',
+          });
+        }
+      }
+
+      for (const { node, anchor } of isolatedStubItems) {
+        const stubStartX = getAnchorStubStartX
+          ? getAnchorStubStartX(node, anchor)
+          : spineX;
+        if (anchor.dotX - stubStartX >= minAnchorStubLength) {
+          segments.push({
+            x1: stubStartX,
+            y1: anchor.y,
+            x2: anchor.dotX,
+            y2: anchor.y,
+            kind: 'anchor_stub',
+          });
+          emittedStubNodeIds.add(node.person.id);
+        }
       }
     }
   }
@@ -1407,7 +1484,12 @@ export function computeHorizontalDiaoxianConnectors(params: {
 
   if (anchorStubNodes.length > 0 && getAnchorStubStartX) {
     for (const node of anchorStubNodes) {
-      if (!node.person.continuationFromPageRef) continue;
+      if (
+        !node.person.continuationFromPageRef ||
+        emittedStubNodeIds.has(node.person.id)
+      ) {
+        continue;
+      }
       const anchor = getAnchor(node.person.id);
       if (!anchor) continue;
       const stubStartX = getAnchorStubStartX(node, anchor);

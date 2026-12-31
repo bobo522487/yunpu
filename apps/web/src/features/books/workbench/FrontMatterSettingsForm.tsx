@@ -232,7 +232,6 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   onChangeBgMode,
   onChangeBgImage,
   onChangeBgColor,
-  onChangePageDirection,
   onUploadFile,
   onFocusSpread,
 }) => {
@@ -314,26 +313,6 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
         : visiblePage === 'cover_inside'
           ? values.coverInsidePreset
           : values.backCoverInsidePreset;
-    const defaultTitleByPage: Record<FrontMatterBgPageKey, string> = {
-      cover: values.bookName || '封面封一',
-      cover_inside: '封面封二',
-      title_page: values.bookName || '扉页正面',
-      copyright: '扉页反面（牌记）',
-      back_cover_inside: '封底封三',
-      back_cover: '封底封四',
-    };
-    const isTitleEditable =
-      visiblePage === 'cover' || visiblePage === 'title_page';
-    const defaultDirection: BookWritingDirection =
-      visiblePage === 'cover' || visiblePage === 'title_page'
-        ? values.coverStyle === 'modern' || values.titleStyle === 'modern'
-          ? 'horizontal'
-          : 'vertical'
-        : 'horizontal';
-    const currentBgImage =
-      values.customPageBgModes[visiblePage] === 'custom'
-        ? values.customPageImages[visiblePage]
-        : undefined;
 
     return (
       <section
@@ -385,93 +364,11 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               );
             }
           }}
-          titleValue={defaultTitleByPage[visiblePage]}
-          titleReadOnly={!isTitleEditable}
-          onChangeTitle={
-            isTitleEditable
-              ? (next) => onChangeText({ bookName: next })
-              : undefined
-          }
-          onBlurTitle={isTitleEditable ? onFlushText : undefined}
-          extraPageRows={
-            visiblePage === 'cover' ? (
-              <>
-                <InspectorPropertyRow label="纹样">
-                  <FormSelect
-                    aria-label="封面纹样"
-                    disabled={disabled}
-                    value={values.coverPattern}
-                    options={COVER_PATTERN_OPTIONS.map((opt) => ({
-                      value: opt.id,
-                      label: opt.label,
-                    }))}
-                    onValueChange={(v) => {
-                      onFocusSpread('cover');
-                      onChangeStyle({ coverPattern: v as CoverPatternId }, true);
-                    }}
-                  />
-                </InspectorPropertyRow>
-                <InspectorPropertyRow label="题签">
-                  <InspectorSegmentedControl
-                    ariaLabel="封面题签样式"
-                    value={values.coverTitleSlipStyle}
-                    disabled={disabled}
-                    options={COVER_TITLE_SLIP_OPTIONS.map((opt) => ({
-                      value: opt.id as CoverTitleSlipStyle,
-                      label: opt.label,
-                    }))}
-                    onChange={(next) => {
-                      onFocusSpread('cover');
-                      onChangeStyle(
-                        { coverTitleSlipStyle: next as CoverTitleSlipStyle },
-                        true,
-                      );
-                    }}
-                  />
-                </InspectorPropertyRow>
-              </>
-            ) : visiblePage === 'back_cover' ? (
-              <InspectorPropertyRow label="纹样">
-                <FormSelect
-                  aria-label="封底纹样"
-                  disabled={disabled}
-                  value={values.coverPattern}
-                  options={COVER_PATTERN_OPTIONS.map((opt) => ({
-                    value: opt.id,
-                    label: opt.label,
-                  }))}
-                  onValueChange={(v) => {
-                    onFocusSpread('back_cover');
-                    onChangeStyle({ coverPattern: v as CoverPatternId }, true);
-                  }}
-                />
-              </InspectorPropertyRow>
-            ) : undefined
-          }
-          directionValue={
-            values.customPageDirections?.[visiblePage] ?? defaultDirection
-          }
-          onChangeDirection={(dir) => {
-            onFocusSpread(spreadId);
-            onChangePageDirection?.(visiblePage, dir);
-          }}
           backgroundColor={values.customPageBackgroundColors?.[visiblePage]}
           onChangeBackgroundColor={(color) => {
             onFocusSpread(spreadId);
             onChangeBgColor?.(visiblePage, color);
           }}
-          backgroundImage={currentBgImage}
-          onChangeBackgroundImage={(url) => {
-            onFocusSpread(spreadId);
-            if (url) {
-              onChangeBgMode(visiblePage, 'custom');
-              onChangeBgImage(visiblePage, url);
-            } else {
-              onChangeBgMode(visiblePage, 'default');
-              onChangeBgImage(visiblePage, undefined);
-            }
-          }}
-          onUploadFile={(file) => onUploadFile(file, `${visiblePage}-bg`)}
         />
       </section>
     );

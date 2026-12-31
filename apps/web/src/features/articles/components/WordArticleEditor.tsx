@@ -1,34 +1,15 @@
-import React, {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useEditor } from '@tiptap/react';
 import { toast } from 'sonner';
-import { Maximize2, Minus, Plus } from 'lucide-react';
 import '../styles/puwen-prose.css';
 import {
-  extractArticleWritingModeOverride,
   resolveBookProseTypography,
   resolveDefaultArticleDirection,
-  type ArticleWritingModeOverride,
-  type MediaAssetDto,
 } from '@yunpu/shared';
 import { ArticleImageLibraryModal } from './ArticleImageLibraryModal';
-import { extractAssetFileName } from '../domain/articleAssetUtils';
-import {
-  ArticleContextMenu,
-  type ArticleContextMenuState,
-} from './ArticleContextMenu';
+import { ArticleContextMenu } from './ArticleContextMenu';
+import { ArticleZoomPill } from './ArticleZoomPill';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
-import {
-  convertEditorChineseScript,
-  type ChineseScriptTarget,
-} from '../domain/chineseScript';
 import { WordToolbar } from './WordToolbar';
 import {
   ArticleHeaderControls,
@@ -38,7 +19,6 @@ import { FlowArticleStage } from './FlowArticleStage';
 import { WordEditorStage } from './WordEditorStage';
 import { ArticleOutlineSidebar } from './ArticleOutlineSidebar';
 import { ArticlePageSetupDialog } from './ArticlePageSetupDialog';
-import { useWordPaginationSync } from './useWordPaginationSync';
 import {
   buildArticlePrintPageCss,
   resolveEffectiveArticlePageSetup,
@@ -48,40 +28,33 @@ import {
   type ArticlePageSetup,
 } from '../domain/articlePageSetup';
 import type { ArticleDocument } from '../types';
-import { createArticleExtensions } from '../extensions/createArticleExtensions';
-import { createPersonMentionView } from './personMentionViewRegistry';
-import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { useArticleStore } from '../../../store/useArticleStore';
-import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { useProjectMembersQuery } from '../../dashboard/queries';
 import { useAuthStore } from '../../auth/useAuthStore';
-import { articleAssetUrl } from '../api';
-import { useArticleActions } from '../queries';
-import {
-  extractArticleMetrics,
-  persistableContentJson,
-} from '../domain/articleContentCodec';
+import { extractArticleMetrics } from '../domain/articleContentCodec';
 import {
   downloadArticleHtml,
   downloadArticleMarkdown,
 } from '../domain/articleExport';
-import {
-  ensureArticleWebfontsLoaded,
-  stripInlineTypographyStyles,
-} from '../domain/articleFormatting';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
 import {
   getArticleSheetSpecKey,
   resolveArticleSheetSpec,
 } from '../domain/articleBookLayout';
 import {
-  isEditorComposing,
-  shouldSyncExternalArticleContent,
-} from '../domain/imeGuard';
+  useArticleEditorSession,
+  type ArticleEditorZoomConfig,
+} from '../hooks/useArticleEditorSession';
 
 const FONT_PRESET_KEY = 'yunpu:article-editor-font-preset';
 const OUTLINE_OPEN_KEY = 'yunpu:article-outline-open';
+
+const STANDALONE_ZOOM_CONFIG: ArticleEditorZoomConfig = {
+  defaultZoom: 1,
+  minZoom: 0.5,
+  maxZoom: 2,
+};
 
 function formatReadableTimestamp(raw?: string): string {
   if (!raw) return '';
@@ -128,34 +101,6 @@ interface WordArticleEditorProps {
   ) => void;
 }
 
-function flattenMentionCandidates(
-  projectId: string | undefined,
-  personsByChart: Record<string, Array<{ id: string; displayName: string }>>,
-  graphIndexByChart: Record<
-    string,
-    { projectionByPerson: ReadonlyMap<string, { generation: number }> }
-  >,
-): MentionCandidate[] {
-  if (!projectId) return [];
-  const prefix = `${projectId}::`;
-  const result: MentionCandidate[] = [];
-  for (const [key, persons] of Object.entries(personsByChart)) {
-    if (!key.startsWith(prefix)) continue;
-    const chartId = key.slice(prefix.length);
-    const projectionByPerson = graphIndexByChart[key]?.projectionByPerson;
-    for (const person of persons) {
-      const gen = projectionByPerson?.get(person.id)?.generation;
-      result.push({
-        personId: person.id,
-        chartId,
-        name: person.displayName || '未命名',
-        generation: typeof gen === 'number' ? gen + 1 : 1,
-      });
-    }
-  }
-  return result;
-}
-
 export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   article,
   bookName,
@@ -173,19 +118,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const setViewMode = useArticleStore((s) => s.setViewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
   const isPreview = readOnly || viewMode === 'preview';
-
-  const [writingModeOverride, setWritingModeOverride] =
-    useState<ArticleWritingModeOverride>(() =>
-      extractArticleWritingModeOverride(article.contentJson),
-    );
-  const writingModeOverrideRef =
-    useRef<ArticleWritingModeOverride>(writingModeOverride);
-  writingModeOverrideRef.current = writingModeOverride;
+  const activeProjectId = useProjectId();
 
   const inheritedWritingMode: ArticleWritingMode =
     resolveDefaultArticleDirection(bookLayout);
-  const effectiveWritingMode: ArticleWritingMode =
-    writingModeOverride ?? inheritedWritingMode;
 
   const [pageSetup, setPageSetup] = useState<ArticlePageSetup>(() =>
     resolveEffectiveArticlePageSetup(
@@ -215,15 +151,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     });
   }, []);
 
-  const [zoom, setZoom] = useState(1);
-  const [paginatedPageCount, setPaginatedPageCount] = useState(1);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [selectionTick, setSelectionTick] = useState(0);
-  const [isSaving, setIsSaving] = useState(false);
-  const [contextMenu, setContextMenu] =
-    useState<ArticleContextMenuState | null>(null);
-  const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
-
   const [fontPreset, setFontPreset] = useState<FlowEditorFontPreset>(() => {
     try {
       const saved = window.localStorage.getItem(FONT_PRESET_KEY);
@@ -245,47 +172,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     }
   }, []);
 
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const hasPendingSaveRef = useRef(false);
-  const activeProjectId = useProjectId();
-  const activeProjectIdRef = useRef(activeProjectId ?? '');
-  activeProjectIdRef.current = activeProjectId ?? '';
-  const activeScopeKey = `${activeProjectId || ''}::${article.id}`;
-  const activeScopeKeyRef = useRef(activeScopeKey);
-  const activeArticleIdRef = useRef(article.id);
-  const lastSyncedExternalRef = useRef<{
-    scopeKey: string;
-    contentJson: unknown;
-  }>({
-    scopeKey: activeScopeKey,
-    contentJson: article.contentJson,
-  });
-  const isSyncingContentRef = useRef(false);
-  const isEditorComposingRef = useRef(false);
-  const pendingUpdateAfterCompositionRef = useRef(false);
-  const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
-
-  const { personsByChart, graphIndexByChart } = useProjectLineageSnapshot(
-    activeProjectId ?? '',
-  );
-  const {
-    noteArticleEdit,
-    flushArticleEdit,
-    hasPendingArticleEdit,
-  } = useArticleActions(activeProjectId ?? '');
-  const noteArticleEditRef = useRef(noteArticleEdit);
-  noteArticleEditRef.current = noteArticleEdit;
-  const flushArticleEditRef = useRef(flushArticleEdit);
-  flushArticleEditRef.current = flushArticleEdit;
-
-  const mentionPeopleRef = useRef<MentionCandidate[]>([]);
-  mentionPeopleRef.current = flattenMentionCandidates(
-    activeProjectId,
-    personsByChart,
-    graphIndexByChart,
-  );
-
   // Book sheet spec is used strictly for Preview/PDF slice export & default line height
   const bookSheetSpec = useMemo(
     () => resolveArticleSheetSpec(bookLayout),
@@ -304,244 +190,63 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const isPagesMode = pageSetup.mode === 'pages';
 
-  const extensions = useMemo(() => {
-    return createArticleExtensions({
-      withFigureView: true,
-      withPagination: isPagesMode,
-      sheetSpec: standaloneSheetSpec,
-      getProjectId: () => activeProjectIdRef.current,
-      getPeople: () => mentionPeopleRef.current,
-      onOpenImageLibrary: () => setImageLibraryOpen(true),
-      mentionView: createPersonMentionView(() =>
-        mentionPeopleRef.current.map((p) => ({
-          id: p.personId,
-          name: p.name,
-        })),
-      ),
-    });
-    // Rebuild cleanly when pages/pageless mode or standalone sheet geometry changes (ADR-0219 / ADR-0220)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPagesMode, standaloneSheetSpecKey]);
-
-  const initialEditorContent =
-    editorInstanceRef.current &&
-    !editorInstanceRef.current.isDestroyed &&
-    activeScopeKeyRef.current === activeScopeKey
-      ? editorInstanceRef.current.getJSON()
-      : (article.contentJson ?? {
-          type: 'doc',
-          content: [{ type: 'paragraph' }],
-        });
-
-  const editor = useEditor(
-    {
-      extensions,
-      content: initialEditorContent,
-      editable: !isPreview,
-      editorProps: {
-        attributes: {
-          class: isPagesMode
-            ? 'article-word-prose min-h-[820px]'
-            : 'min-h-[52vh] outline-none',
-        },
-        transformPastedHTML: (html) => stripInlineTypographyStyles(html),
-        handleDOMEvents: {
-          compositionstart: () => {
-            isEditorComposingRef.current = true;
-            return false;
-          },
-          compositionend: () => {
-            isEditorComposingRef.current = false;
-            requestAnimationFrame(() => {
-              const ed = editorInstanceRef.current;
-              if (!ed || ed.isDestroyed) return;
-              if (pendingUpdateAfterCompositionRef.current) {
-                pendingUpdateAfterCompositionRef.current = false;
-                if (!isSyncingContentRef.current) {
-                  hasPendingSaveRef.current = true;
-                  setIsSaving(true);
-                  noteArticleEditRef.current(
-                    activeArticleIdRef.current,
-                    () => ed.getJSON(),
-                    () => {
-                      hasPendingSaveRef.current = false;
-                      setIsSaving(false);
-                    },
-                  );
-                }
-              }
-              setSelectionTick((tick) => tick + 1);
-            });
-            return false;
-          },
-        },
-      },
-      onUpdate: ({ editor: ed }) => {
-        if (isSyncingContentRef.current || readOnly) return;
-        if (isEditorComposing(ed, isEditorComposingRef.current)) {
-          pendingUpdateAfterCompositionRef.current = true;
-          return;
-        }
-        hasPendingSaveRef.current = true;
-        setIsSaving(true);
-        noteArticleEditRef.current(
-          activeArticleIdRef.current,
-          () => ed.getJSON(),
-          () => {
-            hasPendingSaveRef.current = false;
-            setIsSaving(false);
-          },
-        );
-      },
-      onSelectionUpdate: ({ editor: ed }) => {
-        if (isEditorComposing(ed, isEditorComposingRef.current)) return;
-        setSelectionTick((tick) => tick + 1);
-      },
-      onTransaction: ({ editor: ed, transaction }) => {
-        if (isEditorComposing(ed, isEditorComposingRef.current)) return;
-        if (
-          !transaction.docChanged &&
-          !transaction.selectionSet &&
-          !transaction.storedMarksSet
-        ) {
-          return;
-        }
-        setSelectionTick((tick) => tick + 1);
-      },
-    },
-    [extensions],
-  );
-  editorInstanceRef.current = editor;
-
-  // Ensure .article-word-prose class tracks pages vs pageless mode cleanly (ADR-0219 guardrail)
-  useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    if (!isPagesMode) {
-      editor.view.dom.classList.remove('article-word-prose', 'is-vertical');
-    } else {
-      editor.view.dom.classList.add('article-word-prose');
-    }
-  }, [editor, isPagesMode]);
-
-  useWordPaginationSync({
-    editor: isPagesMode ? editor : null,
-    articleId: article.id,
-    writingMode: effectiveWritingMode,
-    setPaginatedPageCount,
-    setCurrentPage,
-    sheetSpec: standaloneSheetSpec,
-  });
-
-  // Switch document content & pageSetup cleanly when user switches article OR project
-  useLayoutEffect(() => {
-    if (!editor) return;
-    if (activeScopeKeyRef.current !== activeScopeKey) {
-      flushArticleEditRef.current();
-      activeArticleIdRef.current = article.id;
-      activeScopeKeyRef.current = activeScopeKey;
-      lastSyncedExternalRef.current = {
-        scopeKey: activeScopeKey,
-        contentJson: article.contentJson,
-      };
-      isSyncingContentRef.current = true;
-      const content = article.contentJson ?? {
-        type: 'doc',
-        content: [{ type: 'paragraph' }],
-      };
-      editor.commands.setContent(content, false);
-      isSyncingContentRef.current = false;
-      hasPendingSaveRef.current = false;
-      setIsSaving(false);
-      setCurrentPage(1);
+  const syncPageSetupFromContent = useCallback(
+    (contentJson: ArticleDocument['contentJson']) => {
       setPageSetup(
         resolveEffectiveArticlePageSetup(
-          article.contentJson,
+          contentJson,
           typeof window !== 'undefined' ? window.localStorage : null,
         ),
       );
-    }
-  }, [activeScopeKey, article.id, article.contentJson, editor]);
+    },
+    [],
+  );
 
-  // Reload editor when store content changes externally (e.g. revision restore) without switching article
-  useEffect(() => {
-    if (!editor) return;
-    if (activeScopeKeyRef.current !== activeScopeKey) return;
-    if (!article.contentJson) return;
-    if (
-      lastSyncedExternalRef.current.scopeKey === activeScopeKey &&
-      lastSyncedExternalRef.current.contentJson === article.contentJson
-    ) {
-      return;
-    }
-
-    const editorJson = persistableContentJson(editor.getJSON());
-    if (
-      !shouldSyncExternalArticleContent({
-        hasPendingEdit:
-          hasPendingSaveRef.current || hasPendingArticleEdit(article.id),
-        isComposing: isEditorComposing(editor, isEditorComposingRef.current),
-        editorJson,
-        externalJson: article.contentJson,
-      })
-    ) {
-      return;
-    }
-
-    lastSyncedExternalRef.current = {
-      scopeKey: activeScopeKey,
-      contentJson: article.contentJson,
-    };
-    isSyncingContentRef.current = true;
-    editor.commands.setContent(article.contentJson, false);
-    isSyncingContentRef.current = false;
-    hasPendingSaveRef.current = false;
-    setIsSaving(false);
-    setPageSetup(
-      resolveEffectiveArticlePageSetup(
-        article.contentJson,
-        typeof window !== 'undefined' ? window.localStorage : null,
-      ),
-    );
-  }, [
-    activeScopeKey,
-    article.contentJson,
-    article.id,
+  const {
     editor,
-    hasPendingArticleEdit,
-  ]);
-
-  useEffect(() => {
-    if (!editor) return;
-    editor.setEditable(!isPreview);
-  }, [editor, isPreview]);
-
-  useEffect(() => {
-    if (!editor) return;
-    if (isEditorComposing(editor, isEditorComposingRef.current)) return;
-    const tr = editor.state.tr.setMeta('personMentionRefresh', Date.now());
-    tr.setMeta('addToHistory', false);
-    editor.view.dispatch(tr);
-  }, [editor, personsByChart]);
+    scrollContainerRef,
+    stageRef,
+    writingModeOverride,
+    effectiveWritingMode,
+    zoom,
+    setZoom,
+    paginatedPageCount,
+    currentPage,
+    selectionTick,
+    isSaving,
+    contextMenu,
+    setContextMenu,
+    imageLibraryOpen,
+    setImageLibraryOpen,
+    flushPendingEdits,
+    flushIfPending,
+    handleCanvasScroll,
+    handleFitWidth,
+    handleResetZoom,
+    handleChangeWritingModeOverride,
+    handleConvertScript,
+    handleInsertLibraryAssets,
+  } = useArticleEditorSession({
+    projectId: activeProjectId,
+    article,
+    isPagesMode,
+    sheetSpec: standaloneSheetSpec,
+    sheetSpecKey: standaloneSheetSpecKey,
+    inheritedWritingMode,
+    readOnly,
+    isPreview,
+    zoomConfig: STANDALONE_ZOOM_CONFIG,
+    onArticleScopeSwitched: () => syncPageSetupFromContent(article.contentJson),
+    onExternalContentSynced: syncPageSetupFromContent,
+  });
 
   useEffect(() => {
     const onBeforeUnload = () => {
-      if (hasPendingSaveRef.current) {
-        flushArticleEditRef.current();
-      }
+      flushIfPending();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, []);
-
-  useEffect(() => {
-    ensureArticleWebfontsLoaded();
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      flushArticleEditRef.current();
-    };
-  }, []);
+  }, [flushIfPending]);
 
   const persistPageSetup = useCallback(
     (next: ArticlePageSetup) => {
@@ -578,53 +283,19 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     persistPageSetup(next);
   }, [pageSetup, persistPageSetup]);
 
-  const handleCanvasScroll = useCallback(() => {
-    if (!isPagesMode) return;
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const stride =
-      (standaloneSheetSpec.pageHeight + standaloneSheetSpec.pageGap) * zoom;
-    if (stride <= 0) return;
-    const nextPage = Math.max(
-      1,
-      Math.min(
-        paginatedPageCount,
-        Math.floor((container.scrollTop + stride * 0.35) / stride) + 1,
-      ),
-    );
-    setCurrentPage(nextPage);
-  }, [
-    isPagesMode,
-    standaloneSheetSpec.pageHeight,
-    standaloneSheetSpec.pageGap,
-    zoom,
-    paginatedPageCount,
-  ]);
-
-  const handleFitWidth = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const available = Math.max(240, container.clientWidth - 64);
-    const nextZoom = Math.min(
-      2,
-      Math.max(0.5, Number((available / standaloneSheetSpec.pageWidth).toFixed(2))),
-    );
-    setZoom(nextZoom);
-  }, [standaloneSheetSpec.pageWidth]);
-
   const handleEnterPreview = useCallback(() => {
-    flushArticleEditRef.current();
+    flushPendingEdits();
     setViewMode('preview');
-  }, [setViewMode]);
+  }, [flushPendingEdits, setViewMode]);
 
   const handleExitPreview = useCallback(() => {
     setViewMode('edit');
   }, [setViewMode]);
 
   const handlePrint = useCallback(() => {
-    flushArticleEditRef.current();
+    flushPendingEdits();
     window.print();
-  }, []);
+  }, [flushPendingEdits]);
 
   useEffect(() => {
     return () => {
@@ -660,18 +331,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   useEffect(() => {
     if (isPreview) {
-      flushArticleEditRef.current();
+      flushPendingEdits();
     }
-  }, [isPreview]);
-
-  useEffect(() => {
-    const nextOverride = extractArticleWritingModeOverride(article.contentJson);
-    setWritingModeOverride(nextOverride);
-  }, [
-    article.id,
-    article.contentJson?.attrs?.writingMode,
-    article.contentJson?.attrs?.writingModeOverride,
-  ]);
+  }, [isPreview, flushPendingEdits]);
 
   const liveWordCount = useMemo(() => {
     void selectionTick;
@@ -706,61 +368,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [article.updatedAt],
   );
 
-  const handleChangeWritingModeOverride = useCallback(
-    (nextOverride: ArticleWritingModeOverride) => {
-      if (nextOverride === writingModeOverrideRef.current) return;
-      setWritingModeOverride(nextOverride);
-      writingModeOverrideRef.current = nextOverride;
-      if (editor && !editor.isDestroyed) {
-        editor.commands.setWritingModeOverride(nextOverride);
-      }
-    },
-    [editor],
-  );
-
-  const handleConvertScript = useCallback(
-    (target: ChineseScriptTarget) => {
-      if (!editor || isPreview) return;
-      convertEditorChineseScript(editor, target);
-    },
-    [editor, isPreview],
-  );
-
-  const handleInsertLibraryAssets = useCallback(
-    (selectedAssets: MediaAssetDto[]) => {
-      if (
-        !activeProjectId ||
-        !editor ||
-        isPreview ||
-        selectedAssets.length === 0
-      ) {
-        return;
-      }
-      const imageNodes = selectedAssets.map((asset) => {
-        const fileName = extractAssetFileName(asset.objectKey);
-        const label = asset.title || fileName;
-        return {
-          type: 'imagePlus',
-          attrs: {
-            assetId: fileName,
-            src: articleAssetUrl(activeProjectId, fileName),
-            alt: label,
-            caption: '',
-            width: '60%',
-            alignment: 'center',
-          },
-        };
-      });
-      const atDocEnd =
-        editor.state.selection.to >= editor.state.doc.content.size - 2;
-      const nodesToInsert = atDocEnd
-        ? [...imageNodes, { type: 'paragraph' }]
-        : imageNodes;
-      editor.chain().focus().insertContent(nodesToInsert).run();
-    },
-    [activeProjectId, editor, isPreview],
-  );
-
   const handleExportMarkdown = useCallback(() => {
     downloadArticleMarkdown({
       title: article.title || '未命名谱文',
@@ -769,7 +376,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       contentJson: editor ? editor.getJSON() : article.contentJson,
     });
     toast.success('已导出 Markdown 文档');
-  }, [article.title, article.subtitle, article.author, article.contentJson, editor]);
+  }, [
+    article.title,
+    article.subtitle,
+    article.author,
+    article.contentJson,
+    editor,
+  ]);
 
   const handleExportHtml = useCallback(() => {
     downloadArticleHtml({
@@ -878,58 +491,20 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
               onCanvasScroll={handleCanvasScroll}
             />
 
-            {/* Bottom-right lightweight zoom & page indicator pill (pages mode only) */}
-            <div
-              data-no-print="true"
-              data-testid="article-pages-zoom-pill"
-              className={`absolute bottom-4 z-20 flex items-center gap-1 rounded-full border border-border bg-white/95 dark:bg-card/95 px-2 py-1 text-[11.5px] shadow-[var(--shadow-popover)] backdrop-blur-xs select-none transition-[right] duration-150 ${
-                outlineOpen ? 'right-[256px]' : 'right-4'
-              }`}
-            >
-              <span className="px-1.5 text-muted-foreground tabular-nums">
-                {currentPage} / {paginatedPageCount}
-              </span>
-              <div className="h-3.5 w-px bg-border" aria-hidden="true" />
-              <button
-                type="button"
-                aria-label="缩小"
-                title="缩小"
-                onClick={() =>
-                  setZoom((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))))
-                }
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-              >
-                <Minus size={12.5} />
-              </button>
-              <button
-                type="button"
-                title="恢复 100%"
-                onClick={() => setZoom(1)}
-                className="min-w-[40px] cursor-pointer text-center font-medium tabular-nums text-foreground hover:text-primary"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <button
-                type="button"
-                aria-label="放大"
-                title="放大"
-                onClick={() =>
-                  setZoom((z) => Math.min(2, Number((z + 0.1).toFixed(2))))
-                }
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-              >
-                <Plus size={12.5} />
-              </button>
-              <button
-                type="button"
-                aria-label="适合宽度"
-                title="适合宽度"
-                onClick={handleFitWidth}
-                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground"
-              >
-                <Maximize2 size={12} />
-              </button>
-            </div>
+            <ArticleZoomPill
+              zoom={zoom}
+              minZoom={STANDALONE_ZOOM_CONFIG.minZoom}
+              maxZoom={STANDALONE_ZOOM_CONFIG.maxZoom}
+              resetTitle="恢复 100%"
+              outlineOpen={outlineOpen}
+              pageIndicator={{
+                currentPage,
+                pageCount: paginatedPageCount,
+              }}
+              onChangeZoom={setZoom}
+              onResetZoom={handleResetZoom}
+              onFitWidth={handleFitWidth}
+            />
           </div>
         ) : (
           <FlowArticleStage

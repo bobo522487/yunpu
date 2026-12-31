@@ -48,10 +48,25 @@ function makeEventDto(
   };
 }
 
+const CREATE_EVENT_CTX: EventEditContext = {
+  mode: 'create',
+  scope: 'personal',
+  sourceKind: 'custom_event',
+  targetPersonId: 'p-1',
+  canDelete: false,
+  initialEvent: {
+    type: '',
+    structuredDate: null,
+    place: null,
+    structuredPlace: null,
+    description: '',
+  },
+};
+
 describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
-  it('分区标题为「生平事件」：在世仅展示未录入的出生占位，已故展示出生/去世/安葬占位并可点击触发', async () => {
+  it('在世状态分区标题为「生平事件」，仅展示未录入的出生占位并隐藏去世/安葬', async () => {
     const onCreateLifecycle = vi.fn();
-    const livingScreen = await render(
+    const screen = await render(
       <PersonEventsSection
         events={[]}
         isLiving={true}
@@ -63,23 +78,23 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
     );
 
     await expect
-      .element(livingScreen.getByTestId('section-events'))
+      .element(screen.getByTestId('section-events'))
       .toHaveTextContent('生平事件');
+    await expect.element(screen.getByTestId('event-slot-birth')).toBeVisible();
     await expect
-      .element(livingScreen.getByTestId('event-slot-birth'))
-      .toBeVisible();
-    await expect
-      .element(livingScreen.getByTestId('event-slot-death'))
+      .element(screen.getByTestId('event-slot-death'))
       .not.toBeInTheDocument();
     await expect
-      .element(livingScreen.getByTestId('event-slot-burial'))
+      .element(screen.getByTestId('event-slot-burial'))
       .not.toBeInTheDocument();
 
-    await userEvent.click(livingScreen.getByTestId('event-slot-birth'));
+    await userEvent.click(screen.getByTestId('event-slot-birth'));
     expect(onCreateLifecycle).toHaveBeenCalledWith('birth');
+  });
 
+  it('已故状态展示未录入的出生/去世/安葬占位并可点击触发添加', async () => {
     const onCreateDeceased = vi.fn();
-    const deceasedScreen = await render(
+    const screen = await render(
       <PersonEventsSection
         events={[]}
         isLiving={false}
@@ -90,40 +105,19 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
       />,
     );
 
-    await expect
-      .element(deceasedScreen.getByTestId('event-slot-birth'))
-      .toBeVisible();
-    await expect
-      .element(deceasedScreen.getByTestId('event-slot-death'))
-      .toBeVisible();
-    await expect
-      .element(deceasedScreen.getByTestId('event-slot-burial'))
-      .toBeVisible();
+    await expect.element(screen.getByTestId('event-slot-birth')).toBeVisible();
+    await expect.element(screen.getByTestId('event-slot-death')).toBeVisible();
+    await expect.element(screen.getByTestId('event-slot-burial')).toBeVisible();
 
-    await userEvent.click(deceasedScreen.getByTestId('event-slot-burial'));
+    await userEvent.click(screen.getByTestId('event-slot-burial'));
     expect(onCreateDeceased).toHaveBeenCalledWith('burial');
   });
 
-  it('新增态在世隐藏去世/安葬，已故禁用已存在的生/卒/葬而保留迁葬可选', async () => {
-    const createCtx: EventEditContext = {
-      mode: 'create',
-      scope: 'personal',
-      sourceKind: 'custom_event',
-      targetPersonId: 'p-1',
-      canDelete: false,
-      initialEvent: {
-        type: '',
-        structuredDate: null,
-        place: null,
-        structuredPlace: null,
-        description: '',
-      },
-    };
-
+  it('新增态在世隐藏去世/安葬，仅保留出生可选', async () => {
     const livingPerson = makePerson({ isLiving: true, events: [] });
-    const livingScreen = await render(
+    const screen = await render(
       <PersonEventSubView
-        context={createCtx}
+        context={CREATE_EVENT_CTX}
         personDisplayName="陈伯温"
         targetPerson={livingPerson}
         allPersons={[livingPerson]}
@@ -132,17 +126,19 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
       />,
     );
 
-    const livingTiles = livingScreen.getByTestId('event-group-tiles');
+    const tiles = screen.getByTestId('event-group-tiles');
     await expect
-      .element(livingTiles.getByRole('radio', { name: '出生' }))
+      .element(tiles.getByRole('radio', { name: '出生' }))
       .toBeEnabled();
     await expect
-      .element(livingTiles.getByRole('radio', { name: '去世' }))
+      .element(tiles.getByRole('radio', { name: '去世' }))
       .not.toBeInTheDocument();
     await expect
-      .element(livingTiles.getByRole('radio', { name: '安葬' }))
+      .element(tiles.getByRole('radio', { name: '安葬' }))
       .not.toBeInTheDocument();
+  });
 
+  it('新增态已故禁用已存在的生/卒/葬而保留迁葬可选', async () => {
     const deceasedPerson = makePerson({
       isLiving: false,
       events: [
@@ -151,9 +147,9 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
         makeEventDto({ id: 'ev-bur', type: 'burial' }),
       ],
     });
-    const deceasedScreen = await render(
+    const screen = await render(
       <PersonEventSubView
-        context={createCtx}
+        context={CREATE_EVENT_CTX}
         personDisplayName="陈伯温"
         targetPerson={deceasedPerson}
         allPersons={[deceasedPerson]}
@@ -162,18 +158,18 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
       />,
     );
 
-    const deceasedTiles = deceasedScreen.getByTestId('event-group-tiles');
+    const tiles = screen.getByTestId('event-group-tiles');
     await expect
-      .element(deceasedTiles.getByRole('radio', { name: '出生' }))
+      .element(tiles.getByRole('radio', { name: '出生' }))
       .toBeDisabled();
     await expect
-      .element(deceasedTiles.getByRole('radio', { name: '去世' }))
+      .element(tiles.getByRole('radio', { name: '去世' }))
       .toBeDisabled();
     await expect
-      .element(deceasedTiles.getByRole('radio', { name: '安葬' }))
+      .element(tiles.getByRole('radio', { name: '安葬' }))
       .toBeDisabled();
     await expect
-      .element(deceasedTiles.getByRole('radio', { name: '迁葬' }))
+      .element(tiles.getByRole('radio', { name: '迁葬' }))
       .toBeEnabled();
   });
 

@@ -358,7 +358,7 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
     assert.equal(result.totalCount, 3);
   });
 
-  test('filters burial records from non-vital events while preserving reburial (ADR-0227)', () => {
+  test('filters burial records from non-vital events while preserving reburial (ADR-0228)', () => {
     const result = buildPersonDetailSections({
       aliases: [],
       personalEvents: [

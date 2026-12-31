@@ -37,7 +37,7 @@ function makePerson(overrides: Partial<PersonDto> = {}): PersonDto {
   } as PersonDto;
 }
 
-describe('PersonVitalsSection (ADR-0227)', () => {
+describe('PersonVitalsSection (ADR-0228)', () => {
   it('shows merged 姓名 by default, hides 字辈, and only offers 男/女 gender options', async () => {
     const { container } = await render(
       <PersonVitalsSection
@@ -93,9 +93,10 @@ describe('PersonVitalsSection (ADR-0227)', () => {
     await userEvent.click(getByTestId('vital-name-display'));
     const surnameInput = getByTestId('vital-input-surname');
     const nameInput = getByTestId('vital-input-name');
+    await expect.element(surnameInput).toBeVisible();
+    await expect.element(nameInput).toBeVisible();
 
-    await userEvent.clear(surnameInput);
-    await userEvent.type(surnameInput, '林');
+    await userEvent.fill(surnameInput, '林');
     await userEvent.click(nameInput);
 
     expect(
@@ -103,10 +104,10 @@ describe('PersonVitalsSection (ADR-0227)', () => {
     ).not.toBeNull();
     expect(onSave).not.toHaveBeenCalled();
 
-    await userEvent.clear(nameInput);
-    await userEvent.type(nameInput, '志远{Enter}');
+    await userEvent.fill(nameInput, '志远');
+    await userEvent.keyboard('{Enter}');
 
-    expect(onSave).toHaveBeenCalledTimes(1);
+    await expect.poll(() => onSave.mock.calls.length).toBe(1);
     const mutation = onSave.mock.calls[0]?.[0];
     expect(mutation?.person?.surname).toBe('林');
     expect(mutation?.person?.generationWord).toBeUndefined();
@@ -123,8 +124,9 @@ describe('PersonVitalsSection (ADR-0227)', () => {
 
     await userEvent.click(getByTestId('vital-name-display'));
     const nameInput = getByTestId('vital-input-name');
-    await userEvent.clear(nameInput);
-    await userEvent.type(nameInput, '改名{Escape}');
+    await expect.element(nameInput).toBeVisible();
+    await userEvent.fill(nameInput, '改名');
+    await userEvent.keyboard('{Escape}');
 
     expect(onSave).not.toHaveBeenCalled();
     expect(
@@ -133,7 +135,7 @@ describe('PersonVitalsSection (ADR-0227)', () => {
   });
 });
 
-describe('PersonEventsSection (ADR-0227)', () => {
+describe('PersonEventsSection (ADR-0228)', () => {
   it('renders title 生平事件 and only shows 出生 slot when living', async () => {
     const { container } = await render(
       <PersonEventsSection
@@ -186,7 +188,7 @@ describe('PersonEventsSection (ADR-0227)', () => {
   });
 });
 
-describe('PersonEventSubView (ADR-0227)', () => {
+describe('PersonEventSubView (ADR-0228)', () => {
   it('hides category picker and shows readonly type when editing an event', async () => {
     const { container } = await render(
       <PersonEventSubView

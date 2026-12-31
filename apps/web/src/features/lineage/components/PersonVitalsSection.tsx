@@ -48,7 +48,7 @@ const LIVING_OPTIONS: ReadonlyArray<{ value: LivingStatus; label: string }> = [
 ];
 
 /**
- * NocoDB 风格「基本资料」扁平属性分组（ADR-0198 / ADR-0227）：
+ * NocoDB 风格「基本资料」扁平属性分组（ADR-0198 / ADR-0228）：
  * - 默认仅展示合并的「姓名」，点击后原地展开「姓氏」「名字」双输入框，失焦离开双框或回车保存并收起，Escape 回滚；
  * - 隐藏「字辈」字段（保留后端 schema、搜索、书稿与 GEDCOM 兼容）；
  * - 性别仅提供「男 / 女」选项，存量 unknown/other 呈未选中态不强行改写 DB；

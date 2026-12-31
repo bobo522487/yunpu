@@ -492,7 +492,7 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     expect(burialRes.status).toBe(200);
     version = (burialRes.data?.person as { version: number }).version;
 
-    // ADR-0227: API service 层保证 burial 单例唯一（返回 409），迁葬应使用独立的 reburial 类型
+    // ADR-0228: API service 层保证 burial 单例唯一（返回 409），迁葬应使用独立的 reburial 类型
     const dupBurial = await updatePersonAggregate(cookie, projectId, personId, {
       version,
       events: {

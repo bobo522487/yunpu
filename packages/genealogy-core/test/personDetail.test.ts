@@ -322,7 +322,7 @@ describe("genealogy-core personDetail", () => {
     ).toBe(true);
   });
 
-  it("filters singleton vital types and hides death/burial when living (ADR-0227)", () => {
+  it("filters singleton vital types and hides death/burial when living (ADR-0228)", () => {
     const livingGroups = buildCoreEventTypeGroups({
       mode: "create",
       isLiving: true,

@@ -1,11 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   composeBookLayoutConfig,
   createEmptyBookSections,
-  DEFAULT_FAMILY_LAYOUT,
-  extractFamilyLayoutConfig,
   type BookBorderStyle,
   type BookEulerChartMode,
   type BookGenerationTitleBorderStyle,
@@ -20,18 +17,11 @@ import {
   type ProjectRecord,
 } from '@yunpu/shared';
 import { cn } from '@/lib/utils';
-import { ApiError, errorMessage } from '../../../lib/api';
+import { errorMessage } from '../../../lib/api';
 import { Button } from '@/components/ui/button';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
-import { updateFamilyLayoutConfig } from '../../dashboard/api';
-import { classifyFamilyMutationError } from '../../dashboard/familyMutationError';
-import {
-  dashboardKeys,
-  invalidateVisibleProjects,
-  useFamilyLayoutConfigQuery,
-} from '../../dashboard/queries';
-import { invalidateBooksList } from '../../books/queries';
+import { useFamilyLayoutPersistence } from '../../dashboard/useFamilyLayoutPersistence';
 import { BookUnifiedReaderStage } from '../../books/components/BookUnifiedReaderStage';
 import { GenerationTitlePlaque } from '../../books/components/GenerationTitlePlaque';
 import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
@@ -55,7 +45,6 @@ import {
 } from '../../books/domain/bookLayoutPresets';
 import { getAllowedPaperSizesForBinding } from '../../books/workbench/bookStyleWorkbenchModel';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../../books/types';
-import { useAutoSaveQueue } from '../hooks/useAutoSaveQueue';
 import { SettingsThreeColumnShell } from './SettingsThreeColumnShell';
 
 export interface FamilyPresetStyleSectionProps {
@@ -161,43 +150,21 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
   onRefreshProject,
 }) => {
   const projectId = project.id;
-  const queryClient = useQueryClient();
-  const layoutQuery = useFamilyLayoutConfigQuery(projectId);
-  const layoutRecord = layoutQuery.data;
+  const {
+    layoutQuery,
+    layoutRecord,
+    currentLayout,
+    saveError: visibleSaveError,
+    autoSaveStatus,
+    scheduleSave,
+    refresh,
+  } = useFamilyLayoutPersistence({
+    projectId,
+    canEdit,
+  });
 
-  const [saveError, setSaveError] = useState<{
-    projectId: string;
-    message: string;
-    canRefresh: boolean;
-  } | null>(null);
-  const visibleSaveError =
-    saveError && saveError.projectId === projectId ? saveError : null;
-  const [draftState, setDraftState] = useState<{
-    projectId: string;
-    layout: FamilyLayoutConfigInput;
-  } | null>(null);
   const [previewTab, setPreviewTab] = useState<PreviewTabKey>('lineage_tree');
   const [targetPageSeq, setTargetPageSeq] = useState(0);
-
-  const layoutVersionRef = useRef<number>(layoutRecord?.version ?? 1);
-  useEffect(() => {
-    if (layoutRecord?.version !== undefined) {
-      layoutVersionRef.current = layoutRecord.version;
-    }
-  }, [layoutRecord?.version]);
-
-  const serverLayout = useMemo<FamilyLayoutConfigInput>(
-    () =>
-      layoutRecord?.layoutConfig
-        ? extractFamilyLayoutConfig(layoutRecord.layoutConfig)
-        : { ...DEFAULT_FAMILY_LAYOUT },
-    [layoutRecord],
-  );
-
-  const currentLayout =
-    draftState && draftState.projectId === projectId
-      ? draftState.layout
-      : serverLayout;
 
   const familyLayoutRef = useRef(currentLayout);
   familyLayoutRef.current = currentLayout;
@@ -208,51 +175,6 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
     lastAutoAppliedRef.current = null;
     suppressedPresetGuardRef.current = null;
   }, [projectId]);
-
-  const persistLayout = useCallback(
-    async (nextLayout: FamilyLayoutConfigInput): Promise<boolean> => {
-      if (!canEdit || !layoutRecord) return true;
-      setSaveError(null);
-      try {
-        const updated = await updateFamilyLayoutConfig(projectId, {
-          version: layoutVersionRef.current,
-          layoutConfig: nextLayout,
-        });
-        layoutVersionRef.current = updated.version;
-        queryClient.setQueryData(
-          dashboardKeys.familyLayoutConfig(projectId),
-          updated,
-        );
-        setDraftState((prev) => (prev?.projectId === projectId ? null : prev));
-        void Promise.all([
-          invalidateBooksList(queryClient, projectId),
-          invalidateVisibleProjects(queryClient),
-          queryClient.invalidateQueries({
-            queryKey: dashboardKeys.project(projectId),
-          }),
-        ]);
-        return true;
-      } catch (err) {
-        const classified = classifyFamilyMutationError(
-          err instanceof ApiError ? err.code : undefined,
-          '家族体例设置已被他人修改，请刷新后重试',
-        );
-        setSaveError({
-          projectId,
-          message:
-            classified.kind === 'version_conflict'
-              ? classified.message
-              : errorMessage(err),
-          canRefresh: classified.kind === 'version_conflict',
-        });
-        return false;
-      }
-    },
-    [canEdit, layoutRecord, projectId, queryClient],
-  );
-
-  const autoSave = useAutoSaveQueue(persistLayout);
-  const scheduleAutoSave = autoSave.schedule;
 
   const activePresetId = resolveBookStylePresetId(currentLayout);
   const targetPresetId: BookStylePresetId = selectedPresetId ?? activePresetId;
@@ -277,8 +199,8 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
       familyLayoutRef.current,
       selectedPresetId,
     );
-    scheduleAutoSave(next, 0);
-  }, [projectId, selectedPresetId, canEdit, layoutRecord, scheduleAutoSave]);
+    scheduleSave(next, 0, { updateDraft: false });
+  }, [projectId, selectedPresetId, canEdit, layoutRecord, scheduleSave]);
 
   const effectivePreviewFamilyLayout = useMemo<FamilyLayoutConfigInput>(() => {
     if (resolveBookStylePresetId(currentLayout) === targetPresetId) {
@@ -303,23 +225,20 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
         targetPresetId,
         patch,
       );
-      setDraftState({ projectId, layout: next });
-      scheduleAutoSave(next, 0);
+      scheduleSave(next, 0);
     },
-    [canEdit, projectId, targetPresetId, scheduleAutoSave],
+    [canEdit, projectId, targetPresetId, scheduleSave],
   );
 
   const handleRefreshLatest = () => {
-    autoSave.cancel();
-    setDraftState(null);
-    lastAutoAppliedRef.current = null;
-    // 409 刷新后暂抑制对旧 URL preset 的自动回写，避免覆盖他人刚保存的远端体例
-    suppressedPresetGuardRef.current = selectedPresetId
-      ? `${projectId}:${selectedPresetId}`
-      : null;
-    setSaveError(null);
-    onRefreshProject();
-    void layoutQuery.refetch();
+    refresh(() => {
+      lastAutoAppliedRef.current = null;
+      // 409 刷新后暂抑制对旧 URL preset 的自动回写，避免覆盖他人刚保存的远端体例
+      suppressedPresetGuardRef.current = selectedPresetId
+        ? `${projectId}:${selectedPresetId}`
+        : null;
+      onRefreshProject();
+    });
   };
 
   const composedLayout = useMemo<BookLayoutConfig>(
@@ -404,7 +323,7 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
     if (!canEdit) {
       return <span className="text-[12px] text-muted-foreground">只读预览</span>;
     }
-    if (autoSave.status === 'saving') {
+    if (autoSaveStatus === 'saving') {
       return (
         <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
@@ -412,7 +331,7 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
         </span>
       );
     }
-    if (autoSave.status === 'saved' && !visibleSaveError) {
+    if (autoSaveStatus === 'saved' && !visibleSaveError) {
       return (
         <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground">
           <Check className="h-3.5 w-3.5 text-emerald-600" />

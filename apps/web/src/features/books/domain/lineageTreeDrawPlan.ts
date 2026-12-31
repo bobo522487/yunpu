@@ -80,18 +80,41 @@ export function computeVerticalNodeAnchorMetrics(params: {
   tierHeightPx: number;
   hasTopCaption: boolean;
   hasBottomCaption: boolean;
+  hasContinuationBack?: boolean;
+  continuationBackLength?: number;
+  hasParentContinuationName?: boolean;
+  hasKinshipNote?: boolean;
+  hasContinuationForward?: boolean;
+  continuationForwardLength?: number;
   nameLength: number;
   isFirstTierLarge: boolean;
 }): VerticalNodeAnchorMetrics {
   const topOffset = 2;
+  const contBackH = params.hasContinuationBack
+    ? Math.max(18, Math.ceil((params.continuationBackLength ?? 4) * 7.5 * 1.08))
+    : params.hasParentContinuationName
+      ? 9
+      : 0;
   const topCaptionH = params.hasTopCaption ? 12 : 0; // 10px line + 2px mb
   const dotSize = 6;
-  const dotCenterY = params.tierTopY + topOffset + topCaptionH + dotSize / 2;
+  const dotCenterY =
+    params.tierTopY + topOffset + contBackH + topCaptionH + dotSize / 2;
   const nameLinePx = (params.isFirstTierLarge ? 15 : 13) * 1.06;
   const nameH = Math.ceil(Math.max(1, params.nameLength) * nameLinePx);
+  const kinshipH = params.hasKinshipNote ? 12 : 0; // 2px mt + 9.5px line
   const bottomCaptionH = params.hasBottomCaption ? 12 : 0; // 2px mt + 10px line
+  const contFwdH = params.hasContinuationForward
+    ? Math.max(18, Math.ceil((params.continuationForwardLength ?? 4) * 7.5 * 1.08))
+    : 0;
   const rawBottomY =
-    dotCenterY + dotSize / 2 + 2 + nameH + bottomCaptionH + 2;
+    dotCenterY +
+    dotSize / 2 +
+    2 +
+    nameH +
+    kinshipH +
+    bottomCaptionH +
+    contFwdH +
+    2;
   const bottomY = Math.min(params.tierTopY + params.tierHeightPx - 2, rawBottomY);
   return { dotCenterY, bottomY };
 }
@@ -281,10 +304,23 @@ export function buildHorizontalLineageTreeDrawPlan(
       availableHeightPx: metrics.viewportHeight,
     });
     const rowStep = fit.stepPx;
-    const dotCyInRow = variant === 'style_1' ? 19 : 11;
     const textTopOffset = variant === 'style_1' ? 1 : 3;
     const width = colCount * metrics.colUnit;
     const height = Math.max(rowStep, totalRows * rowStep + 10);
+
+    const captionsById = new Map<string, DiaoxianNodeCaptions>();
+    for (const n of layoutNodes) {
+      captionsById.set(
+        n.person.id,
+        resolveDiaoxianNodeCaptions({
+          person: n.person,
+          direction: 'horizontal',
+          variant,
+          pageNumberStyle: input.pageNumberStyle,
+          showSpouse: input.showSpouse,
+        }),
+      );
+    }
 
     const computeRawDotCenterX = (colIdx: number, name: string) => {
       const colCenterX = colIdx * metrics.colUnit + metrics.colUnit / 2;
@@ -300,9 +336,14 @@ export function buildHorizontalLineageTreeDrawPlan(
 
     const anchors = new Map<string, DiaoxianNodeAnchor & { rightX: number }>();
     for (const n of layoutNodes) {
+      const captions = captionsById.get(n.person.id)!;
+      const aboveNamePx =
+        (captions.parentContinuationName ? 9 : 0) +
+        (captions.topCaption ? 10 : 0);
+      const dotY = n.rowIdx * rowStep + textTopOffset + aboveNamePx + 8;
       anchors.set(n.person.id, {
         dotX: computeRawDotCenterX(n.colIdx, n.person.name),
-        y: n.rowIdx * rowStep + dotCyInRow,
+        y: dotY,
         rightX: n.colIdx * metrics.colUnit + metrics.parentLineStartInCol,
         colIdx: n.colIdx,
       });
@@ -367,13 +408,7 @@ export function buildHorizontalLineageTreeDrawPlan(
     const nodes: HorizontalDrawNode[] = layoutNodes.map(
       ({ person, colIdx, rowIdx }) => {
         const anchor = anchors.get(person.id)!;
-        const captions = resolveDiaoxianNodeCaptions({
-          person,
-          direction: 'horizontal',
-          variant,
-          pageNumberStyle: input.pageNumberStyle,
-          showSpouse: input.showSpouse,
-        });
+        const captions = captionsById.get(person.id)!;
         return {
           person,
           colIdx,
@@ -743,6 +778,7 @@ export interface VerticalPrevPageContinuationLine {
   x: number;
   y1: number;
   y2: number;
+  isSecondary: boolean;
 }
 
 export interface VerticalLineageTreeDrawPlan {
@@ -881,6 +917,17 @@ export function buildVerticalLineageTreeDrawPlan(
           tierHeightPx: 400,
           hasTopCaption: Boolean(captions.topCaption),
           hasBottomCaption: Boolean(captions.bottomCaption),
+          hasContinuationBack: Boolean(captions.continuationBack),
+          continuationBackLength: captions.continuationBack
+            ? Array.from(captions.continuationBack.label).length
+            : 0,
+          hasParentContinuationName:
+            !captions.continuationBack && Boolean(captions.parentContinuationName),
+          hasKinshipNote: Boolean(captions.kinshipNote),
+          hasContinuationForward: Boolean(captions.continuationForward),
+          continuationForwardLength: captions.continuationForward
+            ? Array.from(captions.continuationForward.label).length
+            : 0,
           nameLength: Array.from(n.person.name).length,
           isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
         });
@@ -975,6 +1022,17 @@ export function buildVerticalLineageTreeDrawPlan(
           tierHeightPx: tierH,
           hasTopCaption: Boolean(captions.topCaption),
           hasBottomCaption: Boolean(captions.bottomCaption),
+          hasContinuationBack: Boolean(captions.continuationBack),
+          continuationBackLength: captions.continuationBack
+            ? Array.from(captions.continuationBack.label).length
+            : 0,
+          hasParentContinuationName:
+            !captions.continuationBack && Boolean(captions.parentContinuationName),
+          hasKinshipNote: Boolean(captions.kinshipNote),
+          hasContinuationForward: Boolean(captions.continuationForward),
+          continuationForwardLength: captions.continuationForward
+            ? Array.from(captions.continuationForward.label).length
+            : 0,
           nameLength: Array.from(n.person.name).length,
           isFirstTierLarge,
         });
@@ -1082,9 +1140,18 @@ export function buildVerticalLineageTreeDrawPlan(
           nameFont,
         });
       } else {
-        const topPad = variantSpec.isDetailed
+        const captions = captionsByPersonId.get(n.person.id)!;
+        const baseTopPad = variantSpec.isDetailed
           ? Math.round(refFont * 1.4)
           : Math.round(pxPerMm * 1.6);
+        const extraTopPad = captions.continuationBack
+          ? Math.round(
+              refFont * 1.12 * Math.max(3, Array.from(captions.continuationBack.label).length) + 4,
+            )
+          : captions.parentContinuationName
+            ? Math.round(refFont * 1.3)
+            : 0;
+        const topPad = Math.max(baseTopPad, extraTopPad);
         const dotY = tierY + topPad + dotRadius;
         const isFirstTier = n.tierIdx === 0 && variant === 'style_1';
         const nameFont = isFirstTier
@@ -1191,6 +1258,7 @@ export function buildVerticalLineageTreeDrawPlan(
     for (const n of vLayout.nodes) {
       if (
         n.person.parentOnPrevPage &&
+        !n.person.isGenerationGapContinuation &&
         (!n.person.fatherId || !vLayout.nodeById.has(n.person.fatherId))
       ) {
         const pos = anchorById.get(n.person.id);
@@ -1202,6 +1270,7 @@ export function buildVerticalLineageTreeDrawPlan(
           y2: prevContUsesDotRadius
             ? pos.dotCenterY - dotRadius
             : pos.dotCenterY,
+          isSecondary: secondaryNodeIds.has(n.person.id),
         });
       }
     }

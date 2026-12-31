@@ -393,6 +393,40 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     [canEdit, isExternallyControlled, layoutRecord, commitNextLayout],
   );
 
+  const handleTreeDirectionChange = useCallback(
+    (nextDir: BookWritingDirection) => {
+      if (!canEdit || (!isExternallyControlled && !layoutRecord)) return;
+      const base = familyLayoutRef.current;
+      const presetId = resolveBookStylePresetId(base);
+      const profile = resolveEffectivePresetProfile(base, presetId);
+      const nextVariantList = LINEAGE_TREE_VARIANT_MATRIX[nextDir];
+      const rawVariant = profile.lineageTreeVariant ?? nextVariantList[0]!.value;
+      const nextVariant: BookLineageTreeVariant = nextVariantList.some(
+        (item) => item.value === rawVariant,
+      )
+        ? rawVariant
+        : nextVariantList[0]!.value;
+      const nextGenerations = resolveGenerationsForTreeStyle(
+        nextDir,
+        nextVariant,
+        profile.lineageTreeGenerations,
+      );
+      const next = patchFamilyPresetOptionInstant(
+        {
+          ...base,
+          lineageTreeStyle: nextDir,
+        },
+        presetId,
+        {
+          lineageTreeVariant: nextVariant,
+          lineageTreeGenerations: nextGenerations,
+        },
+      );
+      commitNextLayout(next, 0);
+    },
+    [canEdit, isExternallyControlled, layoutRecord, commitNextLayout],
+  );
+
   const handleSharedLayoutPatch = useCallback(
     (patch: Partial<BookLayoutConfig>, delayMs = 180) => {
       if (!canEdit || (!isExternallyControlled && !layoutRecord)) return;
@@ -1215,6 +1249,23 @@ export const BookInlineFamilyLayoutInspector: React.FC<
       {mode === 'lineage_tree' && (
         <>
           <InspectorSection title="图谱样式">
+            <InspectorPropertyRow label="排布方向">
+              <InspectorSegmentedControl
+                testId="inline-preset-group-tree-direction"
+                ariaLabel="世系图排向"
+                disabled={isDisabled}
+                value={treeDirection}
+                options={DIRECTION_PILLS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                  testId: `inline-preset-tree-direction-${opt.value}`,
+                }))}
+                onChange={(val) =>
+                  handleTreeDirectionChange(val as BookWritingDirection)
+                }
+              />
+            </InspectorPropertyRow>
+
             <InspectorPropertyRow label="每页世数">
               {variantSpec.allowedGenerations.length <= 3 ? (
                 <InspectorSegmentedControl

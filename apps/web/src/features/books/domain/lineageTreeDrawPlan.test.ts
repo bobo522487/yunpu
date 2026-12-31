@@ -278,4 +278,154 @@ describe('lineageTreeDrawPlan — pure geometry helpers & module boundaries', ()
     expect(anchor.bottomY).toBeGreaterThan(anchor.dotCenterY);
   });
 
+  it('shifts horizontal web dot Y down when top captions or parentContinuationName are rendered', () => {
+    const basePerson = makePerson({
+      id: 'h-plain',
+      name: '长子',
+      generation: 1,
+    });
+    const contPerson = makePerson({
+      id: 'h-cont',
+      name: '续子',
+      generation: 1,
+      parentContinuationName: '承前页·始祖下',
+      isGenerationGapContinuation: true,
+      parentOnPrevPage: true,
+    });
+    const plainPlan = buildHorizontalLineageTreeDrawPlan(
+      {
+        persons: [basePerson],
+        generationsPerPage: 4,
+        variant: 'style_1',
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createWebHorizontalTreeMetrics({ viewportHeight: 500 }),
+    );
+    const contPlan = buildHorizontalLineageTreeDrawPlan(
+      {
+        persons: [contPerson],
+        generationsPerPage: 4,
+        variant: 'style_1',
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createWebHorizontalTreeMetrics({ viewportHeight: 500 }),
+    );
+    expect(contPlan.nodes[0]!.y).toBeGreaterThan(plainPlan.nodes[0]!.y);
+  });
+
+  it('accounts for continuation and kinship captions in vertical anchor metrics', () => {
+    const plain = computeVerticalNodeAnchorMetrics({
+      tierTopY: 0,
+      tierHeightPx: 200,
+      hasTopCaption: false,
+      hasBottomCaption: false,
+      nameLength: 2,
+      isFirstTierLarge: false,
+    });
+    const withCont = computeVerticalNodeAnchorMetrics({
+      tierTopY: 0,
+      tierHeightPx: 200,
+      hasTopCaption: false,
+      hasBottomCaption: false,
+      hasContinuationBack: true,
+      continuationBackLength: 5,
+      hasKinshipNote: true,
+      hasContinuationForward: true,
+      continuationForwardLength: 5,
+      nameLength: 2,
+      isFirstTierLarge: false,
+    });
+    expect(withCont.dotCenterY).toBeGreaterThan(plain.dotCenterY);
+    expect(withCont.bottomY).toBeGreaterThan(plain.bottomY);
+  });
+
+  it('skips generation-gap continuation nodes and flags isSecondary on prevPageContinuationLines', () => {
+    const persons: DiaoxianPerson[] = [
+      makePerson({
+        id: 'sec-orphan',
+        name: '嗣子',
+        generation: 3,
+        fatherId: 'missing-p',
+        parentOnPrevPage: true,
+        isDualHeirRef: true,
+      }),
+      makePerson({
+        id: 'gap-orphan',
+        name: '跨世子',
+        generation: 3,
+        fatherId: 'missing-p2',
+        parentOnPrevPage: true,
+        isGenerationGapContinuation: true,
+      }),
+    ];
+    const webPlan = buildVerticalLineageTreeDrawPlan(
+      {
+        persons,
+        variant: 'style_1',
+        chartGeometry: 'su_beads',
+        showTierPlaques: true,
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createWebVerticalTreeMetrics({ viewportHeight: 500 }),
+    );
+    expect(webPlan.prevPageContinuationLines).toHaveLength(1);
+    expect(webPlan.prevPageContinuationLines[0]!.personId).toBe('sec-orphan');
+    expect(webPlan.prevPageContinuationLines[0]!.isSecondary).toBe(true);
+  });
+
+  it('reserves extra topPad in non-Euler vertical PDF when continuationBack is present on tier 0', () => {
+    const plainPlan = buildVerticalLineageTreeDrawPlan(
+      {
+        persons: [makePerson({ id: 'v1', name: '甲', generation: 1 })],
+        variant: 'style_1',
+        chartGeometry: 'su_beads',
+        showTierPlaques: true,
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createPdfVerticalTreeMetrics({
+        box: { x: 40, y: 60, w: 480, h: 660 },
+        startY: 90,
+        pxPerMm: 3,
+        badgeFontPx: 14,
+        baseNameFontPx: 18,
+        refFontPx: 10,
+        eulerTopNameFontPx: 22,
+        eulerSubNameFontPx: 16,
+      }),
+    );
+    const backPlan = buildVerticalLineageTreeDrawPlan(
+      {
+        persons: [
+          makePerson({
+            id: 'v2',
+            name: '乙',
+            generation: 1,
+            continuationFromPageRef: { pageNo: 2, label: 'P2' },
+          }),
+        ],
+        variant: 'style_1',
+        chartGeometry: 'su_beads',
+        showTierPlaques: true,
+        pageNumberStyle: 'arabic',
+        showSpouse: false,
+      },
+      createPdfVerticalTreeMetrics({
+        box: { x: 40, y: 60, w: 480, h: 660 },
+        startY: 90,
+        pxPerMm: 3,
+        badgeFontPx: 14,
+        baseNameFontPx: 18,
+        refFontPx: 10,
+        eulerTopNameFontPx: 22,
+        eulerSubNameFontPx: 16,
+      }),
+    );
+    expect(backPlan.nodes[0]!.dotCenterY).toBeGreaterThan(
+      plainPlan.nodes[0]!.dotCenterY + 20,
+    );
+  });
 });

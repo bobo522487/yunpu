@@ -541,8 +541,9 @@ export const CompiledLineageTreeBody: React.FC<{
                 y1={line.y1}
                 x2={line.x}
                 y2={line.y2}
-                stroke="#c81e1e"
+                stroke={line.isSecondary ? '#7a2e22' : '#c81e1e'}
                 strokeWidth="1.25"
+                strokeDasharray={line.isSecondary ? '4 3' : undefined}
                 vectorEffect="non-scaling-stroke"
               />
             ))}

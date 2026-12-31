@@ -135,14 +135,23 @@ export function drawLineageTreePage(
       }
     }
 
-    ctx.strokeStyle = red;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
     for (const seg of segments) {
+      ctx.save();
+      ctx.strokeStyle = seg.isSecondary ? '#7a2e22' : red;
+      ctx.lineWidth = 1.25;
+      if (
+        seg.isSecondary &&
+        'setLineDash' in ctx &&
+        typeof ctx.setLineDash === 'function'
+      ) {
+        ctx.setLineDash([4, 3]);
+      }
+      ctx.beginPath();
       ctx.moveTo(seg.x1, seg.y1);
       ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.stroke();
 
     for (const node of nodes) {
       const { captions, isSpouse: isSpouseNode } = node;
@@ -152,10 +161,15 @@ export function drawLineageTreePage(
         ctx.font = `400 ${refFont}px ${font}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
+        const contBaselineY = captions.topCaption
+          ? node.y -
+            Math.round(node.fittedFont * 0.58) -
+            Math.round(refFont * 1.18)
+          : node.y - Math.round(node.fittedFont * 0.58);
         ctx.fillText(
           captions.parentContinuationName,
           node.colCenterX,
-          node.y - Math.round(node.fittedFont * 0.92),
+          contBaselineY,
         );
       }
 
@@ -531,10 +545,21 @@ export function drawLineageTreePage(
   }
 
   for (const line of prevPageContinuationLines) {
+    ctx.save();
+    ctx.strokeStyle = line.isSecondary ? '#7a2e22' : red;
+    ctx.lineWidth = 1.4;
+    if (
+      line.isSecondary &&
+      'setLineDash' in ctx &&
+      typeof ctx.setLineDash === 'function'
+    ) {
+      ctx.setLineDash([4, 3]);
+    }
     ctx.beginPath();
     ctx.moveTo(line.x, line.y1);
     ctx.lineTo(line.x, line.y2);
     ctx.stroke();
+    ctx.restore();
   }
 
   for (const node of nodes) {
@@ -805,14 +830,32 @@ export function drawLineageTreePage(
       }
     }
 
-    let footY = node.bottomY - Math.round(refFont * 1.2);
+    const footLineStep = Math.round(refFont * 1.18);
+    const footItemCount =
+      (captions.kinshipNote ? 1 : 0) + (captions.bottomCaption ? 1 : 0);
+    const contFwdH = captions.continuationForward
+      ? measureVerticalTokensHeight(
+          tokenizeVerticalRegisterText(captions.continuationForward.label),
+          refFont * 1.12,
+        )
+      : 0;
+    const totalFootH = footItemCount * footLineStep + contFwdH;
+    const nameEndApproxY =
+      nameTopY + Array.from(p.name.slice(0, 3)).length * node.nameFont * 1.15;
+    let footY = Math.max(
+      nameEndApproxY - node.nameFont * 0.65,
+      Math.min(
+        node.bottomY - Math.round(refFont * 1.2),
+        tierY + tierH - 4 - totalFootH,
+      ),
+    );
     if (captions.kinshipNote) {
       ctx.fillStyle = '#7a2e22';
       ctx.font = `400 ${refFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(captions.kinshipNote, node.x, footY);
-      footY += Math.round(refFont * 1.18);
+      footY += footLineStep;
     }
     if (captions.bottomCaption) {
       ctx.fillStyle = '#6b635b';
@@ -820,7 +863,7 @@ export function drawLineageTreePage(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(captions.bottomCaption, node.x, footY);
-      footY += Math.round(refFont * 1.18);
+      footY += footLineStep;
     }
     if (captions.continuationForward) {
       drawVerticalBracketedRefPdf(

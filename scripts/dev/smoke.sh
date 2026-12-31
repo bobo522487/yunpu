@@ -20,8 +20,11 @@ dev_public_url() {
 # check_url LABEL URL EXPECT(ok|any) [DEADLINE_EPOCH]
 # ok  -> HTTP 200 and body contains "ok":true (api/ready contract)
 # any -> HTTP 200 only
+# Without a deadline each endpoint gets one retry (2s apart) so a transient
+# tunnel/Vite blip right after boot does not fail the smoke; with a deadline
+# it retries every 2s until the deadline.
 check_url() {
-  local label="$1" url="$2" expect="${3:-any}" deadline="${4:-0}" resp code body
+  local label="$1" url="$2" expect="${3:-any}" deadline="${4:-0}" resp code body attempt=1
   while :; do
     resp="$(curl -sS --max-time 10 -w $'\n%{http_code}' "${url}" 2>/dev/null || true)"
     code="${resp##*$'\n'}"
@@ -32,12 +35,23 @@ check_url() {
         return 0
       fi
     fi
-    if (( deadline == 0 )) || (( $(date +%s) >= deadline )); then
-      printf '  FAIL %-26s %s -> %s\n' "${label}" "${url}" "${code:-000}" >&2
-      FAILED=1
-      return 0
+    if (( deadline > 0 )); then
+      if (( $(date +%s) >= deadline )); then
+        printf '  FAIL %-26s %s -> %s\n' "${label}" "${url}" "${code:-000}" >&2
+        FAILED=1
+        return 0
+      fi
+      sleep 2
+      continue
     fi
-    sleep 2
+    if (( attempt < 2 )); then
+      attempt=$((attempt + 1))
+      sleep 2
+      continue
+    fi
+    printf '  FAIL %-26s %s -> %s\n' "${label}" "${url}" "${code:-000}" >&2
+    FAILED=1
+    return 0
   done
 }
 

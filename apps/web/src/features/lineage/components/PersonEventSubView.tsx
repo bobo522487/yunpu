@@ -85,7 +85,7 @@ export function resolveEventSubViewTitle(context: EventEditContext): string {
  * 承载出生/去世/安葬、个人经历与夫妻事件的录入、编辑、出处考证与证据照片引用；
  * 编辑态隐藏事件类别选择区仅保留顶部只读类型；新增态按在世状态隐藏去世/安葬并禁用已存在的生/卒/葬。
  */
-const EMPTY_SPOUSE_OPTIONS: EventSpouseOption[] = [];
+const EMPTY_SPOUSE_OPTIONS: SpouseOption[] = [];
 const EMPTY_MEDIA_ITEMS: PersonMediaLinkItem[] = [];
 
 export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({

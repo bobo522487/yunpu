@@ -6,6 +6,7 @@ import {
   formatDiaoxianSpouseCaption,
   formatSpouseFallbackLine,
   parseLegacySpousesTextToItems,
+  resolveDiaoxianSpouseItems,
   resolveSpouseFallbackPrefix,
 } from './bookSpouseFormat';
 
@@ -119,5 +120,34 @@ describe('bookSpouseFormat (ADR-0118)', () => {
       { prefix: '配', name: '李氏' },
       { prefix: '继配', name: '王氏' },
     ]);
+  });
+
+  it('strips stray /n, \\n, and newline escapes from diaoxian spouse prefixes and names', () => {
+    expect(
+      buildDiaoxianSpouseItems(
+        [
+          { surname: '王', displayName: '王氏/n' },
+          { surname: '李', displayName: '李氏\n' },
+        ],
+        { configuredPrefix: '/n配\n', subjectSex: 'male' },
+      ),
+    ).toEqual([
+      { prefix: '配', name: '王氏' },
+      { prefix: '继配', name: '李氏' },
+    ]);
+
+    expect(parseLegacySpousesTextToItems('/n配王氏\n、李氏/n')).toEqual([
+      { prefix: '配', name: '配王氏' },
+      { prefix: '继配', name: '李氏' },
+    ]);
+
+    expect(
+      resolveDiaoxianSpouseItems(
+        {
+          spouses: [{ prefix: '/n配', name: '张氏\n' }],
+        },
+        true,
+      ),
+    ).toEqual([{ prefix: '配', name: '张氏' }]);
   });
 });

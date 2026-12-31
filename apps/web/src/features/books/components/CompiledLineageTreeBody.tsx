@@ -691,7 +691,7 @@ export const CompiledLineageTreeBody: React.FC<{
                             )}
                             {captions.spouseItems.length > 0 && (
                               <div
-                                className="absolute right-full top-0 mr-[2px] text-[9.5px] leading-[1.12] flex gap-[1px] whitespace-nowrap"
+                                className="absolute right-full bottom-0 mr-[2px] text-[9.5px] leading-[1.12] flex items-end gap-[1px] whitespace-nowrap"
                                 style={{ fontFamily: chartFontFamily }}
                                 data-testid="diaoxian-spouse-caption"
                               >
@@ -771,12 +771,12 @@ export const CompiledLineageTreeBody: React.FC<{
                         className="absolute -translate-x-1/2 flex flex-col items-center"
                         style={{
                           left: `${n.centerRatio * 100}%`,
-                          top: '2px',
+                          top: `${canvas.nonEulerTopOffset}px`,
                         }}
                       >
                         {captions.ancestorLabel && (
                           <div
-                            className="text-[8.5px] leading-[1.08] text-[#3a332d] mb-0.5 whitespace-nowrap"
+                            className="absolute bottom-full mb-[3px] text-[8.5px] leading-[1.08] text-[#3a332d] whitespace-nowrap"
                             style={{
                               writingMode: 'vertical-rl',
                               textOrientation: 'upright',
@@ -789,7 +789,7 @@ export const CompiledLineageTreeBody: React.FC<{
                         )}
                         {captions.continuationBackMeta ? (
                           <div
-                            className="flex flex-col items-center mb-0.5 text-[#3a332d] whitespace-nowrap"
+                            className="absolute bottom-full mb-[3px] flex flex-col items-center text-[#3a332d] whitespace-nowrap"
                             data-testid="diaoxian-continuation-back"
                           >
                             {captions.continuationBackMeta.fatherNote && (
@@ -920,7 +920,7 @@ export const CompiledLineageTreeBody: React.FC<{
                           )}
                           {captions.spouseItems.length > 0 && (
                             <div
-                              className="absolute left-full top-0 ml-[2px] text-[9.5px] leading-[1.15] flex gap-[1px] whitespace-nowrap"
+                              className="absolute left-full bottom-0 ml-[2px] text-[9.5px] leading-[1.15] flex items-end gap-[1px] whitespace-nowrap"
                               style={{ fontFamily: SERIF_FONT }}
                               data-testid="diaoxian-spouse-caption"
                             >

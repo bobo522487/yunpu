@@ -211,4 +211,56 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
     expect(html).toContain('一世');
     expect(html).toContain('五世');
   });
+
+  it('renders vertical style_1 top continuation band, omits 下接, and bottom-aligns spouses with sanitized /n', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledLineageTreeBody, {
+        body: {
+          kind: 'lineage_tree',
+          title: '',
+          direction: 'vertical',
+          variant: 'style_1',
+          chartGeometry: 'su_beads',
+          eulerChartMode: 'split',
+          generationsPerPage: 5,
+          generations: [6, 7, 8, 9, 10],
+          showSpouse: true,
+          personPageRefMode: 'below_arabic',
+          persons: [
+            {
+              id: 'c1',
+              name: '李建成',
+              generation: 6,
+              fatherId: 'prev-f',
+              parentContinuationName: '承前页·李渊下',
+              parentOnPrevPage: true,
+              continuationFromPageRef: 2,
+              continuationPageRef: 9,
+              sex: 'male',
+              spouses: [{ prefix: '/n配\n', name: '郑观音/n' }],
+            },
+          ],
+          typography: {
+            body: { fontFamily: 'song', fontSizePt: 11 },
+            h1: { fontFamily: 'song', fontSizePt: 16 },
+            h2: { fontFamily: 'song', fontSizePt: 14 },
+            h3: { fontFamily: 'song', fontSizePt: 12 },
+            lineHeight: 1.6,
+          },
+        },
+        pageNumberStyle: 'arabic',
+      }),
+    );
+
+    expect(html).toContain('data-testid="diaoxian-continuation-back"');
+    expect(html).toContain('李渊之子');
+    expect(html).toContain('P2');
+    expect(html).toContain('bottom-full');
+    expect(html).not.toContain('下接');
+    expect(html).toContain('left-full bottom-0');
+    expect(html).toContain('flex items-end');
+    expect(html).toContain('郑观音');
+    expect(html).not.toContain('/n');
+    expect(html).not.toContain('\n配');
+  });
 });

@@ -26,9 +26,13 @@ import {
 import { type PersonEventType } from '../types';
 import {
   buildEventTypeGroups,
+  collectExistingSingletonEventTypes,
+  DECEASED_ONLY_EVENT_TYPES,
   type EventEditContext,
+  findDuplicateSingletonEvent,
   getEventFieldVisibility,
   resolveEventDisplayTitle,
+  SINGLETON_LIFECYCLE_EVENT_TYPES,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
 import { ClanPlaceInput } from './ClanPlaceInput';
@@ -51,6 +55,7 @@ interface PersonEventSubViewProps {
   projectId?: string;
   context: EventEditContext;
   personDisplayName: string;
+  targetPerson?: PersonDto | null;
   allPersons: PersonDto[];
   spouseOptions?: SpouseOption[];
   personMediaItems?: PersonMediaLinkItem[];
@@ -67,24 +72,29 @@ interface PersonEventSubViewProps {
 export function resolveEventSubViewTitle(context: EventEditContext): string {
   const initType = context.initialEvent.type;
   if (initType === 'birth') return '出生信息';
-  if (initType === 'death') return '死亡信息';
+  if (initType === 'death') return '去世信息';
   if (initType === 'burial') return '安葬信息';
-  if (context.mode === 'create') return '新增事件';
+  if (context.mode === 'create') return '新增生平事件';
   return initType
     ? `编辑${resolveEventDisplayTitle(initType, context.initialEvent.subType)}`
-    : '编辑事件';
+    : '编辑生平事件';
 }
 
 /**
- * NocoDB 风格事件面板内下钻子视图（ADR-0198，替代原 PersonEventModal）：
- * 承载出生/死亡/安葬、个人经历与夫妻事件的录入、编辑、出处考证与证据照片引用。
+ * NocoDB 风格事件面板内下钻子视图（ADR-0198 / ADR-0233）：
+ * 承载出生/去世/安葬、个人经历与夫妻事件的录入、编辑、出处考证与证据照片引用；
+ * 编辑态隐藏事件类别选择区仅保留顶部只读类型；新增态按在世状态隐藏去世/安葬并禁用已存在的生/卒/葬。
  */
+const EMPTY_SPOUSE_OPTIONS: SpouseOption[] = [];
+const EMPTY_MEDIA_ITEMS: PersonMediaLinkItem[] = [];
+
 export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   projectId,
   context,
+  targetPerson: targetPersonProp,
   allPersons,
-  spouseOptions = [],
-  personMediaItems = [],
+  spouseOptions = EMPTY_SPOUSE_OPTIONS,
+  personMediaItems = EMPTY_MEDIA_ITEMS,
   onPersonMediaChanged,
   errorMessage = null,
   onClose,
@@ -114,6 +124,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   const [description, setDescription] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [evidenceExpanded, setEvidenceExpanded] = useState(false);
   const [evidenceMedia, setEvidenceMedia] = useState<PersonMediaLinkItem[]>([]);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
@@ -122,12 +133,27 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
   const [galleryPickerOpen, setGalleryPickerOpen] = useState(false);
   const [togglingAssetId, setTogglingAssetId] = useState<string | null>(null);
 
+  const resolvedTargetPerson = useMemo(
+    () =>
+      targetPersonProp ??
+      allPersons.find((p) => p.id === context.targetPersonId) ??
+      null,
+    [targetPersonProp, allPersons, context.targetPersonId],
+  );
+  const isTargetLiving = Boolean(resolvedTargetPerson?.isLiving);
+  const existingSingletonTypes = useMemo(
+    () => collectExistingSingletonEventTypes(resolvedTargetPerson),
+    [resolvedTargetPerson],
+  );
+
   const isLockedVital = Boolean(
     context.initialEvent.type && VITAL_TYPES.has(context.initialEvent.type),
   );
   const isLockedBurial = context.initialEvent.type === 'burial';
+  const isEditMode = context.mode === 'edit';
+  const showTypePicker = !isEditMode && !isLockedVital && !isLockedBurial;
   const isEditingCouple = Boolean(
-    context.mode === 'edit' &&
+    isEditMode &&
       (context.scope === 'couple' || context.sourceKind === 'couple_event'),
   );
   const hasSpouses = spouseOptions.length > 0;
@@ -139,8 +165,17 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
         isEditingCouple,
         hasSpouses,
         currentType: context.initialEvent.type,
+        includeVitals: true,
+        isLiving: isTargetLiving,
+        existingSingletonTypes,
       }),
-    [context, isEditingCouple, hasSpouses],
+    [
+      context,
+      isEditingCouple,
+      hasSpouses,
+      isTargetLiving,
+      existingSingletonTypes,
+    ],
   );
 
   useEffect(() => {
@@ -160,6 +195,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     setDescription(init.description || '');
     setConfirmDelete(false);
     setSaving(false);
+    setValidationError(null);
     setEvidenceExpanded(Boolean(init.source?.trim()));
     setEvidenceMedia([]);
     setEvidenceError(null);
@@ -204,8 +240,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
 
   const isCoupleEvent = Boolean(eventType && COUPLE_TYPES.has(eventType));
   const isOtherType = eventType === 'other';
-  const showDetailFields =
-    isLockedVital || isLockedBurial || Boolean(eventType);
+  const showDetailFields = !showTypePicker || Boolean(eventType);
   const { showCause, showAgency, showDescription } =
     getEventFieldVisibility(eventType);
   const showSubTypeField = isOtherType || subType.trim().length > 0;
@@ -218,8 +253,18 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     (!isCoupleEvent || Boolean(resolvedRelationId)) &&
     (!isOtherType || subType.trim().length > 0);
 
+  const readonlyTypeLabel = eventType
+    ? resolveEventDisplayTitle(eventType, isOtherType ? null : subType)
+    : context.initialEvent.type
+      ? resolveEventDisplayTitle(
+          context.initialEvent.type,
+          context.initialEvent.subType,
+        )
+      : '';
+
   const handleSelectEventType = (nextType: PersonEventType) => {
     setEventType(nextType);
+    setValidationError(null);
     if (nextType === 'other') {
       requestAnimationFrame(() => {
         subTypeInputRef.current?.focus();
@@ -231,6 +276,34 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
     e.preventDefault();
     if (!canSubmit || !eventType) return;
 
+    if (
+      context.mode === 'create' &&
+      isTargetLiving &&
+      DECEASED_ONLY_EVENT_TYPES.has(eventType)
+    ) {
+      setValidationError(
+        '在世状态不可添加去世或安葬事件，请先在基本资料中将状态切换为「已故」',
+      );
+      return;
+    }
+
+    if (SINGLETON_LIFECYCLE_EVENT_TYPES.has(eventType)) {
+      const duplicate = findDuplicateSingletonEvent(
+        resolvedTargetPerson,
+        eventType,
+        context.mode === 'edit' ? context.sourceId : undefined,
+      );
+      if (duplicate) {
+        setValidationError(
+          eventType === 'burial'
+            ? '该族人已存在安葬记录，如需记录迁葬请使用「迁葬」事件'
+            : `该族人已存在「${resolveEventDisplayTitle(eventType)}」记录，每类仅可录入一条`,
+        );
+        return;
+      }
+    }
+
+    setValidationError(null);
     setSaving(true);
     try {
       await onSubmit(context, {
@@ -372,6 +445,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
 
   const labelClass =
     'block text-[12px] font-medium text-[#374151] dark:text-muted-foreground mb-1.5';
+  const displayedError = validationError || errorMessage;
 
   return (
     <form
@@ -379,8 +453,8 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
       onSubmit={(e) => void handleSubmit(e)}
       className="flex flex-col gap-5"
     >
-      {!isLockedVital && !isLockedBurial && (
-        <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3.5">
+        {showTypePicker ? (
           <div
             role="radiogroup"
             aria-label="事件类型"
@@ -423,75 +497,89 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
               </div>
             ))}
           </div>
-
-          {isCoupleEvent && (
-            <div>
-              <span className={labelClass}>配偶</span>
-              {spouseOptions.length > 0 ? (
-                <div
-                  role="radiogroup"
-                  aria-label="选择配偶"
-                  data-testid="event-spouse-tiles"
-                  className="flex flex-wrap gap-1.5"
-                >
-                  {spouseOptions.map((sp) => {
-                    const selected = resolvedRelationId === sp.relationId;
-                    const locked = isEditingCouple && spouseOptions.length <= 1;
-                    return (
-                      <button
-                        key={sp.relationId}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        disabled={locked}
-                        onClick={() => setRelationId(sp.relationId)}
-                        className={cn(
-                          'h-7 px-2.5 rounded-[6px] border text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70 disabled:cursor-default',
-                          selected
-                            ? 'border-primary bg-primary/8 text-primary'
-                            : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:bg-[#FAFAFB]',
-                        )}
-                      >
-                        {sp.spouseName}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <input
-                  type="text"
-                  readOnly
-                  value={context.spouseDisplayName || '未关联配偶'}
-                  className={`${INSPECTOR_INPUT_CLASS} bg-[#FAFAFB] text-[#6A7184]`}
-                />
-              )}
+        ) : (
+          readonlyTypeLabel && (
+            <div
+              data-testid="event-type-readonly"
+              className="flex items-center justify-between gap-2 rounded-[8px] border border-[#E7E7E9] dark:border-border bg-[#FAFAFB] dark:bg-muted/30 px-2.5 py-2"
+            >
+              <span className="text-[12px] text-[#6A7184] dark:text-muted-foreground">
+                事件类型
+              </span>
+              <span className="text-[13px] font-medium text-[#1F293A] dark:text-foreground">
+                {readonlyTypeLabel}
+              </span>
             </div>
-          )}
+          )
+        )}
 
-          {showSubTypeField && (
-            <div>
-              <label htmlFor={subTypeInputId} className={labelClass}>
-                {isOtherType ? '类型名称' : '子类型'}
-                {isOtherType && (
-                  <span className="text-destructive ml-0.5" aria-hidden="true">
-                    *
-                  </span>
-                )}
-              </label>
+        {isCoupleEvent && (
+          <div>
+            <span className={labelClass}>配偶</span>
+            {spouseOptions.length > 0 ? (
+              <div
+                role="radiogroup"
+                aria-label="选择配偶"
+                data-testid="event-spouse-tiles"
+                className="flex flex-wrap gap-1.5"
+              >
+                {spouseOptions.map((sp) => {
+                  const selected = resolvedRelationId === sp.relationId;
+                  const locked = isEditingCouple && spouseOptions.length <= 1;
+                  return (
+                    <button
+                      key={sp.relationId}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={locked}
+                      onClick={() => setRelationId(sp.relationId)}
+                      className={cn(
+                        'h-7 px-2.5 rounded-[6px] border text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70 disabled:cursor-default',
+                        selected
+                          ? 'border-primary bg-primary/8 text-primary'
+                          : 'border-[#E7E7E9] dark:border-border bg-white dark:bg-card text-[#374151] dark:text-foreground hover:bg-[#FAFAFB]',
+                      )}
+                    >
+                      {sp.spouseName}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
               <input
-                ref={subTypeInputRef}
-                id={subTypeInputId}
                 type="text"
-                required={isOtherType}
-                maxLength={80}
-                value={subType}
-                onChange={(e) => setSubType(e.target.value)}
-                className={INSPECTOR_INPUT_CLASS}
+                readOnly
+                value={context.spouseDisplayName || '未关联配偶'}
+                className={`${INSPECTOR_INPUT_CLASS} bg-[#FAFAFB] text-[#6A7184]`}
               />
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+
+        {showSubTypeField && (
+          <div>
+            <label htmlFor={subTypeInputId} className={labelClass}>
+              {isOtherType ? '类型名称' : '子类型'}
+              {isOtherType && (
+                <span className="text-destructive ml-0.5" aria-hidden="true">
+                  *
+                </span>
+              )}
+            </label>
+            <input
+              ref={subTypeInputRef}
+              id={subTypeInputId}
+              type="text"
+              required={isOtherType}
+              maxLength={80}
+              value={subType}
+              onChange={(e) => setSubType(e.target.value)}
+              className={INSPECTOR_INPUT_CLASS}
+            />
+          </div>
+        )}
+      </div>
 
       {showDetailFields && (
         <div className="flex flex-col gap-3.5">
@@ -776,12 +864,12 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
         </div>
       )}
 
-      {errorMessage && (
+      {displayedError && (
         <div
           role="alert"
           className="rounded-[8px] bg-destructive/10 border border-destructive/25 px-3 py-2 text-[12px] text-destructive"
         >
-          {errorMessage}
+          {displayedError}
         </div>
       )}
 

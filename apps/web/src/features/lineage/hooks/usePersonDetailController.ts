@@ -6,6 +6,7 @@ import type {
   UpdatePersonAttributeInput,
 } from '../api';
 import type { AttributeModalContext } from '../components/PersonAttributeSubView';
+import type { LifecycleEventSlotType } from '../components/PersonEventsSection';
 import type { SpouseOption } from '../components/PersonEventSubView';
 import {
   buildLineageGraphIndex,
@@ -40,8 +41,11 @@ import {
 import {
   buildEventDeleteMutation,
   buildEventSaveMutation,
+  DECEASED_ONLY_EVENT_TYPES,
   type EventEditContext,
+  findDuplicateSingletonEvent,
   type PersonalEventItem,
+  SINGLETON_LIFECYCLE_EVENT_TYPES,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
 
@@ -177,19 +181,30 @@ export function usePersonDetailController({
       : generation <= baseGen;
   }, [person, graphIndex, effectiveGraphIndex]);
 
+  const eventTargetPerson = useMemo(() => {
+    if (!person) return null;
+    if (eventEditContext && eventEditContext.targetPersonId !== person.id) {
+      return (
+        allPersons.find((p) => p.id === eventEditContext.targetPersonId) ??
+        person
+      );
+    }
+    return person;
+  }, [person, eventEditContext, allPersons]);
+
   const eventTargetDisplayName = useMemo(() => {
     if (!person) return '';
-    if (eventEditContext && eventEditContext.targetPersonId !== person.id) {
-      const target =
-        allPersons.find((p) => p.id === eventEditContext.targetPersonId) ||
-        person;
-      return resolvePersonDisplayName(target, clanSurname, effectiveGraphIndex);
+    if (eventTargetPerson && eventTargetPerson.id !== person.id) {
+      return resolvePersonDisplayName(
+        eventTargetPerson,
+        clanSurname,
+        effectiveGraphIndex,
+      );
     }
     return displayName;
   }, [
     person,
-    eventEditContext,
-    allPersons,
+    eventTargetPerson,
     clanSurname,
     effectiveGraphIndex,
     displayName,
@@ -249,18 +264,18 @@ export function usePersonDetailController({
   };
 
   const openVitalDeathEventModal = () => {
-    if (!person) return;
+    if (!person || person.isLiving) return;
     const deathEv = getPersonVitalEvent(person, 'death');
-    const isDeceased = !person.isLiving;
+    const hasDeath = Boolean(deathEv);
     setAttributeModalContext(null);
     setEventEditContext({
-      mode: isDeceased || Boolean(deathEv) ? 'edit' : 'create',
+      mode: hasDeath ? 'edit' : 'create',
       scope: 'personal',
       sourceKind: 'custom_event',
       sourceId: deathEv?.id,
       targetPersonId: person.id,
       initialIsLiving: Boolean(person.isLiving),
-      canDelete: Boolean(deathEv),
+      canDelete: hasDeath,
       initialEvent: {
         type: 'death',
         structuredDate: deathEv?.structuredDate ?? null,
@@ -274,7 +289,7 @@ export function usePersonDetailController({
   };
 
   const openVitalBurialEventModal = () => {
-    if (!person) return;
+    if (!person || person.isLiving) return;
     const burialEv = getPersonVitalEvent(person, 'burial');
     const hasBurial = Boolean(
       burialEv?.structuredDate ||
@@ -300,6 +315,20 @@ export function usePersonDetailController({
         description: burialEv?.description ?? '',
       },
     });
+  };
+
+  const openCreateLifecycleEvent = (type: LifecycleEventSlotType) => {
+    if (!person) return;
+    if (type === 'birth') {
+      openVitalBirthEventModal();
+      return;
+    }
+    if (person.isLiving) return;
+    if (type === 'death') {
+      openVitalDeathEventModal();
+      return;
+    }
+    openVitalBurialEventModal();
   };
 
   const openCreateEventModal = () => {
@@ -396,6 +425,26 @@ export function usePersonDetailController({
     if (!person) return;
     const target =
       allPersons.find((p) => p.id === ctx.targetPersonId) || person;
+
+    if (
+      ctx.mode === 'create' &&
+      target.isLiving &&
+      DECEASED_ONLY_EVENT_TYPES.has(payload.type)
+    ) {
+      return;
+    }
+
+    if (
+      SINGLETON_LIFECYCLE_EVENT_TYPES.has(payload.type) &&
+      findDuplicateSingletonEvent(
+        target,
+        payload.type,
+        ctx.mode === 'edit' ? ctx.sourceId : undefined,
+      )
+    ) {
+      return;
+    }
+
     const mutation = buildEventSaveMutation(target, payload, ctx);
     const ok = await onUpdatePersonAggregate(target.id, mutation);
     if (ok !== false) {
@@ -514,18 +563,15 @@ export function usePersonDetailController({
       regenerateDraft: regenerateBioDraft,
       commit: commitBio,
     },
-    vitals: {
-      openBirthEvent: openVitalBirthEventModal,
-      openDeathEvent: openVitalDeathEventModal,
-      openBurialEvent: openVitalBurialEventModal,
-    },
     events: {
       items: personalEvents,
       spouseOptions,
       editContext: eventEditContext,
+      targetPerson: eventTargetPerson,
       targetDisplayName: eventTargetDisplayName,
       closeEdit: () => setEventEditContext(null),
       openCreate: openCreateEventModal,
+      openCreateLifecycle: openCreateLifecycleEvent,
       openEditPersonal: openEditPersonalEventModal,
       openEditCouple: openEditCoupleEventModal,
       submit: handleUnifiedEventSubmit,

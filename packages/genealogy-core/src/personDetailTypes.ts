@@ -159,7 +159,24 @@ export const COMPAT_EVENT_TYPES: ReadonlySet<CorePersonEventType> = new Set([
   "immigration",
 ]);
 
+/** 每位族人最多允许 1 条记录的生命周期事件类型（迁葬 reburial 保持独立可重复）。 */
+export const SINGLETON_LIFECYCLE_EVENT_TYPES: ReadonlySet<CorePersonEventType> =
+  new Set(["birth", "death", "burial"]);
+
+/** 仅已故状态展示与允许添加的生命周期事件类型（在世时隐藏并禁止添加）。 */
+export const DECEASED_ONLY_EVENT_TYPES: ReadonlySet<CorePersonEventType> =
+  new Set(["death", "burial"]);
+
 const LIFECYCLE_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
+  "burial",
+  "reburial",
+  "cremation",
+  "adoption",
+];
+
+const LIFECYCLE_WITH_VITALS_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
+  "birth",
+  "death",
   "burial",
   "reburial",
   "cremation",
@@ -196,6 +213,11 @@ export function buildCoreEventTypeGroups(params: {
   isEditingCouple?: boolean;
   hasSpouses?: boolean;
   includeCouple?: boolean;
+  includeVitals?: boolean;
+  isLiving?: boolean;
+  existingSingletonTypes?:
+    | ReadonlyArray<CorePersonEventType>
+    | ReadonlySet<CorePersonEventType>;
   currentType?: CorePersonEventType | "" | null;
 }): CoreEventTypeGroup[] {
   const {
@@ -203,8 +225,15 @@ export function buildCoreEventTypeGroups(params: {
     isEditingCouple = false,
     hasSpouses = false,
     includeCouple = true,
+    includeVitals = false,
+    isLiving = false,
+    existingSingletonTypes,
     currentType = "",
   } = params;
+
+  const existingSet = new Set<CorePersonEventType>(
+    existingSingletonTypes ?? [],
+  );
 
   const toOption = (value: CorePersonEventType): CoreEventTypeOption => ({
     value,
@@ -220,6 +249,27 @@ export function buildCoreEventTypeGroups(params: {
     ];
   }
 
+  const lifecycleCandidates = includeVitals
+    ? LIFECYCLE_WITH_VITALS_PICKER_TYPES
+    : LIFECYCLE_PICKER_TYPES;
+
+  const lifecycleOptions: CoreEventTypeOption[] = lifecycleCandidates
+    .filter((value) => {
+      if (isLiving && DECEASED_ONLY_EVENT_TYPES.has(value)) {
+        return mode === "edit" && currentType === value;
+      }
+      return true;
+    })
+    .map((value) => {
+      const disabled =
+        mode === "create" &&
+        SINGLETON_LIFECYCLE_EVENT_TYPES.has(value) &&
+        existingSet.has(value);
+      return disabled
+        ? { value, label: EVENT_TYPE_LABELS[value], disabled: true }
+        : toOption(value);
+    });
+
   const allowExperience = (value: CorePersonEventType) =>
     !COMPAT_EVENT_TYPES.has(value) ||
     (mode === "edit" && currentType === value);
@@ -227,7 +277,7 @@ export function buildCoreEventTypeGroups(params: {
   const groups: CoreEventTypeGroup[] = [
     {
       label: "生命周期",
-      options: LIFECYCLE_PICKER_TYPES.map(toOption),
+      options: lifecycleOptions,
     },
     {
       label: "个人经历",

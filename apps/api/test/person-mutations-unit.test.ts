@@ -17,7 +17,9 @@ import {
 import {
   bindCoupleEventRelation,
   casUpdatePersonCore,
+  createPersonEventMutation,
   createPersonNameMutation,
+  updatePersonEventMutation,
   extractYearFromDate,
   isSymmetricRelationKind,
   normalizeSymmetricPair,
@@ -773,5 +775,111 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
         "link-1",
       ),
     ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+  });
+});
+
+describe("singleton burial guard in person event mutations (ADR-0233)", () => {
+  test("rejects creating a second burial event with 409 CONFLICT while allowing independent reburial", async () => {
+    const dupMock = createMockDb({
+      selectQueue: [[{ id: "p-1" }], [{ id: "ev-burial-1" }]],
+    });
+    const dupTx: ProjectTx = { db: dupMock.db, projectId: "proj-1" };
+
+    await expect(
+      createPersonEventMutation(dupTx, "p-1", {
+        type: "burial",
+        place: "新陵",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
+    expect(dupMock.insertPayloads).toHaveLength(0);
+
+    const reburialRow = {
+      id: "ev-reburial-1",
+      projectId: "proj-1",
+      personId: "p-1",
+      type: "reburial",
+      relationId: null,
+      subType: null,
+      structuredDate: null,
+      sortDate: null,
+      place: "新陵",
+      structuredPlace: null,
+      cause: null,
+      agency: null,
+      source: null,
+      description: null,
+      metadata: null,
+      visibility: "public",
+      origin: "asserted",
+      extras: null,
+      sortOrder: 0,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
+    };
+    const reburialMock = createMockDb({
+      selectQueue: [[{ id: "p-1" }]],
+      insertReturn: [reburialRow],
+    });
+    const reburialTx: ProjectTx = { db: reburialMock.db, projectId: "proj-1" };
+    const created = await createPersonEventMutation(reburialTx, "p-1", {
+      type: "reburial",
+      place: "新陵",
+    });
+    expect(created.type).toBe("reburial");
+    expect(reburialMock.insertPayloads).toHaveLength(1);
+  });
+
+  test("allows editing an existing burial event while blocking changing another event into burial when one already exists", async () => {
+    const existingBurial = {
+      id: "ev-burial-1",
+      projectId: "proj-1",
+      personId: "p-1",
+      type: "burial",
+      relationId: null,
+      subType: null,
+      structuredDate: null,
+      sortDate: null,
+      place: "老山",
+      structuredPlace: null,
+      cause: null,
+      agency: null,
+      source: null,
+      description: null,
+      metadata: null,
+      visibility: "public",
+      origin: "asserted",
+      extras: null,
+      sortOrder: 0,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
+    };
+    const editSelfMock = createMockDb({
+      selectQueue: [[existingBurial]],
+      updateReturn: [{ ...existingBurial, place: "南山" }],
+    });
+    const updated = await updatePersonEventMutation(
+      { db: editSelfMock.db, projectId: "proj-1" },
+      "p-1",
+      "ev-burial-1",
+      { type: "burial", place: "南山" },
+    );
+    expect(updated.place).toBe("南山");
+
+    const existingOther = {
+      ...existingBurial,
+      id: "ev-other-1",
+      type: "other",
+    };
+    const conflictUpdateMock = createMockDb({
+      selectQueue: [[existingOther], [{ id: "ev-burial-1" }]],
+    });
+    await expect(
+      updatePersonEventMutation(
+        { db: conflictUpdateMock.db, projectId: "proj-1" },
+        "p-1",
+        "ev-other-1",
+        { type: "burial" },
+      ),
+    ).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
   });
 });

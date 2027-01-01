@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { needsManualRankReorder } from '@yunpu/shared';
 import {
   Camera,
+  ZoomIn,
   ChevronRight,
   Lock,
   MoreVertical,
@@ -19,7 +20,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import type { LineageGraphIndex } from '../domain/lineageGraphIndex';
 import type { PersonAggregateMutation } from '../domain/lineageSession';
@@ -38,6 +38,7 @@ import {
   InspectorReadOnlyField,
   InspectorSection,
 } from './PersonInspectorPrimitives';
+import { PersonPortraitLightbox } from './PersonPortraitLightbox';
 import { PersonPortraitModal } from './PersonPortraitModal';
 import { PersonVitalsSection } from './PersonVitalsSection';
 
@@ -144,6 +145,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const [rankReorderTarget, setRankReorderTarget] = useState<
     'children' | 'siblings' | null
   >(null);
+  const [portraitLightboxPersonId, setPortraitLightboxPersonId] = useState<
+    string | null
+  >(null);
+  const portraitLightboxOpen = Boolean(
+    person && portraitLightboxPersonId === person.id && header.avatarUrl,
+  );
 
   const relationTitlesByPersonId = useMemo(
     () => new Map(allPersons.map((p) => [p.id, p.relationTitle])),
@@ -154,7 +161,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     if (!person || !onClose) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (deleteDialog.open || portrait.open || rankReorderTarget !== null) {
+      if (
+        deleteDialog.open ||
+        portrait.open ||
+        portraitLightboxOpen ||
+        rankReorderTarget !== null
+      ) {
         return;
       }
       if (
@@ -187,6 +199,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     onClose,
     person,
     portrait.open,
+    portraitLightboxOpen,
     rankReorderTarget,
     subView,
   ]);
@@ -282,7 +295,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     {!readOnly && <DropdownMenuSeparator />}
                   </>
                 )}
-                {!readOnly && (
+                <PersonPortraitLightbox
+        open={portraitLightboxOpen}
+        avatarUrl={avatarUrl}
+        displayName={header.displayName}
+        lifespanText={lifespanText}
+        readOnly={readOnly}
+        onClose={() => setPortraitLightboxPersonId(null)}
+        onEdit={readOnly ? undefined : () => portrait.setOpen(true)}
+        onRemoveAvatar={readOnly ? undefined : personDetail.removeActiveAvatar}
+      />
+
+      {!readOnly && (
                   <>
                     {onAddSpouse && (
                       <DropdownMenuItem
@@ -444,40 +468,59 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               className="p-3 border-b border-[#E7E7E9] dark:border-border"
             >
               <div className="flex items-center gap-3">
-                {readOnly ? (
+                {avatarUrl ? (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    data-testid="person-avatar-preview-trigger"
+                    onClick={() => setPortraitLightboxPersonId(person.id)}
+                    aria-label={`放大预览${header.displayName}的头像`}
+                    title="点击放大预览"
+                    className="group relative rounded-full shrink-0 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <PersonAvatarPortrait
+                      avatarUrl={avatarUrl}
+                      displayName={header.displayName}
+                      gender={gender}
+                      sizeClass="w-12 h-12"
+                      textClass="text-[16px]"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/30 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
+                    >
+                      <ZoomIn size={15} />
+                    </span>
+                  </button>
+                ) : readOnly ? (
                   <div className="relative rounded-full shrink-0">
                     <PersonAvatarPortrait
                       avatarUrl={avatarUrl}
                       displayName={header.displayName}
                       gender={gender}
-                      sizeClass="w-10 h-10"
-                      textClass="text-[15px]"
+                      sizeClass="w-12 h-12"
+                      textClass="text-[16px]"
                     />
                   </div>
                 ) : (
                   <button
                     type="button"
                     aria-haspopup="dialog"
+                    data-testid="person-avatar-upload-trigger"
                     onClick={() => portrait.setOpen(true)}
-                    aria-label="管理肖像"
+                    aria-label="上传头像"
+                    title="上传头像"
                     className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <PersonAvatarPortrait
                       avatarUrl={avatarUrl}
                       displayName={header.displayName}
                       gender={gender}
-                      sizeClass="w-10 h-10"
-                      textClass="text-[15px]"
+                      sizeClass="w-12 h-12"
+                      textClass="text-[16px]"
                     />
-                    <span
-                      className={cn(
-                        'absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-white dark:bg-card border border-[#E7E7E9] dark:border-border text-[#6A7184] group-hover:text-primary flex items-center justify-center transition-opacity',
-                        avatarUrl
-                          ? 'opacity-0 group-hover:opacity-100'
-                          : 'opacity-100',
-                      )}
-                    >
-                      <Camera size={9} aria-hidden="true" />
+                    <span className="absolute -bottom-0.5 -right-0.5 w-[18px] h-[18px] rounded-full bg-white dark:bg-card border border-[#E7E7E9] dark:border-border text-[#6A7184] group-hover:text-primary flex items-center justify-center transition-colors">
+                      <Camera size={10} aria-hidden="true" />
                     </span>
                   </button>
                 )}

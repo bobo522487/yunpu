@@ -27,7 +27,7 @@ function Textarea({
     <textarea
       data-slot='textarea'
       className={cn(
-        'flex field-sizing-content min-h-16 w-full px-3 py-2 text-base md:text-sm',
+        'flex field-sizing-content min-h-16 w-full px-3 py-2 text-base md:text-[13px]',
         FIELD_CONTROL_CLASS,
         className
       )}

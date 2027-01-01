@@ -57,7 +57,7 @@ function formatTimelineAgeLabel(
 
 /**
  * 构造人物详情「基本资料与生卒纪事」时间线：
- * 出生 → 夫妻 / 个人生平事件 → 去世 → 埋葬 / 火葬。
+ * 出生 → 夫妻 / 个人生平事件 → 去世 → 火葬 → 安葬 → 迁葬。
  */
 export function buildPersonTimelineFacts(
   person: CorePersonDetailInput | null | undefined,

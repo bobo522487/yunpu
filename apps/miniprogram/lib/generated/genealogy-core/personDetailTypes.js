@@ -210,9 +210,9 @@ exports.PERSONAL_TYPE_RANK = {
     retirement: 48,
     other: 50,
     death: 80,
+    cremation: 85,
     burial: 90,
     reburial: 92,
-    cremation: 95,
 };
 exports.PERSONAL_TIMELINE_TYPES = new Set([
     "adoption",

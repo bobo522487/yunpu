@@ -318,9 +318,9 @@ export const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>> =
     retirement: 48,
     other: 50,
     death: 80,
+    cremation: 85,
     burial: 90,
     reburial: 92,
-    cremation: 95,
   };
 
 export const PERSONAL_TIMELINE_TYPES: ReadonlySet<string> = new Set([

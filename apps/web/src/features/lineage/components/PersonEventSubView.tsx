@@ -554,6 +554,7 @@ export const PersonEventSubView: React.FC<PersonEventSubViewProps> = ({
             </label>
             <DateInput
               id={dateInputId}
+              size="sm"
               value={structuredDate}
               onChange={setStructuredDate}
             />

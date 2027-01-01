@@ -3,6 +3,7 @@ import {
   buildInlinePersonAggregateCommand,
   buildPersonTimelineFacts,
   getEventFieldVisibility,
+  getEventLifecycleBand,
   normalizeEventWritePatch,
   resolveEventPlaceText,
   resolvePersonNameKind,
@@ -169,5 +170,66 @@ describe("personEventModel & personNameTaxonomy (Candidate 07)", () => {
         label: "尊号",
       });
     }
+  });
+
+  it("enforces 6-band lifecycle order even when birth/death/cremation/burial are undated", () => {
+    expect(getEventLifecycleBand({ eventType: "birth" })).toBe(0);
+    expect(getEventLifecycleBand({ eventType: "education" })).toBe(1);
+    expect(getEventLifecycleBand({ eventType: "career" })).toBe(1);
+    expect(getEventLifecycleBand({ eventType: "death" })).toBe(2);
+    expect(getEventLifecycleBand({ eventType: "cremation" })).toBe(3);
+    expect(getEventLifecycleBand({ eventType: "burial" })).toBe(4);
+    expect(getEventLifecycleBand({ eventType: "reburial" })).toBe(5);
+
+    const rows = buildPersonTimelineFacts({
+      id: "p-order",
+      displayName: "陈公",
+      sex: "male",
+      isLiving: false,
+      events: [
+        {
+          id: "e-reburial",
+          type: "reburial",
+          structuredDate: {
+            calendar: "gregorian",
+            precision: "exact",
+            year: 2020,
+            month: 4,
+            day: 5,
+          },
+          place: "新山公墓",
+        },
+        {
+          id: "e-burial",
+          type: "burial",
+          place: "祖茔",
+        },
+        {
+          id: "e-cremation",
+          type: "cremation",
+          place: "殡仪馆",
+        },
+        {
+          id: "e-career",
+          type: "career",
+          description: "从商",
+        },
+        {
+          id: "e-edu",
+          type: "education",
+          description: "私塾",
+        },
+      ],
+    });
+
+    expect(rows.map((r) => r.eventType)).toEqual([
+      "birth",
+      "education",
+      "career",
+      "death",
+      "cremation",
+      "burial",
+      "reburial",
+    ]);
   });
 });

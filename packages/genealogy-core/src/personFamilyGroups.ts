@@ -111,7 +111,9 @@ function resolveParentRoleLabel(sex: CorePerson["sex"] | undefined): string {
  * - 无法判断与焦点人物长幼或性别未知时回退「同胞」。
  */
 export function resolveSiblingRelativeRoleMap(
-  orderedAllChildren: ReadonlyArray<Pick<CorePerson, "id" | "sex" | "birthYear">>,
+  orderedAllChildren: ReadonlyArray<
+    Pick<CorePerson, "id" | "sex" | "birthYear">
+  >,
   focusId: string,
   orderByPersonId?: ReadonlyMap<string, number | undefined>,
 ): Map<string, string> {
@@ -122,7 +124,9 @@ export function resolveSiblingRelativeRoleMap(
     focus && typeof focus.birthYear === "number" ? focus.birthYear : null;
 
   const maleTotal = orderedAllChildren.filter((p) => p.sex === "male").length;
-  const femaleTotal = orderedAllChildren.filter((p) => p.sex === "female").length;
+  const femaleTotal = orderedAllChildren.filter(
+    (p) => p.sex === "female",
+  ).length;
   let maleIdx = 0;
   let femaleIdx = 0;
 

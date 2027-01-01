@@ -13,6 +13,7 @@ import {
   getGenderAvatarToneClass,
   getGenderCardSurfaceClass,
 } from '../utils/lineageTheme';
+import { PORTRAIT_AVATAR_IMG_CLASS } from '../utils/portraitCropMath';
 import {
   formatPersonLifespan,
   getPersonAvatarUrl,
@@ -109,7 +110,7 @@ export const AddRelativeParentsSection: React.FC<AddRelativeParentsSectionProps>
                     src={targetAvatarUrl}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className={PORTRAIT_AVATAR_IMG_CLASS}
                   />
                 ) : (
                   <span>{fatherDisplayName.slice(0, 1)}</span>
@@ -179,7 +180,7 @@ export const AddRelativeParentsSection: React.FC<AddRelativeParentsSectionProps>
                     src={motherAvatarUrl}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className={PORTRAIT_AVATAR_IMG_CLASS}
                   />
                 ) : isUnspecifiedSelected ? (
                   <User size={16} strokeWidth={2} />

@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../../../lib/utils';
 import { getGenderAvatarToneClass } from '../utils/lineageTheme';
+import { PORTRAIT_AVATAR_IMG_CLASS } from '../utils/portraitCropMath';
 
 export interface PersonAvatarPortraitProps {
   avatarUrl?: string;
@@ -33,7 +34,7 @@ export const PersonAvatarPortrait: React.FC<PersonAvatarPortraitProps> = ({
           src={avatarUrl}
           alt={displayName}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover"
+          className={PORTRAIT_AVATAR_IMG_CLASS}
         />
       ) : (
         <span>{displayName ? displayName.slice(0, 1) : '族'}</span>

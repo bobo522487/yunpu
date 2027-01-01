@@ -7,6 +7,7 @@ import {
   getGenderAvatarToneClass,
   getGenderBarClass,
 } from '../../utils/lineageTheme';
+import { PORTRAIT_AVATAR_IMG_CLASS } from '../../utils/portraitCropMath';
 import { resolvePersonCardName } from '../../utils/nameUtils';
 import {
   getPersonAvatarUrl,
@@ -167,7 +168,7 @@ export const HorizontalPersonNode: React.FC<
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setFailedAvatarUrl(avatarSrc ?? null)}
-              className="w-full h-full object-cover"
+              className={PORTRAIT_AVATAR_IMG_CLASS}
             />
           ) : (
             <span>{displayName.slice(0, 1)}</span>

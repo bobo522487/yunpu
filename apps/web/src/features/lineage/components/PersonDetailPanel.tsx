@@ -730,12 +730,10 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             projectId={projectId}
             person={person}
             displayName={header.displayName}
-            mediaItems={personDetail.mediaItems}
             actionError={personDetail.actionError}
             onClose={() => portrait.setOpen(false)}
             onUploadAvatar={personDetail.uploadAndSetAvatar}
             onRemoveAvatar={personDetail.removeActiveAvatar}
-            onDeleteMediaLink={personDetail.deleteMediaLink}
           />
 
           {family.model && onReorderChildren && (

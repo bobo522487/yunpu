@@ -15,6 +15,7 @@ import {
   getGenderAvatarToneClass,
   getGenderTopStripeClass,
 } from '../../utils/lineageTheme';
+import { PORTRAIT_AVATAR_IMG_CLASS } from '../../utils/portraitCropMath';
 
 const ADD_MENU_ITEM_CLASS =
   'w-full px-4 py-2.5 text-left text-[14px] font-medium leading-[1.35] text-popover-foreground hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] focus-visible:outline-none focus-visible:bg-[var(--surface-active)] focus-visible:text-primary whitespace-nowrap cursor-pointer transition-colors';
@@ -298,7 +299,7 @@ export const PersonNode: React.FC<NodeProps<PersonFlowNode>> = memo(
                 alt=""
                 referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
-                className="w-full h-full object-cover"
+                className={PORTRAIT_AVATAR_IMG_CLASS}
               />
             ) : (
               <span>{displayName ? displayName.slice(0, 1) : '族'}</span>

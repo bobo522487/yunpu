@@ -11,7 +11,11 @@ import type {
   CoreFrontMatterPayload,
 } from '@yunpu/genealogy-core';
 import type { BookRecord, CompiledPage } from '../types';
-import { hasEnabledFixedPage } from './bookCatalogNormalize';
+import {
+  hasEnabledFixedPage,
+  isFixedSubPageEnabled,
+  resolveFixedLabel,
+} from './bookCatalogNormalize';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   isCoverBgPresetToken,
@@ -581,11 +585,37 @@ export function buildFrontMatterPages(
   };
 
   const frontPages: CompiledPage[] = [];
-  if (showCoverPage) frontPages.push(coverPage, coverInsidePage);
-  if (showTitlePage) frontPages.push(titlePage, copyrightPage);
-  const backPages: CompiledPage[] = showBackCoverPage
-    ? [backCoverInsidePage, backCoverPage]
-    : [];
+  if (showCoverPage) {
+    if (isFixedSubPageEnabled(book.sections, 'cover')) {
+      frontPages.push(coverPage);
+    }
+    if (isFixedSubPageEnabled(book.sections, 'cover_inside')) {
+      frontPages.push({
+        ...coverInsidePage,
+        title: resolveFixedLabel(book.sections, 'cover_inside', '封二'),
+      });
+    }
+  }
+  if (showTitlePage) {
+    if (isFixedSubPageEnabled(book.sections, 'title_page')) {
+      frontPages.push(titlePage);
+    }
+    if (isFixedSubPageEnabled(book.sections, 'copyright')) {
+      frontPages.push(copyrightPage);
+    }
+  }
+  const backPages: CompiledPage[] = [];
+  if (showBackCoverPage) {
+    if (isFixedSubPageEnabled(book.sections, 'back_cover_inside')) {
+      backPages.push({
+        ...backCoverInsidePage,
+        title: resolveFixedLabel(book.sections, 'back_cover_inside', '封三'),
+      });
+    }
+    if (isFixedSubPageEnabled(book.sections, 'back_cover')) {
+      backPages.push(backCoverPage);
+    }
+  }
   const fullFrontBackPages: CompiledPage[] = [
     { ...coverPage, pageNo: 1 },
     { ...coverInsidePage, pageNo: 2 },

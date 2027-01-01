@@ -86,7 +86,13 @@ import { BookSidebarTree } from './BookSidebarTree';
 
 export interface BookChecklistExternalAction {
   id: number;
-  type: 'add_article' | 'add_lineage' | 'add_canvas_page' | 'add_folder';
+  type:
+    | 'add_article'
+    | 'add_lineage'
+    | 'add_canvas_page'
+    | 'add_folder'
+    | 'add_fixed_page';
+  fixedPageKey?: FixedBookPageKey;
 }
 
 export interface BookContentChecklistProps {
@@ -243,6 +249,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     id: string;
     title: string;
     isChapter?: boolean;
+    isVolume?: boolean;
   } | null>(null);
   const [addFolderTriggerSeq, setAddFolderTriggerSeq] = useState(0);
   const lastHandledExternalActionRef = useRef<number>(0);
@@ -458,12 +465,28 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       defaultBodyVolume
     ) {
       onRequestAddCanvasPage?.(defaultBodyVolume.id);
-    } else if (externalAction.type === 'add_folder' && defaultBodyVolume) {
-      setCollapsedSections((prev) => ({
-        ...prev,
-        [defaultBodyVolume.id]: false,
-      }));
-      setAddFolderTriggerSeq((seq) => seq + 1);
+    } else if (externalAction.type === 'add_folder') {
+      if (isFlatTree) {
+        dispatchCatalogCommand(book.id, {
+          type: 'add_volume',
+          title: '新建文件夹',
+        });
+      } else if (defaultBodyVolume) {
+        setCollapsedSections((prev) => ({
+          ...prev,
+          [defaultBodyVolume.id]: false,
+        }));
+        setAddFolderTriggerSeq((seq) => seq + 1);
+      }
+    } else if (
+      externalAction.type === 'add_fixed_page' &&
+      externalAction.fixedPageKey
+    ) {
+      dispatchCatalogCommand(book.id, {
+        type: 'add_fixed_page',
+        pageKey: externalAction.fixedPageKey,
+      });
+      onSelectTarget?.(resolveTargetForFixedPage(externalAction.fixedPageKey));
     }
   }, [
     externalAction,
@@ -1449,20 +1472,30 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         title={
-          pendingDelete?.isChapter
-            ? `移除章节「${pendingDelete.title}」`
-            : `移出「${pendingDelete?.title ?? ''}」`
+          pendingDelete?.isVolume
+            ? `移出文件夹「${pendingDelete.title}」`
+            : pendingDelete?.isChapter
+              ? `移除章节「${pendingDelete.title}」`
+              : `移出「${pendingDelete?.title ?? ''}」`
         }
         description={
-          pendingDelete?.isChapter
-            ? '仅移除本章节分组及其目录编排，不会删除原谱文数据。'
-            : '仅从本谱书目录移出，不会删除原谱文或世系数据。'
+          pendingDelete?.isVolume
+            ? '仅移除本文件夹及其目录编排，不会删除原谱文或世系数据。'
+            : pendingDelete?.isChapter
+              ? '仅移除本章节分组及其目录编排，不会删除原谱文数据。'
+              : '仅从本谱书目录移出，不会删除原谱文或世系数据。'
         }
-        confirmLabel={pendingDelete?.isChapter ? '确认移除' : '确认移出'}
+        confirmLabel={
+          pendingDelete?.isChapter ? '确认移除' : '确认移出'
+        }
         danger
         onConfirm={() => {
           if (pendingDelete) {
-            runCommand({ type: 'remove_node', nodeId: pendingDelete.id });
+            if (pendingDelete.isVolume) {
+              runCommand({ type: 'remove_volume', volumeId: pendingDelete.id });
+            } else {
+              runCommand({ type: 'remove_node', nodeId: pendingDelete.id });
+            }
           }
           setPendingDelete(null);
         }}

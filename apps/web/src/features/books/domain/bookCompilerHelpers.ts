@@ -206,6 +206,7 @@ export function appendHtmlDocumentPages(params: {
   wordCount?: number;
   writingDirection?: BookWritingDirection;
   layoutOverride?: ArticleLayoutOverride;
+  inToc?: boolean;
 }): number {
   const {
     pages,
@@ -223,6 +224,7 @@ export function appendHtmlDocumentPages(params: {
     wordCount,
     writingDirection,
     layoutOverride,
+    inToc,
   } = params;
   const normalizedOverride = normalizeArticleLayoutOverride(layoutOverride);
   const effectiveLayout = resolveArticleEffectiveLayout(layout, normalizedOverride);
@@ -249,7 +251,7 @@ export function appendHtmlDocumentPages(params: {
   });
   chunks.forEach((chunkHtml, idx) => {
     const pageNo = pages.length + 1;
-    if (idx === 0) {
+    if (idx === 0 && (inToc !== false || sectionCode === 'preface')) {
       const entry = {
         title: displayTitle,
         sectionLabel: chapterTitle || volumeTitle,
@@ -481,6 +483,8 @@ export interface FinalizeCompiledBookPagesParams {
   lineageTocInsertIndex: number | null;
   backPages: readonly CompiledPage[];
   startPageNo?: number;
+  indexTitle?: string;
+  indexInToc?: boolean;
 }
 
 /**
@@ -510,6 +514,8 @@ export function finalizeCompiledBookPages(
     lineageTocInsertIndex,
     backPages,
     startPageNo,
+    indexTitle,
+    indexInToc = true,
   } = params;
 
   // 1) 在「正文」与「世系」之间插入全书统一「索引」段，并顺延其后全部页码与跨页引用（ADR-0186）
@@ -556,21 +562,24 @@ export function finalizeCompiledBookPages(
         type: 'lineage_index',
         sectionCode: 'lineage',
         headerTitle: book.headerName || book.bookName,
-        eyebrowTitle: '索引',
+        eyebrowTitle: indexTitle && indexTitle !== '检索表' ? indexTitle : '索引',
         hallName: book.hallName || '',
-        banxinTitle: '检索表',
-        title: '检索表',
+        banxinTitle: indexTitle || '检索表',
+        title: indexTitle || '检索表',
         indexRows: sliceRows,
       });
     }
 
     pages.splice(lineageStartPageIndex, 0, ...unifiedIndexPages);
-    tocEntries.splice(lineageTocInsertIndex, 0, {
-      title: '索引',
-      sectionLabel: '索引',
-      pageNo: lineageStartPageIndex + 1,
-      level: 1,
-    });
+    if (indexInToc !== false) {
+      const idxTocTitle = indexTitle && indexTitle !== '检索表' ? indexTitle : '索引';
+      tocEntries.splice(lineageTocInsertIndex, 0, {
+        title: idxTocTitle,
+        sectionLabel: idxTocTitle,
+        pageNo: lineageStartPageIndex + 1,
+        level: 1,
+      });
+    }
   }
 
   // 2) 展开多页总目并顺延后续页码与互见引用（showToc === false 时 tocPageIndex < 0，跳过）

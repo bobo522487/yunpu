@@ -14,7 +14,14 @@ import type { ArticleDocument } from '../articles/types';
 import type { PersonDto } from '../lineage/api';
 import type { LineageGraphIndex } from '../lineage/domain/lineageGraphIndex';
 import { formatTimestampNow } from './bookFormat';
-import { getCatalogVolumes, hasEnabledFixedPage } from './domain/bookCatalog';
+import {
+  getCatalogVolumes,
+  hasEnabledFixedPage,
+  resolveFixedInToc,
+  resolveFixedLabel,
+  resolveTopLevelCatalogOrder,
+  resolveVolumeInToc,
+} from './domain/bookCatalog';
 import { resolveCanvasPageWidgets } from './domain/bookCanvasWidgetResolver';
 import {
   appendHtmlDocumentPages,
@@ -201,6 +208,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       displayTitle: leaf.displayTitle,
       html,
       writingDirection: resolveDefaultArticleDirection(layout),
+      inToc: leaf.inToc !== false,
     });
   };
 
@@ -247,6 +255,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       wordCount: doc ? doc.wordCount : computeWordCount(html),
       writingDirection,
       layoutOverride: leaf.layoutOverride,
+      inToc: leaf.inToc !== false,
     });
   };
 
@@ -279,12 +288,47 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     });
   };
 
-  const compileVolume = (vol: ReturnType<typeof getCatalogVolumes>[number]) => {
-    const sectionCode: CatalogSectionCode =
-      vol.id === 'preface' ||
-      vol.id === 'body' ||
-      vol.id === 'lineage' ||
-      vol.id === 'appendix'
+  const showToc =
+    layout.showToc !== false && hasEnabledFixedPage(book.sections, 'toc');
+  const showIndex = hasEnabledFixedPage(book.sections, 'index');
+  const volumes = getCatalogVolumes(book.sections);
+  const volumeById = new Map(volumes.map((vol) => [vol.id, vol]));
+  const topLevelOrder = resolveTopLevelCatalogOrder(book.sections);
+  const tocOrderIdx = showToc ? topLevelOrder.indexOf('binding:toc') : -1;
+
+  const preTocVolumes: Array<ReturnType<typeof getCatalogVolumes>[number]> = [];
+  const postTocEntries: Array<
+    | { kind: 'volume'; vol: ReturnType<typeof getCatalogVolumes>[number] }
+    | { kind: 'index' }
+  > = [];
+
+  for (let i = 0; i < topLevelOrder.length; i++) {
+    const key = topLevelOrder[i]!;
+    if (key === 'binding:index') {
+      if (showIndex) {
+        postTocEntries.push({ kind: 'index' });
+      }
+      continue;
+    }
+    if (!key.startsWith('vol:')) continue;
+    const vol = volumeById.get(key.slice('vol:'.length));
+    if (!vol) continue;
+    if (tocOrderIdx >= 0 && i < tocOrderIdx) {
+      preTocVolumes.push(vol);
+    } else if (tocOrderIdx < 0 && vol.id === 'preface') {
+      preTocVolumes.push(vol);
+    } else {
+      postTocEntries.push({ kind: 'volume', vol });
+    }
+  }
+
+  const compileVolume = (
+    vol: ReturnType<typeof getCatalogVolumes>[number],
+    isBeforeToc: boolean,
+  ) => {
+    const sectionCode: CatalogSectionCode = isBeforeToc
+      ? 'preface'
+      : vol.id === 'lineage' || vol.id === 'appendix'
         ? vol.id
         : 'body';
     const volumeStartPage = pages.length + 1;
@@ -305,7 +349,11 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
             appendLineageNode(sectionCode, vol.title, child, node.title);
           }
         }
-        if (pages.length >= chapterStartPage && sectionCode !== 'preface') {
+        if (
+          pages.length >= chapterStartPage &&
+          sectionCode !== 'preface' &&
+          node.inToc !== false
+        ) {
           tocEntries.splice(chapterTocInsertIndex, 0, {
             title: node.title,
             sectionLabel: vol.title,
@@ -324,7 +372,11 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       }
     }
 
-    if (pages.length >= volumeStartPage && vol.id !== 'preface') {
+    if (
+      pages.length >= volumeStartPage &&
+      sectionCode !== 'preface' &&
+      resolveVolumeInToc(vol)
+    ) {
       tocEntries.splice(volumeTocInsertIndex, 0, {
         title: vol.title,
         sectionLabel: vol.title,
@@ -334,45 +386,62 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     }
   };
 
-  const volumes = getCatalogVolumes(book.sections);
-  // 1. 卷首排在总目之前（ADR-0108：封面/扉页/版权 → 卷首 → 谱书总目 → 正文 → 世系 → 附录 → 封底）
-  for (const vol of volumes) {
-    if (vol.id === 'preface') compileVolume(vol);
+  // 1. 位于总目之前的卷（默认「卷首」；ADR-0236：不计页码）
+  for (const vol of preTocVolumes) {
+    compileVolume(vol, true);
   }
 
-  // 2. 谱书总目紧接卷首之后（showToc === false 时跳过生成）
-  const showToc = layout.showToc !== false && hasEnabledFixedPage(book.sections, 'toc');
+  // 2. 谱书总目紧接前序卷之后（showToc === false 时跳过生成）
   const tocPageIndex = showToc ? pages.length : -1;
   if (showToc) {
+    const tocLabel = resolveFixedLabel(book.sections, 'binding:toc', '目录');
     pages.push({
       pageNo: tocPageIndex + 1,
       type: 'toc',
       sectionCode: 'toc',
       headerTitle: book.headerName || book.bookName,
-      eyebrowTitle: '目录',
+      eyebrowTitle: tocLabel,
       hallName: book.hallName || '',
-      title: '谱书总目',
+      title: tocLabel === '目录' ? '谱书总目' : tocLabel,
       tocEntries: [],
     });
   }
 
-  // 3. 正文 / 索引（自动汇总）/ 世系 / 附录排在总目之后（ADR-0186）
+  // 3. 总目之后的卷与全书索引按顶层目录树顺序线性编译（ADR-0186 / ADR-0236）
+  let indexInsertPageIndex: number | null = null;
+  let indexTocInsertIndex: number | null = null;
   let lineageStartPageIndex: number | null = null;
   let lineageTocInsertIndex: number | null = null;
-  let lineageVolumeStartIdx: number | null = null;
+  let lineageEntryStartIdx: number | null = null;
   let preLineageWords = 0;
   let preLineageMemberIds: Set<string> | null = null;
-  for (let vIdx = 0; vIdx < volumes.length; vIdx++) {
-    const vol = volumes[vIdx]!;
-    if (vol.id === 'preface') continue;
-    if (vol.id === 'lineage' && lineageStartPageIndex === null) {
+
+  const hasLineageLeafInVolume = (
+    vol: ReturnType<typeof getCatalogVolumes>[number],
+  ) =>
+    vol.id === 'lineage' ||
+    vol.items.some((item) =>
+      item.nodeType === 'chapter'
+        ? item.children.some((c) => c.nodeType === 'lineage')
+        : item.nodeType === 'lineage',
+    );
+
+  for (let eIdx = 0; eIdx < postTocEntries.length; eIdx++) {
+    const entry = postTocEntries[eIdx]!;
+    if (entry.kind === 'index') {
+      indexInsertPageIndex = pages.length;
+      indexTocInsertIndex = tocEntries.length;
+      continue;
+    }
+    const vol = entry.vol;
+    if (hasLineageLeafInVolume(vol) && lineageStartPageIndex === null) {
       lineageStartPageIndex = pages.length;
       lineageTocInsertIndex = tocEntries.length;
-      lineageVolumeStartIdx = vIdx;
+      lineageEntryStartIdx = eIdx;
       preLineageWords = totalWords;
       preLineageMemberIds = new Set(uniqueMemberIds);
     }
-    compileVolume(vol);
+    compileVolume(vol, false);
   }
 
   // 奇偶收敛二遍重排（ADR-0186 修订）：
@@ -384,14 +453,19 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     resolvedLayout.indexTableStyle,
     resolvedLayout.indexTableColumns,
   );
-  const showIndex = hasEnabledFixedPage(book.sections, 'index');
   if (!showIndex) {
     deferredIndexRows.length = 0;
   }
+  const effectiveIndexPageIndex = indexInsertPageIndex ?? lineageStartPageIndex;
+  const effectiveIndexTocIndex = indexTocInsertIndex ?? lineageTocInsertIndex;
+  const indexBeforeLineage =
+    effectiveIndexPageIndex !== null &&
+    lineageStartPageIndex !== null &&
+    effectiveIndexPageIndex <= lineageStartPageIndex;
   const { preLineageParityShift } = computePreLineageParityShift({
-    deferredIndexRowsCount: deferredIndexRows.length,
+    deferredIndexRowsCount: indexBeforeLineage ? deferredIndexRows.length : 0,
     hasLineageAnchor:
-      lineageStartPageIndex !== null && lineageTocInsertIndex !== null,
+      effectiveIndexPageIndex !== null && effectiveIndexTocIndex !== null,
     tocEntriesCount: tocEntries.length,
     prefaceTocEntriesCount: prefaceTocEntries.length,
     tocCapacity,
@@ -401,7 +475,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   if (
     lineageStartPageIndex !== null &&
     lineageTocInsertIndex !== null &&
-    lineageVolumeStartIdx !== null &&
+    lineageEntryStartIdx !== null &&
     preLineageParityShift % 2 === 1
   ) {
     pages.length = lineageStartPageIndex;
@@ -413,10 +487,14 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       for (const id of preLineageMemberIds) uniqueMemberIds.add(id);
     }
     lineagePageIndexOffset = preLineageParityShift;
-    for (let vIdx = lineageVolumeStartIdx; vIdx < volumes.length; vIdx++) {
-      const vol = volumes[vIdx]!;
-      if (vol.id === 'preface') continue;
-      compileVolume(vol);
+    for (let eIdx = lineageEntryStartIdx; eIdx < postTocEntries.length; eIdx++) {
+      const entry = postTocEntries[eIdx]!;
+      if (entry.kind === 'index') {
+        indexInsertPageIndex = pages.length;
+        indexTocInsertIndex = tocEntries.length;
+        continue;
+      }
+      compileVolume(entry.vol, false);
     }
     if (!showIndex) {
       deferredIndexRows.length = 0;
@@ -433,10 +511,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     deferredIndexRows,
     indexRowsPerPage,
     indexTableStyle: resolvedLayout.indexTableStyle,
-    lineageStartPageIndex,
-    lineageTocInsertIndex,
+    lineageStartPageIndex: indexInsertPageIndex ?? lineageStartPageIndex,
+    lineageTocInsertIndex: indexTocInsertIndex ?? lineageTocInsertIndex,
     backPages: frontMatter.backPages,
     startPageNo: resolvedLayout.startPageNo,
+    indexTitle: resolveFixedLabel(book.sections, 'binding:index', '检索表'),
+    indexInToc: resolveFixedInToc(book.sections, 'binding:index', true),
   });
 
   return {

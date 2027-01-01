@@ -6414,7 +6414,20 @@
           "lineage": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
           "appendix": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
           "volumes": {"maxItems":60,"type":"array","items":{"$ref":"#/components/schemas/CatalogVolumeSchema"}},
-          "enabledFixedPages": {"maxItems":5,"type":"array","items":{"$ref":"#/components/schemas/FixedBookPageKeySchema"}}
+          "enabledFixedPages": {"maxItems":5,"type":"array","items":{"$ref":"#/components/schemas/FixedBookPageKeySchema"}},
+          "fixedLabels": {
+            "type": "object",
+            "propertyNames": {"type":"string","minLength":1,"maxLength":80},
+            "additionalProperties": {"type":"string","minLength":1,"maxLength":80}
+          },
+          "fixedInToc": {
+            "type": "object",
+            "propertyNames": {"type":"string","minLength":1,"maxLength":80},
+            "additionalProperties": {"type":"boolean"}
+          },
+          "disabledFixedSubPages": {"maxItems":6,"type":"array","items":{"$ref":"#/components/schemas/FixedBookSubPageKeySchema"}},
+          "topLevelOrder": {"maxItems":80,"type":"array","items":{"type":"string","minLength":1,"maxLength":100}},
+          "freeformCatalog": {"type":"boolean"}
         },
         "required": ["preface","body","lineage","appendix"]
       },
@@ -6599,6 +6612,7 @@
         "properties": {
           "id": {"type":"string","minLength":1,"maxLength":120},
           "nodeType": {"type":"string","const":"lineage"},
+          "inToc": {"type":"boolean"},
           "totalTitle": {"type":"string","maxLength":300},
           "eyebrowTitle": {"type":"string","maxLength":300},
           "chartId": {"type":"string","minLength":1,"maxLength":120},
@@ -6653,6 +6667,7 @@
           "id": {"type":"string","minLength":1,"maxLength":80},
           "title": {"type":"string","minLength":1,"maxLength":80},
           "collapsed": {"type":"boolean"},
+          "inToc": {"type":"boolean"},
           "items": {"type":"array","items":{"$ref":"#/components/schemas/CatalogNodeSchema"}}
         },
         "required": ["id","title","collapsed","items"]
@@ -7610,6 +7625,7 @@
         "required": ["windowDays","referenceDate","scope","calendarEvents","activities","announcements","latestUpdates","subscribedPersonIds","highlight"]
       },
       "FixedBookPageKeySchema": {"type":"string","enum":["cover","title_page","toc","index","back_cover"]},
+      "FixedBookSubPageKeySchema": {"type":"string","enum":["cover","cover_inside","title_page","copyright","back_cover_inside","back_cover"]},
       "FolderIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"folderId":{"$ref":"#/components/schemas/Uuid"}},

@@ -178,6 +178,7 @@ export type CatalogSystemNode = z.infer<typeof CatalogSystemNodeSchema>;
 export const CatalogLineageNodeSchema = z.object({
   id: z.string().min(1).max(120),
   nodeType: z.literal("lineage"),
+  inToc: z.boolean().optional(),
   totalTitle: z.string().max(300),
   eyebrowTitle: z.string().max(300),
   chartId: z.string().min(1).max(120),
@@ -365,6 +366,8 @@ export const CatalogVolumeSchema = z.object({
   id: z.string().min(1).max(80),
   title: z.string().trim().min(1).max(80),
   collapsed: z.boolean(),
+  /** 是否计入谱书总目（ADR-0236）；缺省时 `id === 'preface'` 为 false，其余为 true */
+  inToc: z.boolean().optional(),
   items: z.array(CatalogNodeSchema),
 });
 export type CatalogVolume = z.infer<typeof CatalogVolumeSchema>;
@@ -379,15 +382,38 @@ export const FIXED_BOOK_PAGE_KEYS = [
 export const FixedBookPageKeySchema = z.enum(FIXED_BOOK_PAGE_KEYS);
 export type FixedBookPageKey = z.infer<typeof FixedBookPageKeySchema>;
 
+export const FIXED_BOOK_SUB_PAGE_KEYS = [
+  "cover",
+  "cover_inside",
+  "title_page",
+  "copyright",
+  "back_cover_inside",
+  "back_cover",
+] as const;
+export const FixedBookSubPageKeySchema = z.enum(FIXED_BOOK_SUB_PAGE_KEYS);
+export type FixedBookSubPageKey = z.infer<typeof FixedBookSubPageKeySchema>;
+
 export const BookSectionsSchema = z.object({
   preface: CatalogSectionStateSchema,
   body: CatalogSectionStateSchema,
   lineage: CatalogSectionStateSchema,
   appendix: CatalogSectionStateSchema,
-  /** 自定义有序分卷列表（ADR-0106）；存在时作为目录唯一真相源，缺省时由读路径从四段旧结构无损迁移。 */
+  /** 自定义有序分卷列表（ADR-0106 / ADR-0236）；存在时作为目录唯一真相源，缺省时由读路径从四段旧结构无损迁移。 */
   volumes: z.array(CatalogVolumeSchema).max(60).optional(),
   /** 已按需启用的固定页清单（ADR-0204）；缺省（undefined）视为存量老谱书兼容全部固定页，空数组 [] 表示 0 页空容器。 */
   enabledFixedPages: z.array(FixedBookPageKeySchema).max(5).optional(),
+  /** 固定文件夹/固定页自定义显示名覆盖（ADR-0236），如 `folder:front_cover`、`binding:cover`、`binding:toc` */
+  fixedLabels: z
+    .record(z.string().min(1).max(80), z.string().trim().min(1).max(80))
+    .optional(),
+  /** 固定页/固定文件夹「计入目录」开关覆盖（ADR-0236） */
+  fixedInToc: z.record(z.string().min(1).max(80), z.boolean()).optional(),
+  /** 单面被单独移出的装帧固定页清单（ADR-0236） */
+  disabledFixedSubPages: z.array(FixedBookSubPageKeySchema).max(6).optional(),
+  /** 顶层节点自定义编译与侧边栏顺序（ADR-0236）：如 `folder:front_cover`、`vol:<id>`、`binding:toc`、`binding:index`、`folder:back_cover` */
+  topLevelOrder: z.array(z.string().min(1).max(100)).max(80).optional(),
+  /** 是否已启用普适性自由目录树（ADR-0236）：为 true 时保留用户自定义顶层卷的增删改名，不再强制还原四段卷 */
+  freeformCatalog: z.boolean().optional(),
 });
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 

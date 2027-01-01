@@ -242,6 +242,7 @@ GitHub Actions ──(docker buildx & push)──▶ 阿里云 ACR 个人版（�
   /root/yunpu/scripts/prod/smoke.sh       # 独立冒烟（本地 + 公网）
   journalctl -u yunpu-prod.service -b     # 本次开机启动日志
   ```
+- 部署锁约定：`deploy.sh` 与 `start-stack.sh` 必须以 `flock --close`（`-o`）重新执行自身来持锁，禁止在脚本 shell 里 `exec 9>deploy.lock` 持锁——否则 `podman` 派生的 conmon 会继承该锁 fd，常驻容器（如 `cloudflared`）不重启就永不释放锁，后续所有发布都会报 `ERROR: another deploy is already running (lock: /opt/yunpu/deploy.lock)`。排查：`fuser -v /opt/yunpu/deploy.lock`（或 `lsof`）查看持锁进程；释放：重启持锁容器（`podman restart <容器名>`）或重启宿主机。
 
 ### 7.2 GitHub Actions → 阿里云 ACR 个人版
 

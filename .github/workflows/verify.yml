@@ -410,6 +410,19 @@ jobs:
             exit 1
           fi
 
+      - name: Guardrail — deploy/start lock uses flock --close (canonical, no fd leak into conmon)
+        run: |
+          for f in scripts/prod/deploy.sh scripts/prod/start-stack.sh; do
+            if ! grep -qE 'flock .* -o( |$)' "$f"; then
+              echo "ERROR: $f must hold the lock via flock --close so podman/conmon children never inherit the lock fd" >&2
+              exit 1
+            fi
+            if grep -nE 'exec [0-9]+>' "$f"; then
+              echo "ERROR: $f must not hold the lock fd with exec N> (leaks into conmon and blocks all later deploys)" >&2
+              exit 1
+            fi
+          done
+
       - name: Validate compose.prod.yaml syntax
         env:
           ACR_REGISTRY: example.com/ns

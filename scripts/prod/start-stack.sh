@@ -22,14 +22,19 @@ CONTAINER_CLI="${CONTAINER_CLI:-podman}"
 mkdir -p "${YUNPU_ENV_DIR}"
 
 # Serialize with deploy.sh (same lock file) so boot start never interleaves
-# with a release running on the host.
+# with a release running on the host. Re-exec through `flock --close` so the
+# lock fd is not inherited by podman -> conmon children: a long-lived conmon
+# holding the fd keeps the lock forever and blocks every later deploy.
 LOCK_FILE="${YUNPU_ENV_DIR}/deploy.lock"
-if command -v flock >/dev/null 2>&1; then
-  exec 9>"${LOCK_FILE}"
-  if ! flock -w 180 9; then
+if [[ -z "${YUNPU_STACK_LOCKED:-}" ]] && command -v flock >/dev/null 2>&1; then
+  SELF="${SCRIPT_DIR}/$(basename "${BASH_SOURCE[0]}")"
+  rc=0
+  YUNPU_STACK_LOCKED=1 flock -w 180 -o -E 75 "${LOCK_FILE}" bash "${SELF}" "$@" || rc=$?
+  if [[ "${rc}" -eq 75 ]]; then
     echo "ERROR: another deploy/start is holding ${LOCK_FILE}" >&2
     exit 1
   fi
+  exit "${rc}"
 fi
 
 if [[ -f "${DEPLOY_ENV_FILE}" ]]; then

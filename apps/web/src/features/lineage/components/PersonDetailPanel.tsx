@@ -602,10 +602,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               {/* 3. 生平事件（生卒葬 + 个人与夫妻事件，点击下钻） */}
               <PersonEventsSection
                 readOnly={readOnly}
-                isLiving={Boolean(person.isLiving)}
                 events={detailSections.events}
                 onCreateEvent={events.openCreate}
-                onCreateLifecycleEvent={events.openCreateLifecycle}
                 onEditPersonalEvent={events.openEditPersonal}
                 onEditCoupleEvent={events.openEditCouple}
               />

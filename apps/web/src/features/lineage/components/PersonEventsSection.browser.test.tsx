@@ -64,14 +64,12 @@ const CREATE_EVENT_CTX: EventEditContext = {
 };
 
 describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
-  it('在世状态分区标题为「生平事件」，仅展示未录入的出生占位并隐藏去世/安葬', async () => {
-    const onCreateLifecycle = vi.fn();
+  it('无生平事件时编辑态不渲染生/卒/葬空占位行，仅显示「暂无生平事件」与「新增」入口', async () => {
+    const onCreateEvent = vi.fn();
     const screen = await render(
       <PersonEventsSection
         events={[]}
-        isLiving={true}
-        onCreateEvent={vi.fn()}
-        onCreateLifecycleEvent={onCreateLifecycle}
+        onCreateEvent={onCreateEvent}
         onEditPersonalEvent={vi.fn()}
         onEditCoupleEvent={vi.fn()}
       />,
@@ -80,7 +78,12 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
     await expect
       .element(screen.getByTestId('section-events').getByText('生平事件'))
       .toBeVisible();
-    await expect.element(screen.getByTestId('event-slot-birth')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('section-events').getByText('暂无生平事件'))
+      .toBeVisible();
+    await expect
+      .element(screen.getByTestId('event-slot-birth'))
+      .not.toBeInTheDocument();
     await expect
       .element(screen.getByTestId('event-slot-death'))
       .not.toBeInTheDocument();
@@ -88,29 +91,24 @@ describe('PersonEventsSection & PersonEventSubView (ADR-0233)', () => {
       .element(screen.getByTestId('event-slot-burial'))
       .not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByTestId('event-slot-birth'));
-    expect(onCreateLifecycle).toHaveBeenCalledWith('birth');
+    await userEvent.click(screen.getByTestId('events-add-trigger'));
+    expect(onCreateEvent).toHaveBeenCalledTimes(1);
   });
 
-  it('已故状态展示未录入的出生/去世/安葬占位并可点击触发添加', async () => {
-    const onCreateDeceased = vi.fn();
+  it('无生平事件时只读态隐藏整个「生平事件」分区', async () => {
     const screen = await render(
       <PersonEventsSection
         events={[]}
-        isLiving={false}
+        readOnly
         onCreateEvent={vi.fn()}
-        onCreateLifecycleEvent={onCreateDeceased}
         onEditPersonalEvent={vi.fn()}
         onEditCoupleEvent={vi.fn()}
       />,
     );
 
-    await expect.element(screen.getByTestId('event-slot-birth')).toBeVisible();
-    await expect.element(screen.getByTestId('event-slot-death')).toBeVisible();
-    await expect.element(screen.getByTestId('event-slot-burial')).toBeVisible();
-
-    await userEvent.click(screen.getByTestId('event-slot-burial'));
-    expect(onCreateDeceased).toHaveBeenCalledWith('burial');
+    await expect
+      .element(screen.getByTestId('section-events'))
+      .not.toBeInTheDocument();
   });
 
   it('新增态在世隐藏去世/安葬，仅保留出生可选', async () => {

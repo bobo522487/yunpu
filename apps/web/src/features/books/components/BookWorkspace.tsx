@@ -313,11 +313,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   }, [activeBook, isOverviewMode, setHasComponents]);
 
   useEffect(() => {
-    setActiveItemKey(activeBook?.id ?? null, activeChecklistKey);
+    setActiveItemKey(
+      activeBook?.id ?? null,
+      isOverviewMode ? null : activeChecklistKey,
+    );
     return () => {
       setActiveItemKey(null, null);
     };
-  }, [activeBook?.id, activeChecklistKey, setActiveItemKey]);
+  }, [activeBook?.id, activeChecklistKey, isOverviewMode, setActiveItemKey]);
 
   const handleActivePagesChange = useCallback((pages1Based: number[]) => {
     setActivePreviewPages(pages1Based);
@@ -374,6 +377,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       onSearchChange(
         {
           book: activeBook.id,
+          mode: 'edit',
           target: serializeWorkspaceTargetParam(nextTarget),
           node: nextNodeParam,
           panel: undefined,
@@ -508,9 +512,64 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   };
   const handleRemoveFixedPage = (pageKey: FixedBookPageKey) => setPendingRemoveFixedPage(pageKey);
 
+  const renderChecklist = (variant: 'standalone' | 'sidebar-tree') => (
+    <BookContentChecklist
+      projectId={activeProjectId}
+      book={activeBook}
+      variant={variant}
+      externalAction={checklistExternalAction}
+      auditIssues={catalogAuditIssues}
+      compiledPages={liveEdition.pages ?? []}
+      pageRanges={pageRanges}
+      physicalPageRanges={physicalPageRanges}
+      activePreviewPages={activePreviewPages}
+      selectedTargetKey={
+        isOverviewMode ? null : resolveChecklistKeyFromTarget(selectedTarget)
+      }
+      lockHighlightToSelection={!launchPreviewOpen}
+      tocHidden={(liveEdition.layoutSnapshot ?? activeBook.layoutConfig).showToc === false}
+      lineageTree={lineageTree}
+      personsByChart={personsByChart}
+      graphIndexByChart={graphIndexByChart}
+      articleTree={articleTree}
+      articlesByKey={articlesByKey}
+      dispatchCatalogCommand={dispatchCatalogCommand}
+      onSyncAllFamilyContent={handleSyncAllFamilyContent}
+      onJumpToPage={handleJumpToPage}
+      onSelectTarget={handleSelectTarget}
+      collapsed={variant === 'standalone' ? checklistCollapsed : false}
+      onToggleCollapse={
+        variant === 'standalone'
+          ? () => setChecklistCollapsed((v) => !v)
+          : undefined
+      }
+      isGlobalSettingsActive={selectedTarget.kind === 'global'}
+      onOpenGlobalSettings={handleOpenGlobalSettings}
+      totalPages={totalPages}
+      publishedEditionSeq={publishedEditionSeq}
+      saveState={saveState}
+      onRetrySave={() => retryBookSave(activeProjectId, activeBook.id)}
+      onResetSave={() => {
+        resetBookSave(activeProjectId, activeBook.id);
+        void invalidateBooksList(queryClient, activeProjectId);
+      }}
+      onOpenBuildModal={openBuildModal}
+      selectedCanvasWidgetId={
+        selectedTarget.kind === 'canvas_page' ? selectedTarget.widgetId : null
+      }
+      onSelectCanvasWidget={canvasActions.handleSelectCanvasWidget}
+      onRequestAddCanvasPage={canvasActions.openCreateCanvasPageModal}
+      onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
+      hideGlobalActions
+    />
+  );
+
   if (isOverviewMode) {
     return (
-      <>
+      <BookEditSessionProvider value={bookEditSession}>
+        {isPortaledToSidebar && portalHost
+          ? createPortal(renderChecklist('sidebar-tree'), portalHost)
+          : null}
         <BookOverviewHub
           projectId={activeProjectId}
           books={books}
@@ -556,59 +615,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           }}
           onSubmit={handleEmptyCreateBook}
         />
-      </>
+      </BookEditSessionProvider>
     );
   }
-
-  const renderChecklist = (variant: 'standalone' | 'sidebar-tree') => (
-    <BookContentChecklist
-      projectId={activeProjectId}
-      book={activeBook}
-      variant={variant}
-      externalAction={checklistExternalAction}
-      auditIssues={catalogAuditIssues}
-      compiledPages={liveEdition.pages ?? []}
-      pageRanges={pageRanges}
-      physicalPageRanges={physicalPageRanges}
-      activePreviewPages={activePreviewPages}
-      selectedTargetKey={resolveChecklistKeyFromTarget(selectedTarget)}
-      lockHighlightToSelection={!launchPreviewOpen}
-      tocHidden={(liveEdition.layoutSnapshot ?? activeBook.layoutConfig).showToc === false}
-      lineageTree={lineageTree}
-      personsByChart={personsByChart}
-      graphIndexByChart={graphIndexByChart}
-      articleTree={articleTree}
-      articlesByKey={articlesByKey}
-      dispatchCatalogCommand={dispatchCatalogCommand}
-      onSyncAllFamilyContent={handleSyncAllFamilyContent}
-      onJumpToPage={handleJumpToPage}
-      onSelectTarget={handleSelectTarget}
-      collapsed={variant === 'standalone' ? checklistCollapsed : false}
-      onToggleCollapse={
-        variant === 'standalone'
-          ? () => setChecklistCollapsed((v) => !v)
-          : undefined
-      }
-      isGlobalSettingsActive={selectedTarget.kind === 'global'}
-      onOpenGlobalSettings={handleOpenGlobalSettings}
-      totalPages={totalPages}
-      publishedEditionSeq={publishedEditionSeq}
-      saveState={saveState}
-      onRetrySave={() => retryBookSave(activeProjectId, activeBook.id)}
-      onResetSave={() => {
-        resetBookSave(activeProjectId, activeBook.id);
-        void invalidateBooksList(queryClient, activeProjectId);
-      }}
-      onOpenBuildModal={openBuildModal}
-      selectedCanvasWidgetId={
-        selectedTarget.kind === 'canvas_page' ? selectedTarget.widgetId : null
-      }
-      onSelectCanvasWidget={canvasActions.handleSelectCanvasWidget}
-      onRequestAddCanvasPage={canvasActions.openCreateCanvasPageModal}
-      onRequestAddCanvasWidget={canvasActions.openAddCanvasWidgetModal}
-      hideGlobalActions
-    />
-  );
 
   const renderSidebarComponentTree = () => (
     <BookSidebarComponentTree

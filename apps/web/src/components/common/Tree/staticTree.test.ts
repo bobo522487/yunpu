@@ -32,4 +32,22 @@ describe('Tree readonly mode', () => {
     expect(html).toContain('第一章');
     expect(html).toContain('序');
   });
+
+  it('keeps custom renderActions visible while a nested menu trigger is open', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(Tree, {
+        items,
+        onItemsChange: vi.fn(),
+        draggable: false,
+        collapsible: true,
+        hideTrailingOnHover: true,
+        renderTrailing: () => React.createElement('span', null, 'p.1'),
+        renderActions: () =>
+          React.createElement('button', { type: 'button', 'data-state': 'open' }, '...'),
+      }),
+    );
+
+    expect(html).toContain('has-[[data-state=open]]:flex');
+    expect(html).toContain('group-has-[[data-state=open]]:hidden');
+  });
 });

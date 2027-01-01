@@ -34,13 +34,23 @@ test.describe('Books Core E2E（谱书核心闭环与 #644-#649/#653 回归）',
     await page.getByTestId('book-basic-name-input').fill(newBookName);
     await page.getByTestId('book-basic-auto-assemble-checkbox').check();
 
-    const createBookRes = page.waitForResponse(
+    const createBookResPromise = page.waitForResponse(
       (res) =>
         res.request().method() === 'POST' &&
         /\/api\/v1\/projects\/[^/]+\/books$/.test(res.url()),
     );
     await page.getByTestId('create-book-submit-btn').click();
-    expect((await createBookRes).status()).toBe(201);
+    const createBookRes = await createBookResPromise;
+    expect(createBookRes.status()).toBe(201);
+    const createdPayload = (await createBookRes.json()) as {
+      book?: { id?: string };
+    };
+    if (createdPayload.book?.id) {
+      await expect(page).toHaveURL(
+        new RegExp(`book=${createdPayload.book.id}`),
+        { timeout: 15_000 },
+      );
+    }
 
     const pagesTree = page.getByTestId('book-sidebar-unified-tree');
     await expect(pagesTree).toBeVisible({ timeout: 15_000 });

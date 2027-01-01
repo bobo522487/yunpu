@@ -256,35 +256,42 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(idxSpouses).toBeGreaterThan(idxSiblings);
     expect(idxChildren).toBeGreaterThan(idxSpouses);
 
-    // 2. 3-column aligned grid layout (avatar+name | centered date | right-aligned relation) without table headers or capsules
+    // 2. Compact 4-column aligned grid layout (role | name | date | right-aligned relation) without avatars, group headers, or capsules
     expect(html).not.toContain('<table');
     expect(html).not.toContain('rounded-full px-2.5');
-    expect(html).toContain('grid-cols-[minmax(0,1fr)_132px_minmax(52px,auto)]');
+    expect(html).not.toContain('w-8 h-8');
+    expect(html).toContain('grid-cols-[44px_minmax(0,1fr)_auto_minmax(36px,auto)]');
+    expect(html).toContain('data-testid="family-role-p-father"');
+    expect(html).toContain('data-testid="family-role-p-bro"');
+    expect(html).toContain('data-testid="family-role-p-sis"');
+    expect(html).toContain('data-testid="family-role-p-wife"');
+    expect(html).toContain('data-testid="family-role-p-child"');
     expect(html).toContain('data-testid="family-date-p-father"');
     expect(html).toContain('data-testid="family-date-p-wife"');
     expect(html).toContain('data-testid="family-date-p-ex"');
 
-    // 3. Hover/focus edit button only on parents; siblings, spouses & children are readonly plain text
+    // 3. Hover/focus edit button on BOTH parents and children; spouses readonly; siblings empty on right
     expect(html).toContain('data-testid="family-relation-edit-p-father"');
     expect(html).toContain('data-testid="family-relation-edit-p-adopt"');
-    expect(html).not.toContain('data-testid="family-relation-edit-p-child"');
-    expect(html).toContain('data-testid="family-relation-readonly-p-child"');
-    expect(html).toContain('data-testid="family-relation-readonly-p-bro"');
-    expect(html).toContain('data-testid="family-relation-readonly-p-sis"');
+    expect(html).toContain('data-testid="family-relation-edit-p-child"');
+    expect(html).not.toContain('data-testid="family-relation-readonly-p-bro"');
+    expect(html).not.toContain('data-testid="family-relation-readonly-p-sis"');
     expect(html).toContain('data-testid="family-relation-readonly-p-wife"');
     expect(html).toContain('data-testid="family-relation-readonly-p-ex"');
     expect(html).not.toContain('data-testid="family-relation-edit-p-bro"');
     expect(html).not.toContain('data-testid="family-relation-edit-p-wife"');
 
-    // 4. Relation labels: 13-option toRoleLabel (with 生子 default), sibling birth-order rank, spouse 结婚/离婚
+    // 4. Left role column & right relation labels
+    expect(html).toContain('>父亲<');
+    expect(html).toContain('>大哥<');
+    expect(html).toContain('>妹妹<');
+    expect(html).toContain('>配偶<');
+    expect(html).toContain('>之子<');
     expect(html).toContain('>生子<');
     expect(html).toContain('>出嗣<');
-    expect(html).toContain('>长子<');
-    expect(html).toContain('>之女<');
+    expect(html).toContain('>抱子<');
     expect(html).toContain('>结婚<');
     expect(html).toContain('>离婚<');
-    const spousesListHtml = html.slice(html.indexOf('<ul>', idxSpouses), idxChildren);
-    expect(spousesListHtml).not.toContain('>配偶<');
 
     // 5. Spouse displays marriage/divorce year range instead of birth/death lifespan
     expect(html).toContain('1943 - 2015 | 73');
@@ -383,7 +390,7 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
   });
 
 
-  it('shows 调整排行 button in children header only in edit mode with >= 2 children and callback', () => {
+  it('renders children rank in left role column and parent-child relation (生子) in right column without inline reorder buttons', () => {
     const parent = makePerson({ id: 'p-dad', surname: '陈', displayName: '陈父' });
     const c1 = makePerson({ id: 'p-c1', surname: '陈', displayName: '陈甲' });
     const c2 = makePerson({ id: 'p-c2', surname: '陈', displayName: '陈乙' });
@@ -400,25 +407,19 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
       React.createElement(PersonFamilySection, {
         model,
         readOnly: false,
-        onReorderChildren: () => {},
+        onUpdateRelationKind: () => {},
       }),
     );
-    expect(editableHtml).toContain('data-testid="family-children-reorder-btn"');
-    expect(editableHtml).toContain('调整排行');
+    expect(editableHtml).not.toContain('family-children-reorder-btn');
+    expect(editableHtml).not.toContain('调整排行');
     expect(editableHtml).toContain('>长子<');
     expect(editableHtml).toContain('>次子<');
-
-    const readOnlyHtml = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, {
-        model,
-        readOnly: true,
-        onReorderChildren: () => {},
-      }),
-    );
-    expect(readOnlyHtml).not.toContain('data-testid="family-children-reorder-btn"');
+    expect(editableHtml).toContain('>生子<');
+    expect(editableHtml).toContain('data-testid="family-relation-edit-p-c1"');
+    expect(editableHtml).toContain('data-testid="family-relation-edit-p-c2"');
   });
 
-  it('hides 调整排行 button when all children have strictly distinct birthYears, and shows it for siblings (with self in siblingReorder) when birthYear is missing or tied', () => {
+  it('derives siblingReorder context for the drawer More menu and validates ChildrenRankForm birth conflict', () => {
     const father = makePerson({ id: 'p-dad', surname: '陈', displayName: '陈父', birthYear: 1935 });
     const c1 = makePerson({ id: 'p-c1', surname: '陈', displayName: '陈甲', birthYear: 1960 });
     const c2 = makePerson({ id: 'p-c2', surname: '陈', displayName: '陈乙', birthYear: 1963 });
@@ -429,30 +430,13 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
         relation('r-2', father.id, c2.id, 'biological_parent', 1),
       ],
     );
-    const distinctDadModel = derivePersonFamilyModel(father, [father, c1, c2], '陈', distinctIndex);
-    const distinctDadHtml = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, {
-        model: distinctDadModel,
-        readOnly: false,
-        onReorderChildren: () => {},
-      }),
-    );
-    expect(distinctDadHtml).not.toContain('data-testid="family-children-reorder-btn"');
-
     const distinctChildModel = derivePersonFamilyModel(c1, [father, c1, c2], '陈', distinctIndex);
-    expect(distinctChildModel.siblings.map((r) => r.personId)).toEqual(['p-c2']);
+    expect(distinctChildModel.siblings.map((r) => [r.personId, r.roleLabel, r.relationLabel])).toEqual([
+      ['p-c2', '弟弟', ''],
+    ]);
     expect(distinctChildModel.siblingReorder?.anchorParentId).toBe('p-dad');
     expect(distinctChildModel.siblingReorder?.rows.map((r) => r.personId)).toEqual(['p-c1', 'p-c2']);
-    const distinctChildHtml = renderToStaticMarkup(
-      React.createElement(PersonFamilySection, {
-        model: distinctChildModel,
-        readOnly: false,
-        onReorderSiblings: () => {},
-      }),
-    );
-    expect(distinctChildHtml).not.toContain('data-testid="family-siblings-reorder-btn"');
 
-    // Missing birthYear on one sibling enables sibling reorder button
     const cNoBirth = makePerson({ id: 'p-c3', surname: '陈', displayName: '陈丙', birthYear: null });
     const mixedIndex = buildIndex(
       [father, c1, cNoBirth],
@@ -466,10 +450,9 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
       React.createElement(PersonFamilySection, {
         model: mixedChildModel,
         readOnly: false,
-        onReorderSiblings: () => {},
       }),
     );
-    expect(mixedChildHtml).toContain('data-testid="family-siblings-reorder-btn"');
+    expect(mixedChildHtml).not.toContain('family-siblings-reorder-btn');
 
     // Modal renders self badge and blocks reversed birthYear order with explanation
     const reversedRows = [

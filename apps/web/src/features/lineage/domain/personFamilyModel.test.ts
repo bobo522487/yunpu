@@ -212,10 +212,10 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(model.spouses).toHaveLength(0);
     expect(model.children).toHaveLength(0);
     expect(model.parents.map((p) => p.personId)).toEqual(['p-f', 'p-m']);
-    expect(model.siblings.map((s) => ({ id: s.personId, label: s.relationLabel }))).toEqual([
-      { id: 'p-c1', label: '长子' },
-      { id: 'p-c3', label: '三子' },
-      { id: 'p-c4', label: '掌上明珠' },
+    expect(model.siblings.map((s) => ({ id: s.personId, role: s.roleLabel, rel: s.relationLabel }))).toEqual([
+      { id: 'p-c1', role: '大哥', rel: '' },
+      { id: 'p-c3', role: '三弟', rel: '' },
+      { id: 'p-c4', role: '妹妹', rel: '' },
     ]);
   });
 
@@ -250,7 +250,8 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
 
     const ritualModel = derivePersonFamilyModel(ritualFather, all, '陈', graphIndex);
     expect(ritualModel.children[0]?.personId).toBe('p-heir');
-    expect(ritualModel.children[0]?.relationLabel).toBe('之子');
+    expect(ritualModel.children[0]?.roleLabel).toBe('之子');
+    expect(ritualModel.children[0]?.relationLabel).toBe('承嗣');
   });
 
   it('displays native parents and husband naturally for a spouse person', () => {
@@ -342,7 +343,7 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(model.children.map((c) => c.displayName)).toEqual(['文昭', '王明']);
   });
 
-  it('attaches editableRelation only to parents, relationId to spouses, and pure rank labels to siblings and children', () => {
+  it('attaches editableRelation to both parents and children, relationId to spouses, and relative role labels to siblings', () => {
     const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈伯温', sex: 'male' });
     const mother = makePerson({ id: 'p-m', surname: '王', displayName: '王氏', sex: 'female' });
     const focus = makePerson({ id: 'p-me', surname: '陈', displayName: '陈文昭', sex: 'male' });
@@ -375,10 +376,17 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     });
     expect(model.siblings[0]?.editableRelation).toBeUndefined();
     expect(model.siblings[0]?.relationId).toBeUndefined();
-    expect(model.siblings[0]?.relationLabel).toBe('次子');
+    expect(model.siblings[0]?.roleLabel).toBe('弟弟');
+    expect(model.siblings[0]?.relationLabel).toBe('');
     expect(model.spouses[0]?.relationId).toBe('rel-sp');
+    expect(model.spouses[0]?.roleLabel).toBe('配偶');
     expect(model.spouses[0]?.editableRelation).toBeUndefined();
-    expect(model.children[0]?.editableRelation).toBeUndefined();
-    expect(model.children[0]?.relationLabel).toBe('之子');
+    expect(model.children[0]?.roleLabel).toBe('之子');
+    expect(model.children[0]?.relationLabel).toBe('生子');
+    expect(model.children[0]?.editableRelation).toMatchObject({
+      relationId: 'rel-me-c',
+      kind: 'biological_parent',
+      toRoleLabel: '生子',
+    });
   });
 });

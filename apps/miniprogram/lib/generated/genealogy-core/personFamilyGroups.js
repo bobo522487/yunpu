@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.formatCompactFamilyLifespan = formatCompactFamilyLifespan;
 exports.resolveSiblingLabel = resolveSiblingLabel;
+exports.resolveSiblingRelativeRoleMap = resolveSiblingRelativeRoleMap;
 exports.resolveSiblingRankMap = resolveSiblingRankMap;
 exports.resolvePersonRankLabel = resolvePersonRankLabel;
 exports.resolveSpouseRowInfo = resolveSpouseRowInfo;
@@ -63,6 +64,100 @@ const CN_RANK_DIGITS = [
     "八",
     "九",
 ];
+function formatChineseOrderPrefix(order) {
+    if (order <= 1)
+        return "大";
+    if (order <= 9)
+        return CN_RANK_DIGITS[order];
+    if (order === 10)
+        return "十";
+    if (order < 20)
+        return `十${CN_RANK_DIGITS[order - 10]}`;
+    if (order < 100) {
+        const tens = Math.floor(order / 10);
+        const ones = order % 10;
+        return `${CN_RANK_DIGITS[tens]}十${CN_RANK_DIGITS[ones]}`;
+    }
+    return `第${order}`;
+}
+function resolveParentRoleLabel(sex) {
+    if (sex === "male")
+        return "父亲";
+    if (sex === "female")
+        return "母亲";
+    return "父母";
+}
+/**
+ * 为兄妹列表计算相对当前焦点人物的称谓（大哥/二哥/三弟/弟弟/大姐/二姐/三妹/妹妹/同胞）：
+ * - 按同性总排行 + 相对当前人长幼组合；
+ * - 兄长/姐姐：第 1 位称「大哥/大姐」，第 2 位起称「二哥/二姐…」；
+ * - 弟弟/妹妹：同性总数 ≤ 2 时称「弟弟/妹妹」，≥ 3 时按同性总排行称「二弟/三弟/二妹/三妹…」；
+ * - 无法判断与焦点人物长幼或性别未知时回退「同胞」。
+ */
+function resolveSiblingRelativeRoleMap(orderedAllChildren, focusId, orderByPersonId) {
+    const result = new Map();
+    const focus = orderedAllChildren.find((p) => p.id === focusId);
+    const focusOrder = orderByPersonId === null || orderByPersonId === void 0 ? void 0 : orderByPersonId.get(focusId);
+    const focusBirth = focus && typeof focus.birthYear === "number" ? focus.birthYear : null;
+    const maleTotal = orderedAllChildren.filter((p) => p.sex === "male").length;
+    const femaleTotal = orderedAllChildren.filter((p) => p.sex === "female").length;
+    let maleIdx = 0;
+    let femaleIdx = 0;
+    for (const child of orderedAllChildren) {
+        let sameGenderOrder = 0;
+        let sameGenderTotal = 0;
+        if (child.sex === "male") {
+            maleIdx += 1;
+            sameGenderOrder = maleIdx;
+            sameGenderTotal = maleTotal;
+        }
+        else if (child.sex === "female") {
+            femaleIdx += 1;
+            sameGenderOrder = femaleIdx;
+            sameGenderTotal = femaleTotal;
+        }
+        if (child.id === focusId)
+            continue;
+        let relationToFocus = null;
+        const childOrder = orderByPersonId === null || orderByPersonId === void 0 ? void 0 : orderByPersonId.get(child.id);
+        const childBirth = typeof child.birthYear === "number" ? child.birthYear : null;
+        if (childOrder !== undefined &&
+            focusOrder !== undefined &&
+            childOrder !== focusOrder) {
+            relationToFocus = childOrder < focusOrder ? "elder" : "younger";
+        }
+        else if (childBirth !== null &&
+            focusBirth !== null &&
+            childBirth !== focusBirth) {
+            relationToFocus = childBirth < focusBirth ? "elder" : "younger";
+        }
+        if (!relationToFocus || (child.sex !== "male" && child.sex !== "female")) {
+            result.set(child.id, "同胞");
+            continue;
+        }
+        if (child.sex === "male") {
+            if (relationToFocus === "elder") {
+                result.set(child.id, `${formatChineseOrderPrefix(sameGenderOrder)}哥`);
+            }
+            else {
+                result.set(child.id, sameGenderTotal <= 2
+                    ? "弟弟"
+                    : `${formatChineseOrderPrefix(sameGenderOrder)}弟`);
+            }
+        }
+        else {
+            if (relationToFocus === "elder") {
+                result.set(child.id, `${formatChineseOrderPrefix(sameGenderOrder)}姐`);
+            }
+            else {
+                result.set(child.id, sameGenderTotal <= 2
+                    ? "妹妹"
+                    : `${formatChineseOrderPrefix(sameGenderOrder)}妹`);
+            }
+        }
+    }
+    return result;
+}
 function formatGenderedSiblingRank(order, suffix, sameGenderCount) {
     // A lone son/daughter (including one son alongside one daughter) is 之子/之女, not 长子/长女.
     if (sameGenderCount <= 1)
@@ -337,14 +432,19 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
             edge.childId !== personId &&
             !seenChildIds.has(edge.childId)) {
             seenChildIds.add(edge.childId);
+            const kind = (0, personDetailTypes_1.isParentChildRelationKind)(edge.kind)
+                ? edge.kind
+                : "biological_parent";
             childEntries.push({
                 id: edge.childId,
+                label: findParentChildRoleLabel(personId, edge.childId, edge, relations),
                 relationId: edge.relationId,
+                kind,
                 sortOrder: typeof edge.sortOrder === "number" ? edge.sortOrder : undefined,
             });
         }
     }
-    function toRow(id, relationLabel, extras) {
+    function toRow(id, roleLabel, relationLabel, extras) {
         const p = topology.personById.get(id);
         if (!p)
             return null;
@@ -358,6 +458,7 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
             lifespan: (extras === null || extras === void 0 ? void 0 : extras.lifespanOverride) !== undefined
                 ? extras.lifespanOverride
                 : formatCompactFamilyLifespan(p),
+            roleLabel,
             relationLabel,
         };
         if (extras === null || extras === void 0 ? void 0 : extras.relationId)
@@ -367,7 +468,13 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
         return row;
     }
     const parents = parentEntries
-        .map((e) => toRow(e.id, e.label, { relationId: e.relationId, kind: e.kind }))
+        .map((e) => {
+        const parentPerson = topology.personById.get(e.id);
+        return toRow(e.id, resolveParentRoleLabel(parentPerson === null || parentPerson === void 0 ? void 0 : parentPerson.sex), e.label, {
+            relationId: e.relationId,
+            kind: e.kind,
+        });
+    })
         .filter((r) => r !== null);
     const allSiblingGroupIds = new Set(siblingIds);
     if (siblingIds.size > 0) {
@@ -396,13 +503,17 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
         : siblingSortMap.get(a.id), b.id === personId
         ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined)
         : siblingSortMap.get(b.id)));
-    const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
+    const siblingOrderByPersonId = new Map();
+    for (const id of allSiblingGroupIds) {
+        siblingOrderByPersonId.set(id, id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(id));
+    }
+    const siblingRoleMap = resolveSiblingRelativeRoleMap(orderedSiblingGroup, personId, siblingOrderByPersonId);
     const siblings = orderedSiblingGroup
         .filter((p) => p.id !== personId)
-        .map((p) => toRow(p.id, siblingRankMap.get(p.id) || ""))
+        .map((p) => toRow(p.id, siblingRoleMap.get(p.id) || "同胞", ""))
         .filter((r) => r !== null);
     const spouses = spouseEntries
-        .map((e) => toRow(e.id, e.label, {
+        .map((e) => toRow(e.id, "配偶", e.label, {
         lifespanOverride: e.marriageDate,
         relationId: e.relationId,
     }))
@@ -414,9 +525,13 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
         .sort((a, b) => { var _a, _b; return compareChildRankOrder(a, b, (_a = childEntryById.get(a.id)) === null || _a === void 0 ? void 0 : _a.sortOrder, (_b = childEntryById.get(b.id)) === null || _b === void 0 ? void 0 : _b.sortOrder); });
     const childRankMap = resolveSiblingRankMap(orderedChildrenPersons);
     const children = orderedChildrenPersons
-        .map((p) => { var _a; return toRow(p.id, childRankMap.get(p.id) || "", {
-        relationId: (_a = childEntryById.get(p.id)) === null || _a === void 0 ? void 0 : _a.relationId,
-    }); })
+        .map((p) => {
+        const entry = childEntryById.get(p.id);
+        return toRow(p.id, childRankMap.get(p.id) || "", (entry === null || entry === void 0 ? void 0 : entry.label) || (0, personDetailTypes_1.resolveParentChildRelationLabel)("biological_parent"), {
+            relationId: entry === null || entry === void 0 ? void 0 : entry.relationId,
+            kind: entry === null || entry === void 0 ? void 0 : entry.kind,
+        });
+    })
         .filter((r) => r !== null);
     return { parents, siblings, spouses, children };
 }

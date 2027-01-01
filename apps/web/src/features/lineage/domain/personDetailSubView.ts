@@ -14,12 +14,10 @@ export type AttributeModalContext =
 
 export type PersonDetailSubView =
   | { kind: 'none' }
-  | { kind: 'family' }
   | { kind: 'event'; context: EventEditContext }
   | { kind: 'attribute'; context: AttributeModalContext };
 
 export type PersonDetailSubViewAction =
-  | { type: 'OPEN_FAMILY' }
   | { type: 'OPEN_EVENT'; context: EventEditContext }
   | { type: 'OPEN_ATTRIBUTE'; context: AttributeModalContext }
   | { type: 'CLOSE' }
@@ -34,8 +32,6 @@ export function personDetailSubViewReducer(
   action: PersonDetailSubViewAction,
 ): PersonDetailSubView {
   switch (action.type) {
-    case 'OPEN_FAMILY':
-      return state.kind === 'family' ? state : { kind: 'family' };
     case 'OPEN_EVENT':
       return { kind: 'event', context: action.context };
     case 'OPEN_ATTRIBUTE':
@@ -78,8 +74,6 @@ export function resolvePersonDetailSubViewTitle(
   switch (subView.kind) {
     case 'none':
       return null;
-    case 'family':
-      return '家庭成员';
     case 'event':
       return resolveEventSubViewTitle(subView.context);
     case 'attribute':

@@ -306,7 +306,7 @@
                 <text class="family-row-name">{{displayName}}</text>
                 <text wx:if="{{lifespan}}" class="family-row-life">{{lifespan}}</text>
               </view>
-              <text wx:if="{{relationLabel}}" class="family-row-rel">{{relationLabel}}</text>
+              <text wx:if="{{relationLabel || roleLabel}}" class="family-row-rel">{{relationLabel || roleLabel}}</text>
               <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
             </view>
           </template>

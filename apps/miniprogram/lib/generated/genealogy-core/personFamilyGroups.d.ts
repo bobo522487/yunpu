@@ -6,6 +6,14 @@ export declare function formatCompactFamilyLifespan(person: Pick<CorePerson, "bi
 /** 计算兄妹 2 字称谓（`兄长` / `弟弟` / `姐姐` / `妹妹` / `同胞`）。 */
 export declare function resolveSiblingLabel(sibling: Pick<CorePerson, "birthYear" | "sex">, focus: Pick<CorePerson, "birthYear">, siblingSortOrder: number | null, focusSortOrder: number | null): string;
 /**
+ * 为兄妹列表计算相对当前焦点人物的称谓（大哥/二哥/三弟/弟弟/大姐/二姐/三妹/妹妹/同胞）：
+ * - 按同性总排行 + 相对当前人长幼组合；
+ * - 兄长/姐姐：第 1 位称「大哥/大姐」，第 2 位起称「二哥/二姐…」；
+ * - 弟弟/妹妹：同性总数 ≤ 2 时称「弟弟/妹妹」，≥ 3 时按同性总排行称「二弟/三弟/二妹/三妹…」；
+ * - 无法判断与焦点人物长幼或性别未知时回退「同胞」。
+ */
+export declare function resolveSiblingRelativeRoleMap(orderedAllChildren: ReadonlyArray<Pick<CorePerson, "id" | "sex" | "birthYear">>, focusId: string, orderByPersonId?: ReadonlyMap<string, number | undefined>): Map<string, string>;
+/**
  * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
  * - 优先使用显式 `relationTitle`；
  * - 否则按已排好序的子女列表分别按男/女计数生成排行：同性别仅 1 人时为「之子/之女」
@@ -34,6 +42,9 @@ export interface CoreFamilyRow {
     sealChar: string;
     tone: "male" | "female" | "unknown";
     lifespan: string;
+    /** 左侧「关系」列称谓：父亲/母亲/父母、大哥/二哥/三弟/弟弟/大姐/妹妹/同胞、配偶、长子/次子/之子… */
+    roleLabel: string;
+    /** 右侧关系词：父母与儿女为 13 项传统亲子关系词（生子/养子/出嗣…），配偶为 结婚/离婚，兄妹为空串 */
     relationLabel: string;
     relationId?: string;
     kind?: CoreParentChildRelationKind;

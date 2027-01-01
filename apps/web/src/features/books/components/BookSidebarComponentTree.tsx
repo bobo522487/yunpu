@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
   ClipboardPaste,
   Copy,
@@ -139,6 +139,69 @@ const NOOP_ITEMS_CHANGE = () => {};
  * - 与上方页面树共用同一套 `components/common/Tree`（`Tree` / `StaticTree`）原语（28px 行高、13px 字号、无边框卡片）；
  * - 通过 `PageWidgetHost` 统一装帧页与自由组件页的标准组件树，消除双份 `<Tree>` 重复实现。
  */
+
+const ComponentRowMoreMenu: React.FC<{
+  onRename?: () => void;
+  onCopy?: () => void;
+  onDelete: () => void;
+}> = ({ onRename, onCopy, onDelete }) => {
+  const pendingRenameRef = useRef(false);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="更多操作"
+          title="更多操作"
+          className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+        >
+          <MoreHorizontal size={14} aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-40"
+        onCloseAutoFocus={(e) => {
+          if (pendingRenameRef.current) {
+            e.preventDefault();
+            pendingRenameRef.current = false;
+            onRename?.();
+          }
+        }}
+      >
+        {onRename && (
+          <DropdownMenuItem
+            onSelect={() => {
+              pendingRenameRef.current = true;
+            }}
+            className="cursor-pointer gap-2 text-[13px]"
+          >
+            <Pencil size={14} className="text-muted-foreground" />
+            <span>重命名</span>
+          </DropdownMenuItem>
+        )}
+        {onCopy && (
+          <DropdownMenuItem
+            onSelect={onCopy}
+            className="cursor-pointer gap-2 text-[13px]"
+          >
+            <Copy size={14} className="text-muted-foreground" />
+            <span>复制组件</span>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={onDelete}
+          className="cursor-pointer gap-2 text-[13px]"
+        >
+          <Trash2 size={14} />
+          <span>删除组件</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
 export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> = ({
   target,
   widgetHost,
@@ -369,46 +432,15 @@ export const BookSidebarComponentTree: React.FC<BookSidebarComponentTreeProps> =
                     >
                       <Trash2 size={13} aria-hidden="true" />
                     </button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="更多操作"
-                          title="更多操作"
-                          className="yp-touch-target inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-                        >
-                          <MoreHorizontal size={14} aria-hidden="true" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-40">
-                        {helpers?.startEditing && (
-                          <DropdownMenuItem
-                            onClick={helpers.startEditing}
-                            className="cursor-pointer gap-2 text-[13px]"
-                          >
-                            <Pencil size={14} className="text-muted-foreground" />
-                            <span>重命名</span>
-                          </DropdownMenuItem>
-                        )}
-                        {!isLegacyBookWidgetType(widget.type) && (
-                          <DropdownMenuItem
-                            onClick={() => setCopiedWidget?.(widget)}
-                            className="cursor-pointer gap-2 text-[13px]"
-                          >
-                            <Copy size={14} className="text-muted-foreground" />
-                            <span>复制组件</span>
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onClick={() => deleteWidget(widget.id)}
-                          className="cursor-pointer gap-2 text-[13px]"
-                        >
-                          <Trash2 size={14} />
-                          <span>删除组件</span>
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <ComponentRowMoreMenu
+                      onRename={helpers?.startEditing}
+                      onCopy={
+                        !isLegacyBookWidgetType(widget.type)
+                          ? () => setCopiedWidget?.(widget)
+                          : undefined
+                      }
+                      onDelete={() => deleteWidget(widget.id)}
+                    />
                   </>
                 );
               }

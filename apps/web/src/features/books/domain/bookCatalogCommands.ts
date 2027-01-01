@@ -272,6 +272,64 @@ export interface BookCatalogCommandResult {
   changed: boolean;
 }
 
+function fixedPageTopLevelId(pageKey: FixedBookPageKey): string {
+  if (pageKey === 'cover') return 'folder:front_cover';
+  if (pageKey === 'title_page') return 'folder:title_page';
+  if (pageKey === 'back_cover') return 'folder:back_cover';
+  return `binding:${pageKey}`;
+}
+
+function insertFixedTopIdInOrder(
+  existingOrder: readonly string[] | undefined,
+  pageKey: FixedBookPageKey,
+): string[] | undefined {
+  if (!existingOrder || existingOrder.length === 0) return undefined;
+  const topId = fixedPageTopLevelId(pageKey);
+  if (existingOrder.includes(topId)) return [...existingOrder];
+  const next = [...existingOrder];
+  if (pageKey === 'cover') {
+    next.unshift(topId);
+    return next;
+  }
+  if (pageKey === 'title_page') {
+    const coverIdx = next.indexOf('folder:front_cover');
+    next.splice(coverIdx >= 0 ? coverIdx + 1 : 0, 0, topId);
+    return next;
+  }
+  if (pageKey === 'toc') {
+    const prefaceIdx = next.indexOf('vol:preface');
+    if (prefaceIdx >= 0) {
+      next.splice(prefaceIdx + 1, 0, topId);
+      return next;
+    }
+    const titleIdx = next.indexOf('folder:title_page');
+    if (titleIdx >= 0) {
+      next.splice(titleIdx + 1, 0, topId);
+      return next;
+    }
+    const coverIdx = next.indexOf('folder:front_cover');
+    next.splice(coverIdx >= 0 ? coverIdx + 1 : 0, 0, topId);
+    return next;
+  }
+  if (pageKey === 'index') {
+    const lineageIdx = next.indexOf('vol:lineage');
+    if (lineageIdx >= 0) {
+      next.splice(lineageIdx, 0, topId);
+      return next;
+    }
+    const backIdx = next.indexOf('folder:back_cover');
+    if (backIdx >= 0) {
+      next.splice(backIdx, 0, topId);
+      return next;
+    }
+    next.push(topId);
+    return next;
+  }
+  // back_cover
+  next.push(topId);
+  return next;
+}
+
 /** 按命令纯函数式变更谱书目录并返回新状态与变更标记。 */
 export function applyBookCatalogCommand(
   rawSections: BookCatalogSections,
@@ -300,11 +358,16 @@ export function applyBookCatalogCommand(
       const nextSet = new Set<FixedBookPageKey>([...current, command.pageKey]);
       const next = ALL_FIXED_BOOK_PAGE_KEYS.filter((k) => nextSet.has(k));
       const nextDisabled = Array.from(disabled);
+      const nextTopOrder = insertFixedTopIdInOrder(
+        sections.topLevelOrder,
+        command.pageKey,
+      );
       return {
         sections: {
           ...sections,
           enabledFixedPages: next,
           disabledFixedSubPages: nextDisabled.length > 0 ? nextDisabled : undefined,
+          ...(nextTopOrder ? { topLevelOrder: nextTopOrder } : {}),
         },
         changed: true,
       };
@@ -363,12 +426,17 @@ export function applyBookCatalogCommand(
         }
       }
       const nextDisabled = Array.from(disabled);
+      const nextTopOrder = insertFixedTopIdInOrder(
+        sections.topLevelOrder,
+        groupKey,
+      );
       return {
         sections: {
           ...sections,
           freeformCatalog: true,
           enabledFixedPages: nextEnabled,
           disabledFixedSubPages: nextDisabled.length > 0 ? nextDisabled : undefined,
+          ...(nextTopOrder ? { topLevelOrder: nextTopOrder } : {}),
         },
         changed: true,
       };

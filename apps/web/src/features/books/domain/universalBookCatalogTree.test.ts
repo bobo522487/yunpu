@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
 import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
 import type { ArticleDocument } from '../../articles/types';
 import { compileBookEdition } from '../bookCompiler';
@@ -342,5 +343,49 @@ describe('ADR-0236 universal book catalog tree', () => {
       type: 'reorder_top_level',
       orderedIds: next.map((n) => String(n.id)),
     });
+  });
+
+  it('dispatchBookAction forwards fixedPageKey so BookListPanel + menu can add fixed pages', () => {
+    const store = useBookSidebarSlotStore.getState();
+    store.dispatchBookAction('book-1', 'add_fixed_page', 'cover');
+    const pending = useBookSidebarSlotStore.getState().pendingAction;
+    expect(pending).toMatchObject({
+      bookId: 'book-1',
+      type: 'add_fixed_page',
+      fixedPageKey: 'cover',
+    });
+    if (pending) {
+      store.clearPendingAction(pending.id);
+    }
+  });
+
+  it('re-adding a removed fixed page restores it to its canonical slot in topLevelOrder', () => {
+    const base = {
+      ...createEmptyBookSections(),
+      freeformCatalog: true,
+      enabledFixedPages: ['cover', 'title_page', 'toc', 'index', 'back_cover'],
+      topLevelOrder: [
+        'folder:front_cover',
+        'folder:title_page',
+        'vol:preface',
+        'binding:toc',
+        'vol:body',
+        'vol:lineage',
+        'folder:back_cover',
+      ],
+    } as unknown as BookRecord['sections'];
+
+    const removedCover = applyBookCatalogCommand(base, {
+      type: 'remove_fixed_page',
+      pageKey: 'cover',
+    });
+    expect(removedCover.sections.topLevelOrder).not.toContain('folder:front_cover');
+
+    const readdedCover = applyBookCatalogCommand(removedCover.sections, {
+      type: 'add_fixed_page',
+      pageKey: 'cover',
+    });
+    expect(readdedCover.sections.enabledFixedPages).toContain('cover');
+    expect(readdedCover.sections.topLevelOrder?.[0]).toBe('folder:front_cover');
   });
 });

@@ -490,6 +490,10 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     }
   }, [
     externalAction,
+    book.id,
+    isFlatTree,
+    dispatchCatalogCommand,
+    onSelectTarget,
     defaultBodyVolume,
     defaultLineageVolume,
     onRequestAddCanvasPage,

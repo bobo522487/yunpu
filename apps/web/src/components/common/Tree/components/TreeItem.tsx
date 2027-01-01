@@ -365,7 +365,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
               onPointerDown={(e) => e.stopPropagation()}
             >
               {renderActions ? (
-                renderActions(item, { startEditing: startEditingFromMenu, closeMenu: () => setMenuOpen(false) })
+                renderActions(item, { startEditing, closeMenu: () => setMenuOpen(false) })
               ) : (
                 <>
                   {onAdd && (

@@ -1,15 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
   AlertTriangle,
   BookOpen,
-  Eye,
   EyeOff,
   FilePlus,
   FileText,
   FolderPlus,
   GitFork,
   LayoutGrid,
+  ListCheck,
   ListOrdered,
+  ListX,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -20,7 +21,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -89,11 +89,86 @@ export interface BookSidebarTreeProps {
   onRemoveFixedPage: (pageKey: FixedBookPageKey) => void;
 }
 
+const ICON_BTN_CLASS =
+  'yp-touch-target flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors';
+
+const REMOVE_BTN_CLASS =
+  'yp-touch-target flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors';
+
+/**
+ * 行内「更多操作」菜单：
+ * - 点击「重命名」时通过 `onCloseAutoFocus` 阻止 Radix 把焦点抢回触发按钮，确保行内 `<input>` 稳定聚焦并可输入；
+ * - 「计入目录 / 不计入目录」使用 `ListCheck` / `ListX` 目录语义图标，避免与「隐藏」眼睛图标混淆。
+ */
+const SidebarRowMoreMenu: React.FC<{
+  itemId: string;
+  onRename?: () => void;
+  inToc?: {
+    currentlyInToc: boolean;
+    onToggle: () => void;
+  };
+}> = ({ itemId, onRename, inToc }) => {
+  const pendingRenameRef = useRef(false);
+  if (!onRename && !inToc) return null;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-testid={`book-sidebar-more-${itemId}`}
+          aria-label="更多操作"
+          title="更多操作"
+          className={ICON_BTN_CLASS}
+        >
+          <MoreHorizontal size={15} aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-40"
+        onCloseAutoFocus={(e) => {
+          if (pendingRenameRef.current) {
+            e.preventDefault();
+            pendingRenameRef.current = false;
+            onRename?.();
+          }
+        }}
+      >
+        {onRename && (
+          <DropdownMenuItem
+            onSelect={() => {
+              pendingRenameRef.current = true;
+            }}
+            className="cursor-pointer gap-2 text-[13px]"
+          >
+            <Pencil size={14} className="text-muted-foreground" />
+            <span>重命名</span>
+          </DropdownMenuItem>
+        )}
+        {inToc && (
+          <DropdownMenuItem
+            onSelect={inToc.onToggle}
+            className="cursor-pointer gap-2 text-[13px]"
+          >
+            {inToc.currentlyInToc ? (
+              <ListX size={14} className="text-muted-foreground" />
+            ) : (
+              <ListCheck size={14} className="text-muted-foreground" />
+            )}
+            <span>{inToc.currentlyInToc ? '不计入目录' : '计入目录'}</span>
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+
 /**
  * 谱书侧边栏通用目录树（ADR-0209 / ADR-0236）：
  * - 与世系、谱文共用同一套 `components/common/Tree/Tree.tsx` 原语；
  * - 支持所有节点（固定文件夹、固定页/子页、顶层文件夹、二级文件夹、内容页）统一改名、移除与不计目录开关；
- * - 行内不裸露删除按钮，避免误触；容器悬停显示 `+` 与 `...`，叶子悬停显示 `...`。
+ * - 每行悬停均直接外露移除图标（`<Trash2>`）与 `...`（重命名 / 计入目录），容器行额外显示 `+`。
  */
 export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   book,
@@ -358,7 +433,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
             data-testid={`book-sidebar-not-in-toc-${String(item.id)}`}
             className="inline-flex items-center text-muted-foreground/65"
           >
-            <EyeOff size={13} aria-label="不计入目录" />
+            <ListX size={13} aria-label="不计入目录" />
           </span>
         );
       }
@@ -406,7 +481,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
             data-testid={`book-sidebar-not-in-toc-${String(item.id)}`}
             className="inline-flex items-center text-muted-foreground/65"
           >
-            <EyeOff size={13} aria-label="不计入目录" />
+            <ListX size={13} aria-label="不计入目录" />
           </span>
         )}
         {!showTocHiddenIcon && data.pageRangeLabel && (
@@ -441,10 +516,8 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
         renderActions={(item, helpers) => {
           const data = getBookSidebarNodeData(item);
           if (!data) return null;
+          const itemId = String(item.id);
           const startEditing = helpers?.startEditing;
-
-          const iconBtnClass =
-            'yp-touch-target flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors';
 
           if (data.kind === 'binding_folder') {
             if (!data.fixedPageKey) return null;
@@ -465,9 +538,10 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
+                        data-testid={`book-sidebar-add-${itemId}`}
                         aria-label="添加固定页"
                         title="添加固定页"
-                        className={iconBtnClass}
+                        className={ICON_BTN_CLASS}
                       >
                         <Plus size={15} aria-hidden="true" />
                       </button>
@@ -476,7 +550,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                       {missingSubPages.map((subKey) => (
                         <DropdownMenuItem
                           key={subKey}
-                          onClick={() =>
+                          onSelect={() =>
                             onDispatchCommand({
                               type: 'add_fixed_sub_page',
                               subPageKey: subKey,
@@ -494,38 +568,20 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="更多操作"
-                      title="更多操作"
-                      className={iconBtnClass}
-                    >
-                      <MoreHorizontal size={15} aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40">
-                    {startEditing && (
-                      <DropdownMenuItem
-                        onClick={startEditing}
-                        className="cursor-pointer gap-2 text-[13px]"
-                      >
-                        <Pencil size={14} className="text-muted-foreground" />
-                        <span>重命名</span>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() => onRemoveFixedPage(fpKey)}
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      <Trash2 size={14} />
-                      <span>移出本册</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <button
+                  type="button"
+                  data-testid={`book-sidebar-remove-${itemId}`}
+                  aria-label="移出本册"
+                  title="移出本册"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemoveFixedPage(fpKey);
+                  }}
+                  className={REMOVE_BTN_CLASS}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+                <SidebarRowMoreMenu itemId={itemId} onRename={startEditing} />
               </>
             );
           }
@@ -540,30 +596,31 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
+                      data-testid={`book-sidebar-add-${itemId}`}
                       aria-label="添加内容"
                       title="添加内容"
-                      className={iconBtnClass}
+                      className={ICON_BTN_CLASS}
                     >
                       <Plus size={15} aria-hidden="true" />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-44">
                     <DropdownMenuItem
-                      onClick={() => onOpenAddArticle(vol)}
+                      onSelect={() => onOpenAddArticle(vol)}
                       className="cursor-pointer gap-2 text-[13px]"
                     >
                       <FilePlus size={14} className="text-muted-foreground" />
                       <span>添加谱文</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      onClick={() => onOpenAddLineage(vol)}
+                      onSelect={() => onOpenAddLineage(vol)}
                       className="cursor-pointer gap-2 text-[13px]"
                     >
                       <GitFork size={14} className="text-muted-foreground" />
                       <span>添加世系</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      onClick={() =>
+                      onSelect={() =>
                         onDispatchCommand({
                           type: 'add_chapter',
                           volumeId: vol.id,
@@ -577,61 +634,36 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="更多操作"
-                      title="更多操作"
-                      className={iconBtnClass}
-                    >
-                      <MoreHorizontal size={15} aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-44">
-                    {startEditing && (
-                      <DropdownMenuItem
-                        onClick={startEditing}
-                        className="cursor-pointer gap-2 text-[13px]"
-                      >
-                        <Pencil size={14} className="text-muted-foreground" />
-                        <span>重命名</span>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onDispatchCommand({
-                          type: 'update_volume_meta',
-                          volumeId: vol.id,
-                          inToc: !currentlyInToc,
-                        })
-                      }
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      {currentlyInToc ? (
-                        <EyeOff size={14} className="text-muted-foreground" />
-                      ) : (
-                        <Eye size={14} className="text-muted-foreground" />
-                      )}
-                      <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() =>
-                        onRequestDeleteNode({
-                          id: vol.id,
-                          title: data.name,
-                          isVolume: true,
-                        })
-                      }
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      <Trash2 size={14} />
-                      <span>移出本册</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <button
+                  type="button"
+                  data-testid={`book-sidebar-remove-${itemId}`}
+                  aria-label="移出本册"
+                  title="移出本册"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestDeleteNode({
+                      id: vol.id,
+                      title: data.name,
+                      isVolume: true,
+                    });
+                  }}
+                  className={REMOVE_BTN_CLASS}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+                <SidebarRowMoreMenu
+                  itemId={itemId}
+                  onRename={startEditing}
+                  inToc={{
+                    currentlyInToc,
+                    onToggle: () =>
+                      onDispatchCommand({
+                        type: 'update_volume_meta',
+                        volumeId: vol.id,
+                        inToc: !currentlyInToc,
+                      }),
+                  }}
+                />
               </>
             );
           }
@@ -647,16 +679,17 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
+                        data-testid={`book-sidebar-add-${itemId}`}
                         aria-label="添加内容"
                         title="添加内容"
-                        className={iconBtnClass}
+                        className={ICON_BTN_CLASS}
                       >
                         <Plus size={15} aria-hidden="true" />
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-40">
                       <DropdownMenuItem
-                        onClick={() =>
+                        onSelect={() =>
                           onOpenAddArticle(entry.volume, entry.chapter)
                         }
                         className="cursor-pointer gap-2 text-[13px]"
@@ -665,7 +698,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                         <span>添加谱文</span>
                       </DropdownMenuItem>
                       <DropdownMenuItem
-                        onClick={() => onOpenAddLineage(entry.volume)}
+                        onSelect={() => onOpenAddLineage(entry.volume)}
                         className="cursor-pointer gap-2 text-[13px]"
                       >
                         <GitFork size={14} className="text-muted-foreground" />
@@ -674,61 +707,36 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="更多操作"
-                      title="更多操作"
-                      className={iconBtnClass}
-                    >
-                      <MoreHorizontal size={15} aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-44">
-                    {startEditing && (
-                      <DropdownMenuItem
-                        onClick={startEditing}
-                        className="cursor-pointer gap-2 text-[13px]"
-                      >
-                        <Pencil size={14} className="text-muted-foreground" />
-                        <span>重命名</span>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onDispatchCommand({
-                          type: 'update_chapter_meta',
-                          chapterId,
-                          inToc: !currentlyInToc,
-                        })
-                      }
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      {currentlyInToc ? (
-                        <EyeOff size={14} className="text-muted-foreground" />
-                      ) : (
-                        <Eye size={14} className="text-muted-foreground" />
-                      )}
-                      <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() =>
-                        onRequestDeleteNode({
-                          id: chapterId,
-                          title: data.name,
-                          isChapter: true,
-                        })
-                      }
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      <Trash2 size={14} />
-                      <span>移除文件夹</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <button
+                  type="button"
+                  data-testid={`book-sidebar-remove-${itemId}`}
+                  aria-label="移除文件夹"
+                  title="移除文件夹"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestDeleteNode({
+                      id: chapterId,
+                      title: data.name,
+                      isChapter: true,
+                    });
+                  }}
+                  className={REMOVE_BTN_CLASS}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+                <SidebarRowMoreMenu
+                  itemId={itemId}
+                  onRename={startEditing}
+                  inToc={{
+                    currentlyInToc,
+                    onToggle: () =>
+                      onDispatchCommand({
+                        type: 'update_chapter_meta',
+                        chapterId,
+                        inToc: !currentlyInToc,
+                      }),
+                  }}
+                />
               </>
             );
           }
@@ -739,66 +747,45 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
             const isIndexPage = fpKey === 'index' && !subPageKey;
             const currentlyInToc = data.inToc !== false;
             return (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="更多操作"
-                    title="更多操作"
-                    className={iconBtnClass}
-                  >
-                    <MoreHorizontal size={15} aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-44">
-                  {startEditing && (
-                    <DropdownMenuItem
-                      onClick={startEditing}
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      <Pencil size={14} className="text-muted-foreground" />
-                      <span>重命名</span>
-                    </DropdownMenuItem>
-                  )}
-                  {isIndexPage && (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        onDispatchCommand({
-                          type: 'set_fixed_in_toc',
-                          key: 'binding:index',
-                          inToc: !currentlyInToc,
-                        })
-                      }
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      {currentlyInToc ? (
-                        <EyeOff size={14} className="text-muted-foreground" />
-                      ) : (
-                        <Eye size={14} className="text-muted-foreground" />
-                      )}
-                      <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => {
-                      if (subPageKey) {
-                        onDispatchCommand({
-                          type: 'remove_fixed_sub_page',
-                          subPageKey,
-                        });
-                      } else {
-                        onRemoveFixedPage(fpKey);
-                      }
-                    }}
-                    className="cursor-pointer gap-2 text-[13px]"
-                  >
-                    <Trash2 size={14} />
-                    <span>移出本册</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <>
+                <button
+                  type="button"
+                  data-testid={`book-sidebar-remove-${itemId}`}
+                  aria-label="移出本册"
+                  title="移出本册"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (subPageKey) {
+                      onDispatchCommand({
+                        type: 'remove_fixed_sub_page',
+                        subPageKey,
+                      });
+                    } else {
+                      onRemoveFixedPage(fpKey);
+                    }
+                  }}
+                  className={REMOVE_BTN_CLASS}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+                <SidebarRowMoreMenu
+                  itemId={itemId}
+                  onRename={startEditing}
+                  inToc={
+                    isIndexPage
+                      ? {
+                          currentlyInToc,
+                          onToggle: () =>
+                            onDispatchCommand({
+                              type: 'set_fixed_in_toc',
+                              key: 'binding:index',
+                              inToc: !currentlyInToc,
+                            }),
+                        }
+                      : undefined
+                  }
+                />
+              </>
             );
           }
 
@@ -827,54 +814,32 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
               }
             };
             return (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label="更多操作"
-                    title="更多操作"
-                    className={iconBtnClass}
-                  >
-                    <MoreHorizontal size={15} aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-44">
-                  {startEditing && (
-                    <DropdownMenuItem
-                      onClick={startEditing}
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      <Pencil size={14} className="text-muted-foreground" />
-                      <span>重命名</span>
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    onClick={handleToggleInToc}
-                    className="cursor-pointer gap-2 text-[13px]"
-                  >
-                    {currentlyInToc ? (
-                      <EyeOff size={14} className="text-muted-foreground" />
-                    ) : (
-                      <Eye size={14} className="text-muted-foreground" />
-                    )}
-                    <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() =>
-                      onRequestDeleteNode({
-                        id: sourceNodeId,
-                        title: data.name,
-                      })
-                    }
-                    className="cursor-pointer gap-2 text-[13px]"
-                  >
-                    <Trash2 size={14} />
-                    <span>移出本册</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <>
+                <button
+                  type="button"
+                  data-testid={`book-sidebar-remove-${itemId}`}
+                  aria-label="移出本册"
+                  title="移出本册"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestDeleteNode({
+                      id: sourceNodeId,
+                      title: data.name,
+                    });
+                  }}
+                  className={REMOVE_BTN_CLASS}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+                <SidebarRowMoreMenu
+                  itemId={itemId}
+                  onRename={startEditing}
+                  inToc={{
+                    currentlyInToc,
+                    onToggle: handleToggleInToc,
+                  }}
+                />
+              </>
             );
           }
 

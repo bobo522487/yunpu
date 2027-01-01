@@ -81,6 +81,14 @@ function makeFixedParts(options?: { omitCoverInside?: boolean }): ClassifiedBook
   };
 }
 
+async function hoverAndClick(button: HTMLElement) {
+  const row = button.closest('.group') as HTMLElement | null;
+  if (row) {
+    await userEvent.hover(row);
+  }
+  await userEvent.click(button);
+}
+
 describe('BookSidebarTree real-browser interactions (rename, direct remove, fixed page restore, ListX/ListCheck inToc)', () => {
   it('enters inline edit mode with real input focus and saves renamed fixed folder, fixed sub-page, volume folder, and article leaf', async () => {
     const book = makeInteractiveBook();
@@ -120,7 +128,7 @@ describe('BookSidebarTree real-browser interactions (rename, direct remove, fixe
         `[data-testid="book-sidebar-more-${itemId}"]`,
       ) as HTMLButtonElement | null;
       expect(moreBtn).not.toBeNull();
-      await userEvent.click(moreBtn!);
+      await hoverAndClick(moreBtn!);
 
       const renameItem = Array.from(
         document.querySelectorAll('[role="menuitem"]'),
@@ -210,14 +218,14 @@ describe('BookSidebarTree real-browser interactions (rename, direct remove, fixe
       '[data-testid="book-sidebar-remove-folder:front_cover"]',
     ) as HTMLButtonElement | null;
     expect(removeCover).not.toBeNull();
-    await userEvent.click(removeCover!);
+    await hoverAndClick(removeCover!);
     expect(onRemoveFixedPage).toHaveBeenCalledWith('cover');
 
     const removeCoverInside = container.querySelector(
       '[data-testid="book-sidebar-remove-binding:cover_inside"]',
     ) as HTMLButtonElement | null;
     expect(removeCoverInside).not.toBeNull();
-    await userEvent.click(removeCoverInside!);
+    await hoverAndClick(removeCoverInside!);
     expect(onDispatchCommand).toHaveBeenCalledWith({
       type: 'remove_fixed_sub_page',
       subPageKey: 'cover_inside',
@@ -227,7 +235,7 @@ describe('BookSidebarTree real-browser interactions (rename, direct remove, fixe
       '[data-testid="book-sidebar-remove-vol:body"]',
     ) as HTMLButtonElement | null;
     expect(removeVol).not.toBeNull();
-    await userEvent.click(removeVol!);
+    await hoverAndClick(removeVol!);
     expect(onRequestDeleteNode).toHaveBeenCalledWith({
       id: 'body',
       title: '正文',
@@ -238,7 +246,7 @@ describe('BookSidebarTree real-browser interactions (rename, direct remove, fixe
       '[data-testid="book-sidebar-remove-node:art-node-1"]',
     ) as HTMLButtonElement | null;
     expect(removeArticle).not.toBeNull();
-    await userEvent.click(removeArticle!);
+    await hoverAndClick(removeArticle!);
     expect(onRequestDeleteNode).toHaveBeenCalledWith({
       id: 'art-node-1',
       title: '重修族谱序',
@@ -287,7 +295,7 @@ describe('BookSidebarTree real-browser interactions (rename, direct remove, fixe
       '[data-testid="book-sidebar-add-folder:front_cover"]',
     ) as HTMLButtonElement | null;
     expect(addCoverBtn).not.toBeNull();
-    await userEvent.click(addCoverBtn!);
+    await hoverAndClick(addCoverBtn!);
 
     const restoreItem = Array.from(
       document.querySelectorAll('[role="menuitem"]'),
@@ -312,7 +320,7 @@ describe('BookSidebarTree real-browser interactions (rename, direct remove, fixe
     const moreArt1 = container.querySelector(
       '[data-testid="book-sidebar-more-node:art-node-1"]',
     ) as HTMLButtonElement;
-    await userEvent.click(moreArt1);
+    await hoverAndClick(moreArt1);
     const toggleItem = Array.from(
       document.querySelectorAll('[role="menuitem"]'),
     ).find((el) => el.textContent?.includes('不计入目录')) as HTMLElement | undefined;

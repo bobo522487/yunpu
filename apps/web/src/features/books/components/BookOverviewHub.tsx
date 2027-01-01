@@ -33,6 +33,11 @@ import {
   formatEditionTimestamp,
 } from '../bookFormat';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
+import type {
+  BookPreflightAction,
+  BookPreflightReport,
+} from '../domain/bookPreflightAudit';
+import { BookPreflightCard } from './BookPreflightCard';
 import {
   buildBookEditionReaderUrl,
   resolveEditionSeq,
@@ -66,6 +71,8 @@ export interface BookOverviewHubProps {
   currentBookLayout: BookLayoutConfig;
   currentFamilyLayout?: FamilyLayoutConfigInput;
   auditIssues?: BookArticleAuditIssue[];
+  preflightReport?: BookPreflightReport;
+  onPreflightAction?: (action: BookPreflightAction) => void;
   bookQrCode?: ResolvedBookQrCode;
   onSelectBook: (bookId: string) => void;
   onOpenCreateBook: () => void;
@@ -179,6 +186,8 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
   currentBookLayout,
   currentFamilyLayout,
   auditIssues = [],
+  preflightReport,
+  onPreflightAction,
   bookQrCode,
   onSelectBook,
   onOpenCreateBook,
@@ -281,7 +290,15 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
     }
   };
 
-  const handleGenerateNow = async () => {
+  const [preflightExpandedOverride, setPreflightExpandedOverride] = useState<
+    boolean | null
+  >(null);
+  const [preflightConfirmOpen, setPreflightConfirmOpen] = useState(false);
+  const preflightExpanded =
+    preflightExpandedOverride ??
+    Boolean(preflightReport && preflightReport.errorCount > 0);
+
+  const executeGenerateNow = async () => {
     const result = await workflow.createDraft(false);
     if (result.ok && result.message) {
       toast.success(result.message);
@@ -289,6 +306,14 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
       if (atLimit) toast.warning(result.error);
       else toast.error(result.error);
     }
+  };
+
+  const handleGenerateNow = async () => {
+    if (preflightReport && preflightReport.errorCount > 0) {
+      setPreflightConfirmOpen(true);
+      return;
+    }
+    await executeGenerateNow();
   };
 
   const handleTogglePublish = async (
@@ -466,7 +491,7 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
                   </Button>
                 </div>
 
-                {auditIssues.length > 0 && (
+                {!preflightReport && auditIssues.length > 0 && (
                   <p className="text-[12px] text-amber-600 dark:text-amber-400">
                     当前目录有 {auditIssues.length} 项谱文待校验，进入「编辑谱书」可查看详情。
                   </p>
@@ -581,6 +606,22 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
             </div>
           </div>
         </section>
+
+        {/* 印前体检中心（ADR-0238） */}
+        {preflightReport && (
+          <BookPreflightCard
+            report={preflightReport}
+            expanded={preflightExpanded}
+            onExpandedChange={setPreflightExpandedOverride}
+            onAction={(action) => {
+              if (onPreflightAction) {
+                onPreflightAction(action);
+              } else {
+                onEnterEditor();
+              }
+            }}
+          />
+        )}
 
         {/* 底部历史生成版本列表 */}
         <section className="space-y-3.5">
@@ -829,6 +870,38 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
           )}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={preflightConfirmOpen}
+        title={
+          preflightReport
+            ? `发现 ${preflightReport.errorCount} 项印前严重问题`
+            : '印前体检提醒'
+        }
+        description={
+          preflightReport
+            ? `${preflightReport.issues
+                .filter((item) => item.severity === 'error')
+                .slice(0, 3)
+                .map((item, index) => `${index + 1}. ${item.title}`)
+                .join('；')}${
+                preflightReport.errorCount > 3
+                  ? ` 等 ${preflightReport.errorCount} 项`
+                  : ''
+              }。建议先修复后再生成，避免印厂返工；如史料存疑也可继续生成。`
+            : ''
+        }
+        confirmLabel={creatingDraft ? '正在生成…' : '忽略提醒，仍要生成'}
+        pending={creatingDraft}
+        onConfirm={() => {
+          setPreflightConfirmOpen(false);
+          void executeGenerateNow();
+        }}
+        onCancel={() => {
+          setPreflightConfirmOpen(false);
+          setPreflightExpandedOverride(true);
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -49,6 +50,11 @@ import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import { BookFocusedCanvasStage } from './BookFocusedCanvasStage';
 import { BookBasicInfoModal } from './BookBasicInfoModal';
+import { useLineageStore } from '../../../store/useLineageStore';
+import {
+  runBookPreflightAudit,
+  type BookPreflightAction,
+} from '../domain/bookPreflightAudit';
 import { BookOverviewHub } from './BookOverviewHub';
 import { BookWorkspaceEmptyState } from './BookWorkspaceEmptyState';
 import { BookContentChecklist } from './BookContentChecklist';
@@ -113,6 +119,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   );
   const selectBook = useBookStore((s) => s.selectBook);
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const bookActions = useBookActions(activeProjectId);
   const {
@@ -241,6 +248,68 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     generateEdition,
     replaceBookSections,
   });
+
+  const livePageCount = liveEdition?.pages.length ?? 0;
+  const preflightReport = useMemo(
+    () =>
+      activeBook
+        ? runBookPreflightAudit({
+            projectId: activeProjectId,
+            book: activeBook,
+            surname: projectSurname || undefined,
+            livePageCount,
+            articlesByKey,
+            lineageTree,
+            personsByChart,
+            graphIndexByChart,
+          })
+        : undefined,
+    [
+      activeProjectId,
+      activeBook,
+      projectSurname,
+      livePageCount,
+      articlesByKey,
+      lineageTree,
+      personsByChart,
+      graphIndexByChart,
+    ],
+  );
+
+  const handlePreflightAction = useCallback(
+    (action: BookPreflightAction) => {
+      if (!activeBook) return;
+      if (action.kind === 'edit_book') {
+        onSearchChange({ book: activeBook.id, mode: 'edit' });
+        return;
+      }
+      if (action.kind === 'open_article') {
+        void navigate({
+          to: '/projects/$projectId/articles',
+          params: { projectId: activeProjectId },
+          search: {
+            articleId: action.articleId,
+            fromBook: activeBook.id,
+          },
+        });
+        return;
+      }
+      if (action.kind === 'open_person') {
+        const lineageState = useLineageStore.getState();
+        lineageState.selectNode(activeProjectId, action.chartId);
+        lineageState.selectPerson(
+          activeProjectId,
+          action.chartId,
+          action.personId,
+        );
+        void navigate({
+          to: '/projects/$projectId/lineage',
+          params: { projectId: activeProjectId },
+        });
+      }
+    },
+    [activeBook, activeProjectId, navigate, onSearchChange],
+  );
 
   const {
     splitContainerRef,
@@ -583,6 +652,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           currentBookLayout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
           currentFamilyLayout={familyLayoutRecord?.layoutConfig}
           auditIssues={catalogAuditIssues}
+          preflightReport={preflightReport}
+          onPreflightAction={handlePreflightAction}
           bookQrCode={bookQrCode}
           onSelectBook={(nextBookId) => {
             selectBook(activeProjectId, nextBookId);

@@ -181,11 +181,11 @@ function formatGenderedSiblingRank(order, suffix, sameGenderCount) {
 }
 /**
  * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
- * - 优先使用显式 `relationTitle`；
- * - 否则按已排好序的子女列表分别按男/女计数生成排行：同性别仅 1 人时为「之子/之女」
- *   （一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
+ * - 默认优先使用显式 `relationTitle`（供人物身份徽标等尊称场景兼容）；
+ * - 传入 `{ ignoreRelationTitle: true }` 时忽略 `relationTitle`，仅按排序与性别纯规则派生（供家庭成员关系列与排行弹窗使用）：
+ *   同性别仅 1 人时为「之子/之女」（一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
  */
-function resolveSiblingRankMap(orderedAllChildren) {
+function resolveSiblingRankMap(orderedAllChildren, options) {
     const result = new Map();
     let maleCount = 0;
     let femaleCount = 0;
@@ -206,7 +206,9 @@ function resolveSiblingRankMap(orderedAllChildren) {
             unknownCount += 1;
             derived = `第${unknownCount}`;
         }
-        const explicit = typeof child.relationTitle === "string" ? child.relationTitle.trim() : "";
+        const explicit = !(options === null || options === void 0 ? void 0 : options.ignoreRelationTitle) && typeof child.relationTitle === "string"
+            ? child.relationTitle.trim()
+            : "";
         result.set(child.id, explicit || derived);
     }
     return result;
@@ -332,20 +334,19 @@ function findSpouseRelationId(personId, spouseId, edge, relations) {
     return (hit === null || hit === void 0 ? void 0 : hit.id) || "";
 }
 function findParentChildRoleLabel(parentId, childId, edge, relations) {
-    if (edge.toRoleLabel && edge.toRoleLabel.trim()) {
-        return edge.toRoleLabel.trim();
-    }
-    if (Array.isArray(relations)) {
+    var _a;
+    let rawLabel = typeof edge.toRoleLabel === "string" ? edge.toRoleLabel.trim() : "";
+    if (!rawLabel && Array.isArray(relations)) {
         const hit = relations.find((r) => r &&
             r.fromPersonId === parentId &&
             r.toPersonId === childId &&
             r.kind !== "spouse" &&
             r.kind !== "partner");
-        if ((hit === null || hit === void 0 ? void 0 : hit.toRoleLabel) && hit.toRoleLabel.trim()) {
-            return hit.toRoleLabel.trim();
+        if ((_a = hit === null || hit === void 0 ? void 0 : hit.toRoleLabel) === null || _a === void 0 ? void 0 : _a.trim()) {
+            rawLabel = hit.toRoleLabel.trim();
         }
     }
-    return (0, personDetailTypes_1.resolveParentChildRelationLabel)(edge.kind);
+    return (0, personDetailTypes_1.resolveParentChildRelationLabel)(edge.kind, rawLabel);
 }
 /**
  * 提取人物详情抽屉的四组家庭行数据（父母 / 兄妹 / 配偶 / 儿女），Web 与小程序同序同口径。
@@ -523,7 +524,9 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
         .map((e) => topology.personById.get(e.id))
         .filter((p) => Boolean(p))
         .sort((a, b) => { var _a, _b; return compareChildRankOrder(a, b, (_a = childEntryById.get(a.id)) === null || _a === void 0 ? void 0 : _a.sortOrder, (_b = childEntryById.get(b.id)) === null || _b === void 0 ? void 0 : _b.sortOrder); });
-    const childRankMap = resolveSiblingRankMap(orderedChildrenPersons);
+    const childRankMap = resolveSiblingRankMap(orderedChildrenPersons, {
+        ignoreRelationTitle: true,
+    });
     const children = orderedChildrenPersons
         .map((p) => {
         const entry = childEntryById.get(p.id);

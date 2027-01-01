@@ -463,11 +463,19 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
       React.createElement(ChildrenRankForm, {
         childrenRows: reversedRows,
         currentPersonId: 'p-late',
+        relationTitlesByPersonId: new Map([
+          ['p-late', '曲逆侯'],
+          ['p-early', '汉武帝'],
+        ]),
         errorMessage: null,
         onClose: () => {},
         onSave: () => true,
       }),
     );
+    expect(modalHtml).not.toContain('曲逆侯');
+    expect(modalHtml).not.toContain('汉武帝');
+    expect(modalHtml).toContain('长子');
+    expect(modalHtml).toContain('次子');
     expect(modalHtml).toContain('data-testid="children-rank-self-badge"');
     expect(modalHtml).toContain('本人');
     expect(modalHtml).toContain('data-testid="children-rank-birth-conflict"');

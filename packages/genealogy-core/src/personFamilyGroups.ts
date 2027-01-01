@@ -216,16 +216,22 @@ function formatGenderedSiblingRank(
   return `第${order}${suffix}`;
 }
 
+export interface ResolveSiblingRankMapOptions {
+  /** 为 true 时彻底忽略 `person.relationTitle`（尊称/封爵/头衔），仅按排序与性别纯规则派生标准排行称谓。 */
+  ignoreRelationTitle?: boolean;
+}
+
 /**
  * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
- * - 优先使用显式 `relationTitle`；
- * - 否则按已排好序的子女列表分别按男/女计数生成排行：同性别仅 1 人时为「之子/之女」
- *   （一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
+ * - 默认优先使用显式 `relationTitle`（供人物身份徽标等尊称场景兼容）；
+ * - 传入 `{ ignoreRelationTitle: true }` 时忽略 `relationTitle`，仅按排序与性别纯规则派生（供家庭成员关系列与排行弹窗使用）：
+ *   同性别仅 1 人时为「之子/之女」（一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
  */
 export function resolveSiblingRankMap(
   orderedAllChildren: ReadonlyArray<
     Pick<CorePerson, "id" | "sex" | "relationTitle">
   >,
+  options?: ResolveSiblingRankMapOptions,
 ): Map<string, string> {
   const result = new Map<string, string>();
   let maleCount = 0;
@@ -250,7 +256,9 @@ export function resolveSiblingRankMap(
       derived = `第${unknownCount}`;
     }
     const explicit =
-      typeof child.relationTitle === "string" ? child.relationTitle.trim() : "";
+      !options?.ignoreRelationTitle && typeof child.relationTitle === "string"
+        ? child.relationTitle.trim()
+        : "";
     result.set(child.id, explicit || derived);
   }
   return result;
@@ -423,10 +431,9 @@ function findParentChildRoleLabel(
   edge: { kind: CoreRelationKind; toRoleLabel?: string | null },
   relations?: readonly CoreRelation[] | null,
 ): string {
-  if (edge.toRoleLabel && edge.toRoleLabel.trim()) {
-    return edge.toRoleLabel.trim();
-  }
-  if (Array.isArray(relations)) {
+  let rawLabel =
+    typeof edge.toRoleLabel === "string" ? edge.toRoleLabel.trim() : "";
+  if (!rawLabel && Array.isArray(relations)) {
     const hit = relations.find(
       (r) =>
         r &&
@@ -435,11 +442,11 @@ function findParentChildRoleLabel(
         r.kind !== "spouse" &&
         r.kind !== "partner",
     );
-    if (hit?.toRoleLabel && hit.toRoleLabel.trim()) {
-      return hit.toRoleLabel.trim();
+    if (hit?.toRoleLabel?.trim()) {
+      rawLabel = hit.toRoleLabel.trim();
     }
   }
-  return resolveParentChildRelationLabel(edge.kind);
+  return resolveParentChildRelationLabel(edge.kind, rawLabel);
 }
 
 /**
@@ -712,7 +719,9 @@ export function buildPersonFamilyGroups(
         childEntryById.get(b.id)?.sortOrder,
       ),
     );
-  const childRankMap = resolveSiblingRankMap(orderedChildrenPersons);
+  const childRankMap = resolveSiblingRankMap(orderedChildrenPersons, {
+    ignoreRelationTitle: true,
+  });
   const children = orderedChildrenPersons
     .map((p) => {
       const entry = childEntryById.get(p.id);

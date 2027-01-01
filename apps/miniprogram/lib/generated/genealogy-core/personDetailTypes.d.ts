@@ -9,7 +9,7 @@ export interface ParentChildRelationOption {
 export declare const PARENT_CHILD_RELATION_OPTIONS: ReadonlyArray<ParentChildRelationOption>;
 export declare const PARENT_CHILD_RELATION_LABELS: Readonly<Record<CoreParentChildRelationKind, string>>;
 export declare function isParentChildRelationKind(kind: string): kind is CoreParentChildRelationKind;
-/** 解析父母/儿女关系展示词：优先非空 `toRoleLabel`，否则回退 5 类标准 2 字标签。 */
+/** 解析父母/儿女关系展示词：仅接受 13 项标准传统亲子关系词白名单，非标 `toRoleLabel` 按底层 `kind` 回退 5 类标准 2 字标签。 */
 export declare function resolveParentChildRelationLabel(kind: string, toRoleLabel?: string | null): string;
 /** 将中文关系词（含 13 项标准词与历史别名）映射为底层 `CoreRelationKind`。 */
 export declare function resolveRelationKindFromChineseLabel(label?: string | null): CoreRelationKind;

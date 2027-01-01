@@ -389,4 +389,38 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
       toRoleLabel: '生子',
     });
   });
+
+  it('ignores honorific relationTitle (e.g. 曲逆侯) in children roleLabel and normalizes non-canonical toRoleLabel to canonical 13-item labels', () => {
+    const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈父', sex: 'male', relationTitle: '始祖' });
+    const son1 = makePerson({ id: 'p-s1', surname: '陈', displayName: '陈平', sex: 'male', relationTitle: '曲逆侯' });
+    const son2 = makePerson({ id: 'p-s2', surname: '陈', displayName: '陈买', sex: 'male', relationTitle: '二世曲逆侯' });
+    const daughter1 = makePerson({ id: 'p-d1', surname: '陈', displayName: '陈婉', sex: 'female', relationTitle: '郡主' });
+    const all = [father, son1, son2, daughter1];
+    const graphIndex = makeIndex(all, [
+      makeRelation('rel-1', father.id, son1.id, 'biological_parent', true, '父', '长子', 0),
+      makeRelation('rel-2', father.id, son2.id, 'adoptive_parent', true, '父', '曲逆侯', 1),
+      makeRelation('rel-3', father.id, daughter1.id, 'biological_parent', true, '父', '出嗣', 2),
+    ]);
+
+    const fatherModel = derivePersonFamilyModel(father, all, '陈', graphIndex);
+    expect(
+      fatherModel.children.map((c) => ({
+        id: c.personId,
+        role: c.roleLabel,
+        rel: c.relationLabel,
+      })),
+    ).toEqual([
+      { id: 'p-s1', role: '长子', rel: '生子' },
+      { id: 'p-s2', role: '次子', rel: '养子' },
+      { id: 'p-d1', role: '之女', rel: '出嗣' },
+    ]);
+
+    // Child's parent row also falls back non-canonical toRoleLabel ("长子") to canonical "生子"
+    const son1Model = derivePersonFamilyModel(son1, all, '陈', graphIndex);
+    expect(son1Model.parents[0]).toMatchObject({
+      personId: 'p-f',
+      roleLabel: '父亲',
+      relationLabel: '生子',
+    });
+  });
 });

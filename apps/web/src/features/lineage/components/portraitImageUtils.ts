@@ -1,19 +1,6 @@
-import {
-  PORTRAIT_WHITE_FILL_COLOR,
-  type PortraitFillMode,
-} from '../utils/portraitCropMath';
+import { PORTRAIT_WHITE_FILL_COLOR } from '../utils/portraitCropMath';
 
-const MAX_SOURCE_DIMENSION = 1280;
-export const MAX_GALLERY_ITEMS = 8;
-
-export const FILL_MODE_OPTIONS: ReadonlyArray<{
-  mode: PortraitFillMode;
-  label: string;
-}> = [
-  { mode: 'auto', label: '自动' },
-  { mode: 'white', label: '纯白' },
-  { mode: 'paper', label: '宣纸浅灰' },
-];
+const MAX_SOURCE_DIMENSION = 1600;
 
 export function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -42,5 +29,5 @@ export function compressSourceImage(img: HTMLImageElement): string {
   ctx.fillStyle = PORTRAIT_WHITE_FILL_COLOR;
   ctx.fillRect(0, 0, outW, outH);
   ctx.drawImage(img, 0, 0, outW, outH);
-  return canvas.toDataURL('image/jpeg', 0.88);
+  return canvas.toDataURL('image/jpeg', 0.92);
 }

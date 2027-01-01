@@ -1,42 +1,33 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
-import { ModalShell } from '@/components/ui/modal';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { ModalHeader, ModalShell } from '@/components/ui/modal';
 import { errorMessage } from '../../../lib/api';
+import type { DerivedPersonAvatarDto, PersonDto } from '../api';
+import { getPersonAvatarUrl } from '../utils/personDisplay';
 import {
-  projectMediaUrl,
-  type DerivedPersonAvatarDto,
-  type PersonDto,
-  type PersonMediaLinkItem,
-} from '../api';
-import { getGenderAvatarToneClass } from '../utils/lineageTheme';
-import { getPersonAvatarUrl, getPersonGender } from '../utils/personDisplay';
-import {
-  PORTRAIT_CROP_DIAMETER,
-  PORTRAIT_DEFAULT_FILL_COLOR,
-  PORTRAIT_EXPORT_SIZE,
-  clampPortraitOffset,
-  clampPortraitZoom,
-  computeContainScale,
-  computeCoverZoom,
-  computeExportDrawRect,
-  resolvePortraitFillColor,
-  sampleImageEdgeColor,
-  type PortraitFillMode,
+  PORTRAIT_EXPORT_HEIGHT,
+  PORTRAIT_EXPORT_WIDTH,
+  PORTRAIT_STAGE_MAX_HEIGHT,
+  PORTRAIT_STAGE_MAX_WIDTH,
+  PORTRAIT_WHITE_FILL_COLOR,
+  clampCropRect,
+  computeExportSourceRect,
+  computeInitialCropRect,
+  computeStageImageSize,
+  moveCropRect,
+  resizeCropRect,
+  scaleCropRectCentered,
+  type PortraitCropHandle,
+  type PortraitRect,
+  type PortraitSize,
 } from '../utils/portraitCropMath';
 import { PersonPortraitCropView } from './PersonPortraitCropView';
-import { PersonPortraitOverview } from './PersonPortraitOverview';
-import {
-  MAX_GALLERY_ITEMS,
-  compressSourceImage,
-  loadImageElement,
-} from './portraitImageUtils';
+import { compressSourceImage, loadImageElement } from './portraitImageUtils';
 
 interface PersonPortraitModalProps {
   isOpen: boolean;
   projectId?: string;
   person: PersonDto;
   displayName: string;
-  mediaItems: PersonMediaLinkItem[];
   actionError?: string | null;
   onClose: () => void;
   onUploadAvatar?: (
@@ -44,310 +35,407 @@ interface PersonPortraitModalProps {
     contentType: string,
   ) => Promise<DerivedPersonAvatarDto | null>;
   onRemoveAvatar?: () => Promise<DerivedPersonAvatarDto | null>;
-  onDeleteMediaLink?: (
-    linkId: string,
-  ) => Promise<{ ok: boolean; avatar: DerivedPersonAvatarDto | null }>;
 }
+
+type DragInteraction =
+  | {
+      kind: 'move';
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      startRect: PortraitRect;
+    }
+  | {
+      kind: 'resize';
+      handle: PortraitCropHandle;
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      startRect: PortraitRect;
+    };
 
 export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
   isOpen,
   projectId,
   person,
   displayName,
-  mediaItems,
   actionError = null,
   onClose,
   onUploadAvatar,
   onRemoveAvatar,
-  onDeleteMediaLink,
 }) => {
   const titleId = useId();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const loadedImageRef = useRef<HTMLImageElement | null>(null);
-  const dragStateRef = useRef<{
-    pointerId: number;
-    startClientX: number;
-    startClientY: number;
-    startOffsetX: number;
-    startOffsetY: number;
-  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const stageContainerRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const dragRef = useRef<DragInteraction | null>(null);
+  const loadSeqRef = useRef(0);
 
-  const [view, setView] = useState<'overview' | 'crop'>('overview');
   const [sourceUrl, setSourceUrl] = useState<string>('');
-  const [naturalSize, setNaturalSize] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [fillMode, setFillMode] = useState<PortraitFillMode>('auto');
-  const [autoFillColor, setAutoFillColor] = useState<string>(
-    PORTRAIT_DEFAULT_FILL_COLOR,
+  const [naturalSize, setNaturalSize] = useState<PortraitSize | null>(null);
+  const [stageMaxWidth, setStageMaxWidth] = useState<number>(
+    PORTRAIT_STAGE_MAX_WIDTH,
   );
-  const [isDragging, setIsDragging] = useState(false);
+  const [cropRect, setCropRect] = useState<PortraitRect>({
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+  });
   const [isLoadingImage, setIsLoadingImage] = useState(false);
   const [isSavingPortrait, setIsSavingPortrait] = useState(false);
+  const [isDragOverFile, setIsDragOverFile] = useState(false);
   const [cropError, setCropError] = useState<string | null>(null);
-  const [overviewImgError, setOverviewImgError] = useState(false);
 
   const activeAvatarUrl = getPersonAvatarUrl(projectId, person);
 
-  const galleryEntries = useMemo(() => {
-    if (!projectId) return [];
-    const seenUrls = new Set<string>();
-    const list: Array<{ item: PersonMediaLinkItem; url: string }> = [];
-    for (const item of mediaItems) {
-      const fileName =
-        item.asset.objectKey.split('/').pop() ?? item.asset.objectKey;
-      const url = projectMediaUrl(projectId, fileName);
-      if (seenUrls.has(url)) continue;
-      seenUrls.add(url);
-      list.push({ item, url });
-      if (list.length >= MAX_GALLERY_ITEMS) break;
-    }
-    return list;
-  }, [projectId, mediaItems]);
+  const displaySize = computeStageImageSize(
+    naturalSize,
+    Math.min(PORTRAIT_STAGE_MAX_WIDTH, stageMaxWidth),
+    PORTRAIT_STAGE_MAX_HEIGHT,
+  );
+  const prevDisplaySizeRef = useRef<PortraitSize>(displaySize);
 
-  const resetCropState = useCallback((resetAutoColor: boolean) => {
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
-    setFillMode('auto');
-    if (resetAutoColor) {
-      setAutoFillColor(PORTRAIT_DEFAULT_FILL_COLOR);
-    }
-  }, []);
-
+  // Measure available stage width for responsive mobile/desktop fitting.
   useEffect(() => {
     if (!isOpen) return;
-    setView('overview');
-    setSourceUrl('');
-    setNaturalSize(null);
-    loadedImageRef.current = null;
-    resetCropState(true);
-    setIsDragging(false);
-    setIsLoadingImage(false);
-    setCropError(null);
-    setOverviewImgError(false);
-  }, [isOpen, person.id, resetCropState]);
+    const node = stageContainerRef.current;
+    if (!node) return;
 
-  useEffect(() => {
-    setOverviewImgError(false);
-  }, [activeAvatarUrl]);
-
-  // Escape in crop view steps back to overview instead of closing the modal
-  useEffect(() => {
-    if (!isOpen || view !== 'crop') return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        e.preventDefault();
-        setView('overview');
-        setCropError(null);
+    const updateWidth = () => {
+      const measured = Math.floor(node.clientWidth);
+      if (measured > 120) {
+        setStageMaxWidth(Math.min(PORTRAIT_STAGE_MAX_WIDTH, measured));
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, view]);
+    updateWidth();
 
-  const openCropperWithSource = useCallback(async (rawUrl: string) => {
-    if (!rawUrl) return;
-    setView('crop');
-    setIsLoadingImage(true);
-    setCropError(null);
-    resetCropState(true);
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isOpen]);
 
-    try {
-      const img = await loadImageElement(rawUrl);
-      const natW = img.naturalWidth || img.width;
-      const natH = img.naturalHeight || img.height;
-      if (!natW || !natH) {
-        throw new Error('无法读取图片尺寸');
-      }
-      loadedImageRef.current = img;
-      setAutoFillColor(sampleImageEdgeColor(img));
-      setSourceUrl(rawUrl);
-      setNaturalSize({ width: natW, height: natH });
-    } catch {
-      loadedImageRef.current = null;
-      setSourceUrl(rawUrl);
-      setNaturalSize(null);
-      setCropError('图片加载失败，请点击「更换照片」重新选择本地图片。');
-    } finally {
-      setIsLoadingImage(false);
-    }
-  }, [resetCropState]);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = async () => {
-      if (typeof reader.result !== 'string') return;
-      setView('crop');
-      setIsLoadingImage(true);
-      setCropError(null);
-      resetCropState(true);
-
-      try {
-        const rawImg = await loadImageElement(reader.result);
-        const sampledFillColor = sampleImageEdgeColor(rawImg);
-        const compressedUrl = compressSourceImage(rawImg);
-        const compressedImg = await loadImageElement(compressedUrl);
-        loadedImageRef.current = compressedImg;
-        setAutoFillColor(sampledFillColor);
-        setSourceUrl(compressedUrl);
-        setNaturalSize({
-          width: compressedImg.naturalWidth || compressedImg.width,
-          height: compressedImg.naturalHeight || compressedImg.height,
-        });
-      } catch {
-        setCropError('无法读取所选图片文件，请尝试其他 JPG / PNG 图片。');
-      } finally {
-        setIsLoadingImage(false);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const coverZoom = useMemo(
-    () => computeCoverZoom(naturalSize, PORTRAIT_CROP_DIAMETER),
-    [naturalSize],
-  );
-  const canToggleCover = coverZoom > 1.02;
-  const isCoverFitted = canToggleCover && Math.abs(zoom - coverZoom) < 0.03;
-
-  const handleZoomChange = (nextZoomRaw: number) => {
-    const nextZoom = clampPortraitZoom(nextZoomRaw);
-    setZoom(nextZoom);
-    setOffset((prev) => clampPortraitOffset(prev, nextZoom, naturalSize));
-  };
-
-  const handleToggleFitMode = () => {
-    if (!naturalSize || isLoadingImage) return;
-    if (canToggleCover) {
-      if (isCoverFitted) {
-        setZoom(1);
-        setOffset({ x: 0, y: 0 });
-      } else {
-        setZoom(coverZoom);
-        setOffset((prev) =>
-          clampPortraitOffset(prev, coverZoom, naturalSize),
-        );
-      }
+  // Proportionally remap cropRect if displaySize changes (e.g. window resize).
+  useEffect(() => {
+    const prev = prevDisplaySizeRef.current;
+    prevDisplaySizeRef.current = displaySize;
+    if (
+      displaySize.width <= 0 ||
+      displaySize.height <= 0 ||
+      prev.width <= 0 ||
+      prev.height <= 0
+    ) {
       return;
     }
-    // Square image: double-click toggles between 1.0x fit and 1.35x close-up
-    const nextZoom = Math.abs(zoom - 1) < 0.03 ? 1.35 : 1;
-    setZoom(nextZoom);
-    setOffset(
-      nextZoom === 1
-        ? { x: 0, y: 0 }
-        : clampPortraitOffset(offset, nextZoom, naturalSize),
+    if (prev.width === displaySize.width && prev.height === displaySize.height) {
+      return;
+    }
+    const ratioX = displaySize.width / prev.width;
+    const ratioY = displaySize.height / prev.height;
+    setCropRect((current) =>
+      clampCropRect(
+        {
+          x: current.x * ratioX,
+          y: current.y * ratioY,
+          width: current.width * ratioX,
+          height: current.height * ratioY,
+        },
+        displaySize,
+      ),
     );
+  }, [displaySize.width, displaySize.height]);
+
+  const loadRemoteSource = useCallback(
+    async (url: string) => {
+      const seq = ++loadSeqRef.current;
+      setIsLoadingImage(true);
+      setCropError(null);
+      try {
+        const img = await loadImageElement(url);
+        if (loadSeqRef.current !== seq) return;
+        const natW = img.naturalWidth || img.width;
+        const natH = img.naturalHeight || img.height;
+        if (!natW || !natH) throw new Error('无法读取图片尺寸');
+        const nextNatural = { width: natW, height: natH };
+        const nextDisplay = computeStageImageSize(
+          nextNatural,
+          Math.min(PORTRAIT_STAGE_MAX_WIDTH, stageMaxWidth),
+          PORTRAIT_STAGE_MAX_HEIGHT,
+        );
+        imageRef.current = img;
+        prevDisplaySizeRef.current = nextDisplay;
+        setSourceUrl(url);
+        setNaturalSize(nextNatural);
+        setCropRect(computeInitialCropRect(nextDisplay));
+      } catch {
+        if (loadSeqRef.current !== seq) return;
+        imageRef.current = null;
+        setSourceUrl('');
+        setNaturalSize(null);
+        setCropError('现有头像加载失败，请点击「选择相片」重新上传。');
+      } finally {
+        if (loadSeqRef.current === seq) {
+          setIsLoadingImage(false);
+        }
+      }
+    },
+    [stageMaxWidth],
+  );
+
+  // Initialize modal state on open: load existing avatar directly into cropper, or show dropzone.
+  useEffect(() => {
+    if (!isOpen) return;
+    dragRef.current = null;
+    setIsDragOverFile(false);
+    setCropError(null);
+
+    if (activeAvatarUrl) {
+      void loadRemoteSource(activeAvatarUrl);
+    } else {
+      loadSeqRef.current += 1;
+      imageRef.current = null;
+      setSourceUrl('');
+      setNaturalSize(null);
+      setCropRect({ x: 0, y: 0, width: 0, height: 0 });
+      setIsLoadingImage(false);
+    }
+  }, [isOpen, person.id, activeAvatarUrl, loadRemoteSource]);
+
+  const loadLocalFile = useCallback(
+    (file: File) => {
+      if (!file.type.startsWith('image/')) {
+        setCropError('请选择 JPG、PNG 或 WebP 格式的图片文件。');
+        return;
+      }
+      const seq = ++loadSeqRef.current;
+      setIsLoadingImage(true);
+      setCropError(null);
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        if (typeof reader.result !== 'string') return;
+        try {
+          const rawImg = await loadImageElement(reader.result);
+          const compressedUrl = compressSourceImage(rawImg);
+          const loadedImg = await loadImageElement(compressedUrl);
+          if (loadSeqRef.current !== seq) return;
+          const natW = loadedImg.naturalWidth || loadedImg.width;
+          const natH = loadedImg.naturalHeight || loadedImg.height;
+          if (!natW || !natH) throw new Error('无法读取图片尺寸');
+          const nextNatural = { width: natW, height: natH };
+          const nextDisplay = computeStageImageSize(
+            nextNatural,
+            Math.min(PORTRAIT_STAGE_MAX_WIDTH, stageMaxWidth),
+            PORTRAIT_STAGE_MAX_HEIGHT,
+          );
+          imageRef.current = loadedImg;
+          prevDisplaySizeRef.current = nextDisplay;
+          setSourceUrl(compressedUrl);
+          setNaturalSize(nextNatural);
+          setCropRect(computeInitialCropRect(nextDisplay));
+        } catch {
+          if (loadSeqRef.current !== seq) return;
+          setCropError('无法读取所选图片文件，请尝试其他 JPG / PNG 图片。');
+        } finally {
+          if (loadSeqRef.current === seq) {
+            setIsLoadingImage(false);
+          }
+        }
+      };
+      reader.onerror = () => {
+        if (loadSeqRef.current !== seq) return;
+        setCropError('读取本地图片失败，请重试。');
+        setIsLoadingImage(false);
+      };
+      reader.readAsDataURL(file);
+    },
+    [stageMaxWidth],
+  );
+
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) {
+      loadLocalFile(file);
+    }
+  };
+
+  const handleDragOverFile = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isDragOverFile) setIsDragOverFile(true);
+  };
+
+  const handleDragLeaveFile = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragOverFile(false);
+  };
+
+  const handleDropFile = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragOverFile(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) {
+      loadLocalFile(file);
+    }
+  };
+
+  const handleStartMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!naturalSize || isLoadingImage || isSavingPortrait) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = {
+      kind: 'move',
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startRect: cropRect,
+    };
+  };
+
+  const handleStartResize = (
+    handle: PortraitCropHandle,
+    event: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (!naturalSize || isLoadingImage || isSavingPortrait) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = {
+      kind: 'resize',
+      handle,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startRect: cropRect,
+    };
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.startClientX;
+    const dy = event.clientY - drag.startClientY;
+    if (drag.kind === 'move') {
+      setCropRect(moveCropRect(drag.startRect, dx, dy, displaySize));
+    } else {
+      setCropRect(
+        resizeCropRect(drag.startRect, drag.handle, dx, dy, displaySize),
+      );
+    }
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null;
+    }
+  };
+
+  const handleKeyDownCropBox = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!naturalSize || isLoadingImage || isSavingPortrait) return;
+    const step = event.shiftKey ? 16 : 4;
+    switch (event.key) {
+      case 'ArrowLeft':
+        event.preventDefault();
+        setCropRect((r) => moveCropRect(r, -step, 0, displaySize));
+        break;
+      case 'ArrowRight':
+        event.preventDefault();
+        setCropRect((r) => moveCropRect(r, step, 0, displaySize));
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        setCropRect((r) => moveCropRect(r, 0, -step, displaySize));
+        break;
+      case 'ArrowDown':
+        event.preventDefault();
+        setCropRect((r) => moveCropRect(r, 0, step, displaySize));
+        break;
+      case '+':
+      case '=':
+        event.preventDefault();
+        setCropRect((r) => scaleCropRectCentered(r, 1.06, displaySize));
+        break;
+      case '-':
+      case '_':
+        event.preventDefault();
+        setCropRect((r) => scaleCropRectCentered(r, 0.94, displaySize));
+        break;
+    }
   };
 
   const handleResetCrop = () => {
-    resetCropState(false);
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!naturalSize || isLoadingImage) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragStateRef.current = {
-      pointerId: e.pointerId,
-      startClientX: e.clientX,
-      startClientY: e.clientY,
-      startOffsetX: offset.x,
-      startOffsetY: offset.y,
-    };
-    setIsDragging(true);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const dx = e.clientX - drag.startClientX;
-    const dy = e.clientY - drag.startClientY;
-    setOffset(
-      clampPortraitOffset(
-        { x: drag.startOffsetX + dx, y: drag.startOffsetY + dy },
-        zoom,
-        naturalSize,
-      ),
-    );
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStateRef.current?.pointerId === e.pointerId) {
-      dragStateRef.current = null;
-      setIsDragging(false);
+    if (displaySize.width > 0 && displaySize.height > 0) {
+      setCropRect(computeInitialCropRect(displaySize));
     }
-  };
-
-  const handleWheelZoom = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!naturalSize || isLoadingImage) return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.1 : -0.1;
-    handleZoomChange(zoom + delta);
   };
 
   const handleSaveCroppedPortrait = async () => {
-    const imgEl = loadedImageRef.current;
-    if (!imgEl || !naturalSize) {
-      setCropError('请先选择有效的肖像照片。');
+    const img = imageRef.current;
+    if (!img || !naturalSize || displaySize.width <= 0 || displaySize.height <= 0) {
+      setCropError('请先选择有效的头像照片。');
       return;
     }
-
     setIsSavingPortrait(true);
     setCropError(null);
     try {
-      const fillColor = resolvePortraitFillColor(fillMode, autoFillColor);
-      const { dx, dy, dw, dh } = computeExportDrawRect(
+      const { sx, sy, sw, sh } = computeExportSourceRect(
+        cropRect,
+        displaySize,
         naturalSize,
-        zoom,
-        offset,
-        PORTRAIT_CROP_DIAMETER,
-        PORTRAIT_EXPORT_SIZE,
       );
-
       const canvas = document.createElement('canvas');
-      canvas.width = PORTRAIT_EXPORT_SIZE;
-      canvas.height = PORTRAIT_EXPORT_SIZE;
+      canvas.width = PORTRAIT_EXPORT_WIDTH;
+      canvas.height = PORTRAIT_EXPORT_HEIGHT;
       const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        throw new Error('浏览器画布不可用');
-      }
+      if (!ctx) throw new Error('浏览器画布不可用');
 
-      ctx.fillStyle = fillColor;
-      ctx.fillRect(0, 0, PORTRAIT_EXPORT_SIZE, PORTRAIT_EXPORT_SIZE);
+      ctx.fillStyle = PORTRAIT_WHITE_FILL_COLOR;
+      ctx.fillRect(0, 0, PORTRAIT_EXPORT_WIDTH, PORTRAIT_EXPORT_HEIGHT);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(imgEl, dx, dy, dw, dh);
+      ctx.drawImage(
+        img,
+        sx,
+        sy,
+        sw,
+        sh,
+        0,
+        0,
+        PORTRAIT_EXPORT_WIDTH,
+        PORTRAIT_EXPORT_HEIGHT,
+      );
 
-      if (!onUploadAvatar) {
-        throw new Error('当前环境未配置肖像上传服务');
-      }
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('图片编码失败'))),
+          (result) => {
+            if (result) resolve(result);
+            else reject(new Error('图片编码失败'));
+          },
           'image/jpeg',
-          0.9,
+          0.92,
         );
       });
-      const avatar = await onUploadAvatar(blob, 'image/jpeg');
-      if (!avatar) {
-        return;
+
+      if (!onUploadAvatar) {
+        throw new Error('当前环境未配置头像上传服务');
       }
-      setView('overview');
-      setCropError(null);
+      const ok = await onUploadAvatar(blob, 'image/jpeg');
+      if (!ok) return;
+      onClose();
     } catch (err) {
-      setCropError(
-        err instanceof Error && !/tainted|cross-origin/i.test(err.message)
-          ? errorMessage(err)
-          : '该外部链接图片受浏览器跨域限制无法裁剪，请点击「更换照片」上传本地图片。',
-      );
+      if (err instanceof Error && /tainted|cross-origin/i.test(err.message)) {
+        setCropError(
+          '该外部链接图片受浏览器跨域限制无法裁剪，请点击「更换相片」上传本地图片。',
+        );
+      } else {
+        setCropError(errorMessage(err));
+      }
     } finally {
       setIsSavingPortrait(false);
     }
@@ -358,7 +446,10 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     setIsSavingPortrait(true);
     setCropError(null);
     try {
-      await onRemoveAvatar();
+      const ok = await onRemoveAvatar();
+      if (ok) {
+        onClose();
+      }
     } catch (err) {
       setCropError(errorMessage(err));
     } finally {
@@ -366,149 +457,57 @@ export const PersonPortraitModal: React.FC<PersonPortraitModalProps> = ({
     }
   };
 
-  const handleDeleteGalleryPhoto = async (linkId: string) => {
-    if (!onDeleteMediaLink) return;
-    setCropError(null);
-    try {
-      await onDeleteMediaLink(linkId);
-    } catch (err) {
-      setCropError(errorMessage(err));
-    }
-  };
-
-  const avatarToneClass = getGenderAvatarToneClass(getPersonGender(person));
-
-  const effectiveScale =
-    computeContainScale(naturalSize, PORTRAIT_CROP_DIAMETER) * zoom;
-  const dispW = naturalSize ? naturalSize.width * effectiveScale : 0;
-  const dispH = naturalSize ? naturalSize.height * effectiveScale : 0;
-  const clampedOffset = clampPortraitOffset(offset, zoom, naturalSize);
-  const effectiveFillColor = resolvePortraitFillColor(fillMode, autoFillColor);
-  const hasActiveAvatar = Boolean(activeAvatarUrl && !overviewImgError);
   const errorText = actionError || cropError;
-
-  const backToOverview = () => {
-    setView('overview');
-    setCropError(null);
-  };
 
   return (
     <ModalShell
       open={isOpen}
       onClose={onClose}
-      size="xl"
+      size="lg"
       zIndexClass="z-[97]"
-      closeOnEsc={view !== 'crop'}
       ariaLabelledBy={titleId}
-      className="max-w-[640px]"
+      className="max-w-[580px]"
     >
       <input
         ref={fileInputRef}
         type="file"
         accept="image/*"
+        data-testid="portrait-file-input"
         onChange={handleFileChange}
         className="hidden"
       />
 
-      {/* Tokenized Header with optional crop back-navigation */}
-      <div className="shrink-0 bg-card border-b border-border px-6 py-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {view === 'crop' && (
-            <button
-              type="button"
-              aria-label="返回肖像概览"
-              onClick={backToOverview}
-              className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowLeft size={16} aria-hidden="true" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <h2
-              id={titleId}
-              className="text-[18px] leading-6 font-semibold tracking-[-0.01em] text-foreground truncate"
-            >
-              {displayName}的肖像
-            </h2>
-            <nav
-              aria-label="肖像操作路径"
-              className="text-[12px] leading-4 text-muted-foreground mt-0.5 flex items-center gap-1.5"
-            >
-              {view === 'crop' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={backToOverview}
-                    className="hover:text-primary hover:underline cursor-pointer"
-                  >
-                    变更肖像
-                  </button>
-                  <span aria-hidden="true">/</span>
-                  <span aria-current="page">裁剪与缩放</span>
-                </>
-              ) : (
-                <span aria-current="page">变更肖像</span>
-              )}
-            </nav>
-          </div>
-        </div>
+      <ModalHeader
+        titleId={titleId}
+        title="上传头像"
+        subtitle={displayName ? `${displayName} · 一寸标准（25×35mm）` : undefined}
+        onClose={onClose}
+      />
 
-        <button
-          type="button"
-          aria-label="关闭"
-          onClick={onClose}
-          className="w-8 h-8 -mr-1.5 rounded-md flex items-center justify-center text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
-      </div>
-
-      {view === 'overview' ? (
-        <PersonPortraitOverview
-          displayName={displayName}
-          avatarToneClass={avatarToneClass}
-          activeAvatarUrl={activeAvatarUrl}
-          hasActiveAvatar={hasActiveAvatar}
-          isSavingPortrait={isSavingPortrait}
-          personAvatarAssetId={person.avatarAssetId}
-          galleryEntries={galleryEntries}
-          errorText={errorText}
-          onImageError={() => setOverviewImgError(true)}
-          onRemoveAvatar={() => void handleRemoveActiveAvatar()}
-          onEditAvatar={openCropperWithSource}
-          onPickFile={() => fileInputRef.current?.click()}
-          onDeleteGalleryPhoto={(linkId) => void handleDeleteGalleryPhoto(linkId)}
-        />
-      ) : (
-        <PersonPortraitCropView
-          sourceUrl={sourceUrl}
-          naturalSize={naturalSize}
-          zoom={zoom}
-          dispW={dispW}
-          dispH={dispH}
-          clampedOffset={clampedOffset}
-          fillMode={fillMode}
-          autoFillColor={autoFillColor}
-          effectiveFillColor={effectiveFillColor}
-          isDragging={isDragging}
-          isLoadingImage={isLoadingImage}
-          isSavingPortrait={isSavingPortrait}
-          canToggleCover={canToggleCover}
-          isCoverFitted={isCoverFitted}
-          errorText={errorText}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onWheelZoom={handleWheelZoom}
-          onToggleFitMode={handleToggleFitMode}
-          onZoomChange={handleZoomChange}
-          onFillModeChange={setFillMode}
-          onResetCrop={handleResetCrop}
-          onPickFile={() => fileInputRef.current?.click()}
-          onCancel={backToOverview}
-          onSave={() => void handleSaveCroppedPortrait()}
-        />
-      )}
+      <PersonPortraitCropView
+        sourceUrl={sourceUrl}
+        displaySize={displaySize}
+        cropRect={cropRect}
+        hasActiveAvatar={Boolean(activeAvatarUrl)}
+        isLoadingImage={isLoadingImage}
+        isSavingPortrait={isSavingPortrait}
+        isDragOverFile={isDragOverFile}
+        errorText={errorText}
+        stageContainerRef={stageContainerRef}
+        onStartMove={handleStartMove}
+        onStartResize={handleStartResize}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onKeyDownCropBox={handleKeyDownCropBox}
+        onDropFile={handleDropFile}
+        onDragOverFile={handleDragOverFile}
+        onDragLeaveFile={handleDragLeaveFile}
+        onResetCrop={handleResetCrop}
+        onPickFile={() => fileInputRef.current?.click()}
+        onRemoveAvatar={() => void handleRemoveActiveAvatar()}
+        onCancel={onClose}
+        onSave={() => void handleSaveCroppedPortrait()}
+      />
     </ModalShell>
   );
 };

@@ -891,7 +891,7 @@ export const CompiledPageBody: React.FC<{
                               src={entry.avatarUrl}
                               alt={entry.name}
                               data-modern-table-portrait="below-name"
-                              className="mt-1.5 w-[80%] max-w-[5.2em] aspect-[3/4] object-cover border border-[#d6cfc7]"
+                              className="mt-1.5 w-[80%] max-w-[5.2em] aspect-[5/7] object-cover border border-[#d6cfc7]"
                             />
                           )}
                         </div>

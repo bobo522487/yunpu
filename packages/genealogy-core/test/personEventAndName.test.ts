@@ -193,9 +193,8 @@ describe("personEventModel & personNameTaxonomy (Candidate 07)", () => {
           structuredDate: {
             calendar: "gregorian",
             precision: "exact",
-            year: 2020,
-            month: 4,
-            day: 5,
+            date: "2020-04-05",
+            parts: { year: 2020, month: 4, day: 5 },
           },
           place: "新山公墓",
         },

@@ -6,6 +6,7 @@ import { Button } from '../../../components/ui/button';
 import {
   InspectorDrillButton,
   InspectorPropertyRow,
+  InspectorReadOnlyField,
   InspectorSection,
 } from '../../../components/ui/inspector-primitives';
 import type { BookFontFamily } from '../types';
@@ -38,6 +39,7 @@ export interface SettingsValueRowProps {
   label: string;
   valueText: string;
   placeholder?: string;
+  readOnly?: boolean;
   disabled?: boolean;
   testId?: string;
   onClick: () => void;
@@ -47,6 +49,7 @@ export const SettingsValueRow: React.FC<SettingsValueRowProps> = ({
   label,
   valueText,
   placeholder = '未设置',
+  readOnly = false,
   disabled = false,
   testId,
   onClick,
@@ -57,6 +60,7 @@ export const SettingsValueRow: React.FC<SettingsValueRowProps> = ({
       ariaLabel={label}
       value={valueText}
       placeholder={placeholder}
+      readOnly={readOnly}
       disabled={disabled}
       onClick={onClick}
       className="yp-touch-target"
@@ -68,6 +72,7 @@ export interface SettingsSwitchRowProps {
   id: string;
   label: string;
   checked: boolean;
+  readOnly?: boolean;
   disabled?: boolean;
   testId?: string;
   onCheckedChange: (checked: boolean) => void;
@@ -77,10 +82,21 @@ export const SettingsSwitchRow: React.FC<SettingsSwitchRowProps> = ({
   id,
   label,
   checked,
+  readOnly = false,
   disabled = false,
   testId,
   onCheckedChange,
-}) => (
+}) =>
+  readOnly ? (
+    <InspectorPropertyRow label={label} labelClassName="w-[82px]">
+      <InspectorReadOnlyField
+        id={id}
+        testId={testId}
+        ariaLabel={label}
+        value={checked ? '开启' : '关闭'}
+      />
+    </InspectorPropertyRow>
+  ) : (
   <div
     className={`min-h-[32px] flex items-center justify-between gap-3 ${
       disabled ? 'opacity-55' : ''

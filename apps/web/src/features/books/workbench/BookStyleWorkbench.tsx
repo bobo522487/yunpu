@@ -582,7 +582,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id="family-global-book-name"
                 label="谱名"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={200}
                 value={frontMatterValues.bookName}
                 onChange={(v) => handleFrontMatterTextChange({ bookName: v })}
@@ -591,7 +591,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id="family-global-volume-no"
                 label="卷号"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={40}
                 value={frontMatterValues.volumeNo}
                 onChange={(v) => handleFrontMatterTextChange({ volumeNo: v })}
@@ -600,7 +600,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id="family-global-volume-title"
                 label="卷名"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={80}
                 value={frontMatterValues.volumeTitle}
                 onChange={(v) => handleFrontMatterTextChange({ volumeTitle: v })}
@@ -609,7 +609,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id="family-global-edition-round"
                 label="修次"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.editionRound}
                 onChange={(v) => handleFrontMatterTextChange({ editionRound: v })}
@@ -618,7 +618,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id="family-global-editor"
                 label="编者"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={120}
                 value={frontMatterValues.editor}
                 onChange={(v) => handleFrontMatterTextChange({ editor: v })}
@@ -627,7 +627,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id="family-global-compilation-date"
                 label="编纂日期"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.compilationDate}
                 onChange={(v) =>
@@ -638,7 +638,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id="family-global-start-page-no"
                 label="起始页码"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={5}
                 value={startPageDraft}
                 onChange={(v) => {
@@ -676,6 +676,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
             <FrontMatterSettingsForm
               idPrefix={scopePrefix}
               sectionTestId={`${scopePrefix}-settings-section-${controlledFamilyFocus}`}
+              readOnly={!canEdit}
               disabled={!canEdit}
               values={frontMatterValues}
               visiblePage={controlledFamilyFocus}
@@ -723,7 +724,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id={`${scopePrefix}-global-book-name`}
                 label="谱名"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={200}
                 value={frontMatterValues.bookName}
                 onChange={(v) => handleFrontMatterTextChange({ bookName: v })}
@@ -732,7 +733,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id={`${scopePrefix}-global-volume-no`}
                 label="卷号"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={40}
                 value={frontMatterValues.volumeNo}
                 onChange={(v) => handleFrontMatterTextChange({ volumeNo: v })}
@@ -741,7 +742,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id={`${scopePrefix}-global-volume-title`}
                 label="卷名"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={80}
                 value={frontMatterValues.volumeTitle}
                 onChange={(v) => handleFrontMatterTextChange({ volumeTitle: v })}
@@ -750,7 +751,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id={`${scopePrefix}-global-edition-round`}
                 label="修次"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.editionRound}
                 onChange={(v) => handleFrontMatterTextChange({ editionRound: v })}
@@ -759,7 +760,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id={`${scopePrefix}-global-editor`}
                 label="编者"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={120}
                 value={frontMatterValues.editor}
                 onChange={(v) => handleFrontMatterTextChange({ editor: v })}
@@ -768,7 +769,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id={`${scopePrefix}-global-compilation-date`}
                 label="编纂日期"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.compilationDate}
                 onChange={(v) =>
@@ -780,7 +781,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 <MiniInputRow
                   id="book-global-archive-code"
                   label="存档号"
-                  disabled={!canEdit}
+                  readOnly={!canEdit}
                   maxLength={120}
                   value={effectiveArchiveCode}
                   onChange={(v) =>
@@ -792,7 +793,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
               <MiniInputRow
                 id={`${scopePrefix}-global-start-page-no`}
                 label="起始页码"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 maxLength={5}
                 value={startPageDraft}
                 onChange={(v) => {

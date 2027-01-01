@@ -8,6 +8,7 @@ import type {
 import { FormSelect } from '@/components/ui/form-select';
 import {
   InspectorPropertyRow,
+  InspectorReadOnlyField,
   InspectorSection,
   InspectorSegmentedControl,
   InspectorSwitchRow,
@@ -58,6 +59,7 @@ export interface FrontMatterSettingsFormProps {
   idPrefix: 'family' | 'book';
   sectionTestId: string;
   sectionRef?: React.RefObject<HTMLElement | null>;
+  readOnly?: boolean;
   disabled: boolean;
   values: FrontMatterFormValues;
   /** 仅渲染指定装帧单页（单册上下文工作台按页拆分复用；省略则渲染全部 6 页） */
@@ -119,6 +121,24 @@ const BgPresetPicker: React.FC<BgPresetPickerProps> = ({
     bgCustom && imageUrl && !isCoverBgPresetToken(imageUrl)
       ? imageUrl
       : undefined;
+
+  if (disabled) {
+    const activePreset = activePresetId
+      ? COVER_BG_PRESETS.find((preset) => preset.id === activePresetId)
+      : null;
+    const bgSummary = activePreset
+      ? activePreset.label
+      : customUploadedUrl
+        ? '自定义背景图'
+        : '默认底色';
+    return (
+      <div data-testid={`${switchIdPrefix}-bg-presets-${pageKey}`}>
+        <InspectorPropertyRow label="背景图片">
+          <InspectorReadOnlyField ariaLabel="背景图片" value={bgSummary} />
+        </InspectorPropertyRow>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -220,6 +240,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   idPrefix,
   sectionTestId,
   sectionRef,
+  readOnly = false,
   disabled,
   values,
   visiblePage,
@@ -392,6 +413,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             <>
               {COVER_VISIBILITY_OPTIONS.map((item) => (
                 <InspectorSwitchRow
+                  readOnly={readOnly}
                   key={item.key}
                   id={`${idPrefix}-fm-${item.key}`}
                   label={item.label}
@@ -483,6 +505,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               {!coverBgCustom && (
                 <InspectorPropertyRow label="暗纹">
                   <FormSelect
+                    readOnly={readOnly}
                     size="sm"
                     aria-label="暗纹"
                     disabled={disabled}
@@ -502,6 +525,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
 
               <InspectorPropertyRow label="题签框">
                 <InspectorSegmentedControl
+                  readOnly={readOnly}
                   ariaLabel="题签框"
                   disabled={disabled}
                   value={values.coverTitleSlipStyle}
@@ -534,6 +558,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             ] as const
           ).map((item) => (
             <InspectorSwitchRow
+              readOnly={readOnly}
               key={item.key}
               id={`${switchIdPrefix}-${item.key}`}
               label={item.label}
@@ -556,6 +581,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
         >
           <InspectorPropertyRow label="背景">
             <InspectorSegmentedControl
+              readOnly={readOnly}
               ariaLabel="封二背景"
               disabled={disabled}
               value={coverInsideBgCustom ? 'custom' : 'default'}
@@ -660,6 +686,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             <>
               {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
                 <InspectorSwitchRow
+                  readOnly={readOnly}
                   key={item.key}
                   id={`${idPrefix}-fm-${item.key}`}
                   label={item.label}
@@ -672,6 +699,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
                 />
               ))}
               <MiniInputRow
+                readOnly={readOnly}
                 id={`${idPrefix}-fm-compilation-date`}
                 label="编撰日期"
                 disabled={disabled}
@@ -696,6 +724,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             <>
               <InspectorPropertyRow label="背景">
                 <InspectorSegmentedControl
+                  readOnly={readOnly}
                   ariaLabel="牌记背景"
                   disabled={disabled}
                   value={copyrightBgCustom ? 'custom' : 'default'}
@@ -724,6 +753,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             <>
           {showCopyrightBookNameInput && (
             <MiniInputRow
+              readOnly={readOnly}
               id={`${idPrefix}-fm-cp-book-name`}
               label="谱名"
               disabled={disabled}
@@ -735,6 +765,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             />
           )}
           <MiniInputRow
+            readOnly={readOnly}
             id={`${idPrefix}-fm-editor`}
             label="编者"
             disabled={disabled}
@@ -745,6 +776,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             onBlur={onFlushText}
           />
           <MiniInputRow
+            readOnly={readOnly}
             id={`${idPrefix}-fm-issue-date`}
             label="出版时间"
             placeholder="如：2020年"
@@ -756,6 +788,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             onBlur={onFlushText}
           />
           <MiniInputRow
+            readOnly={readOnly}
             id={`${idPrefix}-fm-book-format`}
             label="开本"
             disabled={disabled}
@@ -766,6 +799,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             onBlur={onFlushText}
           />
           <MiniInputRow
+            readOnly={readOnly}
             id={`${idPrefix}-fm-print-sheets`}
             label="页码"
             placeholder="如：162页"
@@ -777,6 +811,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             onBlur={onFlushText}
           />
           <MiniInputRow
+            readOnly={readOnly}
             id={`${idPrefix}-fm-print-run`}
             label="印数"
             placeholder="如：100本"
@@ -791,6 +826,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           )}
           {showCopyrightQrToggle && (
             <InspectorSwitchRow
+              readOnly={readOnly}
               id={`${switchIdPrefix}-showCopyrightQr`}
               label="显示小程序码"
               disabled={disabled}
@@ -838,6 +874,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
         >
           <InspectorPropertyRow label="背景">
             <InspectorSegmentedControl
+              readOnly={readOnly}
               ariaLabel="封三背景"
               disabled={disabled}
               value={backCoverInsideBgCustom ? 'custom' : 'default'}
@@ -946,6 +983,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           {showContentFields && (
             <>
           <InspectorSwitchRow
+            readOnly={readOnly}
             id={`${switchIdPrefix}-showBackCoverJunwang`}
             label="郡望"
             disabled={disabled}
@@ -956,6 +994,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             }}
           />
           <InspectorSwitchRow
+            readOnly={readOnly}
             id={`${switchIdPrefix}-showBackCoverHallName`}
             label="堂号"
             disabled={disabled}
@@ -966,6 +1005,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             }}
           />
           <InspectorSwitchRow
+            readOnly={readOnly}
             id={`${switchIdPrefix}-showBackCoverSeal`}
             label="堂号印章"
             disabled={disabled}
@@ -976,6 +1016,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             }}
           />
           <InspectorSwitchRow
+            readOnly={readOnly}
             id={`${switchIdPrefix}-showBackCoverCustodyNote`}
             label="保管语"
             disabled={disabled}
@@ -987,6 +1028,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           />
           {values.showBackCoverCustodyNote && (
             <MiniInputRow
+              readOnly={readOnly}
               id={`${idPrefix}-fm-summary`}
               label="保管语"
               disabled={disabled}

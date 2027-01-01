@@ -91,6 +91,7 @@ export interface BookLayoutSettingsProviderProps {
   onIndexInteract?: () => void;
   initialDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onInitialDialogConsumed?: () => void;
+  readOnly?: boolean;
   disabled?: boolean;
   children: React.ReactNode;
 }
@@ -117,6 +118,7 @@ export interface BookLayoutSettingsContextValue {
   currentLineHeightLabel: string;
   enabledMemberCount: number;
   totalMemberCount: number;
+  readOnly: boolean;
   disabled: boolean;
   sharedOnly: boolean;
   hideLineageOutputToggles: boolean;
@@ -156,6 +158,7 @@ export const BookLayoutSettingsProvider: React.FC<
   onIndexInteract,
   initialDialog,
   onInitialDialogConsumed,
+  readOnly = false,
   disabled = false,
   children,
 }) => {
@@ -834,6 +837,7 @@ export const BookLayoutSettingsProvider: React.FC<
     currentLineHeightLabel,
     enabledMemberCount,
     totalMemberCount,
+    readOnly,
     disabled,
     sharedOnly,
     hideLineageOutputToggles,

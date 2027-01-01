@@ -25,6 +25,7 @@ import { FormSelect } from '@/components/ui/form-select';
 import {
   InspectorDrillButton,
   InspectorPropertyRow,
+  InspectorReadOnlyField,
   InspectorSection,
   InspectorSegmentedControl,
   InspectorSwitchRow,
@@ -506,6 +507,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     handleSharedLayoutPatch({ tocLevels: nextLevels }, 0);
   };
 
+  const isReadOnly = !canEdit;
   const isDisabled = !canEdit || (!isExternallyControlled && !layoutRecord);
 
   const activePresetName =
@@ -601,6 +603,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="标准体例">
               {drill ? (
                 <InspectorDrillButton
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-style"
                   ariaLabel="标准体例"
                   value={activePresetName}
@@ -622,6 +625,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 />
               ) : (
                 <FormSelect
+                  readOnly={isReadOnly}
                   size="sm"
                   aria-label="标准体例"
                   disabled={isDisabled}
@@ -640,6 +644,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
             <InspectorPropertyRow label="装订方式">
               <InspectorSegmentedControl
+                readOnly={isReadOnly}
                 testId="inline-preset-group-binding"
                 ariaLabel="装订方式"
                 disabled={isDisabled}
@@ -658,6 +663,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="纸张尺寸">
               {drill ? (
                 <InspectorDrillButton
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-paper-size"
                   ariaLabel="纸张尺寸"
                   value={currentPaperSizeLabel}
@@ -680,6 +686,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 />
               ) : (
                 <FormSelect
+                  readOnly={isReadOnly}
                   size="sm"
                   aria-label="纸张尺寸"
                   disabled={isDisabled}
@@ -700,6 +707,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
             <InspectorPropertyRow label="页边距">
               <InspectorDrillButton
+                readOnly={isReadOnly}
                 testId="inline-custom-page-margins-trigger"
                 ariaLabel="自定义页边距"
                 disabled={isDisabled}
@@ -718,6 +726,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="页面边框">
               {drill ? (
                 <InspectorDrillButton
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-border"
                   ariaLabel="页面边框"
                   value={currentBorderLabel}
@@ -741,6 +750,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 />
               ) : (
                 <FormSelect
+                  readOnly={isReadOnly}
                   size="sm"
                   aria-label="页面边框"
                   disabled={isDisabled}
@@ -762,6 +772,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="页眉样式">
               {drill ? (
                 <InspectorDrillButton
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-header"
                   ariaLabel="页眉样式"
                   value={currentHeaderLabel}
@@ -784,6 +795,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 />
               ) : (
                 <FormSelect
+                  readOnly={isReadOnly}
                   size="sm"
                   aria-label="页眉样式"
                   disabled={isDisabled}
@@ -803,6 +815,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </InspectorPropertyRow>
 
             <InspectorSwitchRow
+              readOnly={isReadOnly}
               id="inline-header-show-hall"
               label="显示堂号"
               testId="header-show-hall-switch"
@@ -816,6 +829,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="页码样式">
               {drill ? (
                 <InspectorDrillButton
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-page-num"
                   ariaLabel="页码样式"
                   value={currentPageNumLabel}
@@ -839,6 +853,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 />
               ) : (
                 <FormSelect
+                  readOnly={isReadOnly}
                   size="sm"
                   aria-label="页码样式"
                   disabled={isDisabled}
@@ -883,6 +898,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
         <>
           <InspectorSection title="目录内容">
             <InspectorSegmentedControl
+              readOnly={isReadOnly}
               testId="inline-toc-group-visibility"
               ariaLabel="目录内容"
               disabled={isDisabled}
@@ -906,6 +922,87 @@ export const BookInlineFamilyLayoutInspector: React.FC<
               !currentShowToc && 'opacity-55',
             )}
           >
+{isReadOnly ? (
+              <>
+                <InspectorSection
+                  title="格式设置"
+                  testId="inline-toc-group-format"
+                >
+                  <InspectorPropertyRow label="目录格式">
+                    <InspectorReadOnlyField
+                      testId={
+                        isTocLeaderEnabled
+                          ? 'inline-toc-preset-dotted'
+                          : 'inline-toc-preset-plain'
+                      }
+                      ariaLabel="目录格式"
+                      value={isTocLeaderEnabled ? '点线' : '纯文本'}
+                    />
+                  </InspectorPropertyRow>
+                  <InspectorPropertyRow label="显示页码">
+                    <InspectorReadOnlyField
+                      testId="inline-toc-show-page-numbers"
+                      ariaLabel="显示页码"
+                      value={resolvedTocFormat.showPageNumbers ? '开启' : '关闭'}
+                    />
+                  </InspectorPropertyRow>
+                  <InspectorPropertyRow label="前导符">
+                    <InspectorReadOnlyField
+                      testId="inline-toc-leader-style"
+                      ariaLabel="前导符"
+                      value={
+                        isTocLeaderEnabled
+                          ? (TOC_LEADER_STYLE_OPTIONS.find(
+                              (opt) => opt.value === activeTocLeaderStyle,
+                            )?.label ?? '开启')
+                          : '关闭'
+                      }
+                    />
+                  </InspectorPropertyRow>
+                  <InspectorPropertyRow label="目录排向">
+                    <InspectorReadOnlyField
+                      testId="inline-toc-group-direction"
+                      ariaLabel="目录排向"
+                      value={
+                        DIRECTION_PILLS.find(
+                          (opt) => opt.value === currentTocStyle,
+                        )?.label ?? ''
+                      }
+                    />
+                  </InspectorPropertyRow>
+                  <InspectorPropertyRow label="页码样式">
+                    <InspectorReadOnlyField
+                      testId="inline-toc-group-page-num"
+                      ariaLabel="页码样式"
+                      value={currentTocPageNumLabel}
+                    />
+                  </InspectorPropertyRow>
+                </InspectorSection>
+
+                <InspectorSection
+                  title="标题级别"
+                  testId="inline-toc-group-levels"
+                >
+                  {TOC_HEADING_LEVELS.map((item) => {
+                    const levelSpec = resolvedTocFormat.levels[item.level];
+                    return (
+                      <InspectorPropertyRow key={item.key} label={item.label}>
+                        <InspectorReadOnlyField
+                          testId={`inline-toc-level-${item.level}`}
+                          ariaLabel={item.label}
+                          value={
+                            levelSpec.visible
+                              ? `显示 · 缩进 ${levelSpec.indentMm}mm`
+                              : '隐藏'
+                          }
+                        />
+                      </InspectorPropertyRow>
+                    );
+                  })}
+                </InspectorSection>
+              </>
+            ) : (
+              <>
             <InspectorSection
               title="格式设置"
               testId="inline-toc-group-format"
@@ -1013,6 +1110,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
               <InspectorPropertyRow label="目录排向">
                 <InspectorSegmentedControl
+                  readOnly={isReadOnly}
                   testId="inline-toc-group-direction"
                   ariaLabel="目录排向"
                   disabled={isDisabled || !currentShowToc}
@@ -1031,6 +1129,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
               <InspectorPropertyRow label="页码样式">
                 {drill ? (
                   <InspectorDrillButton
+                    readOnly={isReadOnly}
                     testId="inline-toc-group-page-num"
                     ariaLabel="页码样式"
                     value={currentTocPageNumLabel}
@@ -1061,6 +1160,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                   />
                 ) : (
                   <FormSelect
+                    readOnly={isReadOnly}
                     size="sm"
                     aria-label="页码样式"
                     disabled={
@@ -1151,6 +1251,8 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 );
               })}
             </InspectorSection>
+              </>
+            )}
           </div>
         </>
       )}
@@ -1160,6 +1262,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
           <InspectorSection title="排布方式">
             <InspectorPropertyRow label="检索表排向">
               <InspectorSegmentedControl
+                readOnly={isReadOnly}
                 testId="inline-index-group-direction"
                 ariaLabel="检索表排向"
                 disabled={isDisabled}
@@ -1185,6 +1288,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
           <InspectorSection title="图谱样式">
             <InspectorPropertyRow label="排布方向">
               <InspectorSegmentedControl
+                readOnly={isReadOnly}
                 testId="inline-preset-group-tree-direction"
                 ariaLabel="世系图排布方向"
                 disabled={isDisabled}
@@ -1201,6 +1305,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="每页世数">
               {variantSpec.allowedGenerations.length <= 3 ? (
                 <InspectorSegmentedControl
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-generations"
                   ariaLabel="世系图世数"
                   disabled={isDisabled}
@@ -1219,6 +1324,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
               ) : (
                 <div data-testid="inline-preset-group-generations">
                   <FormSelect
+                    readOnly={isReadOnly}
                     size="sm"
                     aria-label="世系图世数"
                     disabled={isDisabled}
@@ -1241,6 +1347,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="图谱样式">
               {variantList.length <= 3 ? (
                 <InspectorSegmentedControl
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-tree-variant"
                   ariaLabel="图谱样式"
                   disabled={isDisabled}
@@ -1259,6 +1366,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
               ) : (
                 <div data-testid="inline-preset-group-tree-variant">
                   <FormSelect
+                    readOnly={isReadOnly}
                     size="sm"
                     aria-label="图谱样式"
                     disabled={isDisabled}
@@ -1280,6 +1388,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
             <InspectorPropertyRow label="垂丝线颜色">
               <InspectorSegmentedControl
+                readOnly={isReadOnly}
                 testId="inline-preset-group-line-color"
                 ariaLabel="垂丝线颜色"
                 disabled={isDisabled}
@@ -1300,6 +1409,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="显示人物页码">
               <div data-testid="inline-preset-group-person-page-ref">
                 <FormSelect
+                  readOnly={isReadOnly}
                   size="sm"
                   aria-label="显示人物页码"
                   disabled={isDisabled}
@@ -1328,6 +1438,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
           <InspectorSection title="行传体式">
             <InspectorPropertyRow label="行传样式">
               <InspectorSegmentedControl
+                readOnly={isReadOnly}
                 testId="inline-preset-group-register-style"
                 ariaLabel="行传样式"
                 disabled={isDisabled}
@@ -1348,6 +1459,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             {currentRegisterStyle === 'euler_grid' && (
               <InspectorPropertyRow label="图录形态">
                 <InspectorSegmentedControl
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-euler-mode"
                   ariaLabel="图录形态"
                   disabled={isDisabled}
@@ -1369,6 +1481,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             <InspectorPropertyRow label="世数边框">
               {drill ? (
                 <InspectorDrillButton
+                  readOnly={isReadOnly}
                   testId="inline-preset-group-gen-border"
                   ariaLabel="世数边框"
                   value={currentGenBorderLabel}
@@ -1402,6 +1515,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 />
               ) : (
                 <FormSelect
+                  readOnly={isReadOnly}
                   size="sm"
                   aria-label="世数边框"
                   disabled={isDisabled}
@@ -1423,6 +1537,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
 
             <InspectorPropertyRow label="显示照片">
               <InspectorSegmentedControl
+                readOnly={isReadOnly}
                 testId="inline-preset-group-photo"
                 ariaLabel="显示照片"
                 disabled={isDisabled}

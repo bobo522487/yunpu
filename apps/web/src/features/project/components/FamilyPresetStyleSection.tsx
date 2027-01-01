@@ -19,6 +19,10 @@ import {
 import { cn } from '@/lib/utils';
 import { errorMessage } from '../../../lib/api';
 import { Button } from '@/components/ui/button';
+import {
+  InspectorPropertyRow,
+  InspectorReadOnlyField,
+} from '@/components/ui/inspector-primitives';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
 import { useFamilyLayoutPersistence } from '../../dashboard/useFamilyLayoutPersistence';
@@ -403,6 +407,123 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
             </div>
           )}
 
+{!canEdit ? (
+            <div className="flex flex-col gap-2.5 min-w-0">
+              <InspectorPropertyRow label="世系图世数" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-generations"
+                  ariaLabel="世系图世数"
+                  value={GEN_NUM_LABELS[currentGenerations] ?? `${currentGenerations}世`}
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="图谱样式" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-tree-variant"
+                  ariaLabel="图谱样式"
+                  value={
+                    variantList.find((item) => item.value === currentVariant)
+                      ?.shortLabel ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="行传样式" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-register-style"
+                  ariaLabel="行传样式"
+                  value={
+                    REGISTER_STYLE_OPTIONS.find(
+                      (opt) => opt.value === currentRegisterStyle,
+                    )?.label ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              {currentRegisterStyle === 'euler_grid' && (
+                <InspectorPropertyRow label="图录形态" labelClassName="w-[76px]">
+                  <InspectorReadOnlyField
+                    testId="preset-option-group-euler-mode"
+                    ariaLabel="图录形态"
+                    value={
+                      EULER_CHART_MODE_OPTIONS.find(
+                        (opt) => opt.value === currentEulerChartMode,
+                      )?.label ?? ''
+                    }
+                  />
+                </InspectorPropertyRow>
+              )}
+              <InspectorPropertyRow label="装订方式" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-binding"
+                  ariaLabel="装订方式"
+                  value={
+                    BINDING_PILLS.find((opt) => opt.value === currentBinding)
+                      ?.label ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="纸张尺寸" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-paper-size"
+                  ariaLabel="纸张尺寸"
+                  value={
+                    allowedPaperSizes.find((opt) => opt.id === currentPaperSize)
+                      ?.label ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="页面边框" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-border"
+                  ariaLabel="页面边框"
+                  value={
+                    PAGE_BORDER_STYLE_OPTIONS.find(
+                      (opt) => opt.value === currentBorder,
+                    )?.label ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="世数边框" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-gen-border"
+                  ariaLabel="世数边框"
+                  value={
+                    GENERATION_TITLE_BORDER_STYLE_OPTIONS.find(
+                      (opt) => opt.value === currentGenBorder,
+                    )?.label ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="页眉样式" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-header"
+                  ariaLabel="页眉样式"
+                  value={
+                    HEADER_STYLE_OPTIONS.find(
+                      (opt) => opt.value === currentHeader,
+                    )?.label ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="页码样式" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-page-num"
+                  ariaLabel="页码样式"
+                  value={
+                    PAGE_NUMBER_OPTIONS.find(
+                      (opt) => opt.value === currentPageNum,
+                    )?.label ?? ''
+                  }
+                />
+              </InspectorPropertyRow>
+              <InspectorPropertyRow label="显示照片" labelClassName="w-[76px]">
+                <InspectorReadOnlyField
+                  testId="preset-option-group-photo"
+                  ariaLabel="显示照片"
+                  value={PHOTO_SHORT_LABELS[currentPhoto] ?? ''}
+                />
+              </InspectorPropertyRow>
+            </div>
+          ) : (
+            <>
           <PillGroup label="世系图世数" testId="preset-option-group-generations">
             {variantSpec.allowedGenerations.map((g) => (
               <PillOptionButton
@@ -578,6 +699,8 @@ export const FamilyPresetStyleSection: React.FC<FamilyPresetStyleSectionProps> =
               </PillOptionButton>
             ))}
           </PillGroup>
+            </>
+          )}
         </div>
     </div>
   );

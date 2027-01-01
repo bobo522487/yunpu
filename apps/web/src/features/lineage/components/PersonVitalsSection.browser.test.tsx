@@ -158,4 +158,36 @@ describe('PersonVitalsSection', () => {
     await userEvent.click(femaleBtn);
     expect(onSave).toHaveBeenCalledWith({ person: { sex: 'female' } });
   });
+
+  it('查看者只读态下姓名/性别/状态均收敛为单值只读输入框，不显示未选项且未知性别留空', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    const screen = await render(
+      <PersonVitalsSection
+        readOnly
+        person={makePerson({ sex: 'male', isLiving: true })}
+        clanSurname="陈"
+        onSaveVitalMutation={onSave}
+      />,
+    );
+
+    const genderField = screen.getByTestId('vital-segment-gender');
+    const livingField = screen.getByTestId('vital-segment-living');
+    await expect.element(genderField).toHaveAttribute('data-readonly', 'true');
+    await expect.element(genderField).toHaveTextContent('男');
+    await expect.element(genderField).not.toHaveTextContent('女');
+    await expect.element(livingField).toHaveAttribute('data-readonly', 'true');
+    await expect.element(livingField).toHaveTextContent('在世');
+    await expect.element(livingField).not.toHaveTextContent('已故');
+
+    await screen.rerender(
+      <PersonVitalsSection
+        readOnly
+        person={makePerson({ sex: 'unknown', isLiving: false })}
+        clanSurname="陈"
+        onSaveVitalMutation={onSave}
+      />,
+    );
+    await expect.element(screen.getByTestId('vital-segment-gender')).toHaveTextContent('');
+    await expect.element(screen.getByTestId('vital-segment-living')).toHaveTextContent('已故');
+  });
 });

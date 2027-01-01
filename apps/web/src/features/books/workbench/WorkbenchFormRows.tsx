@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   INSPECTOR_INPUT_CLASS,
   InspectorPropertyRow,
+  InspectorReadOnlyField,
 } from '@/components/ui/inspector-primitives';
 import { cn } from '../../../lib/utils';
 import { errorMessage } from '../../../lib/api';
@@ -16,6 +17,7 @@ export const MiniInputRow: React.FC<{
   required?: boolean;
   value: string;
   placeholder?: string;
+  readOnly?: boolean;
   disabled?: boolean;
   maxLength?: number;
   error?: string;
@@ -28,13 +30,21 @@ export const MiniInputRow: React.FC<{
   required = false,
   value,
   placeholder,
+  readOnly = false,
   disabled = false,
   maxLength,
   error,
   onChange,
   onBlur,
   onFocus,
-}) => (
+}) =>
+  readOnly ? (
+    <div className="flex flex-col gap-1 min-w-0">
+      <InspectorPropertyRow label={label}>
+        <InspectorReadOnlyField id={id} ariaLabel={label} value={value} />
+      </InspectorPropertyRow>
+    </div>
+  ) : (
   <div className="flex flex-col gap-1 min-w-0">
     <InspectorPropertyRow label={label} required={required} htmlFor={id}>
       <input
@@ -71,6 +81,7 @@ export const MiniTextareaRow: React.FC<{
   label: string;
   value: string;
   placeholder?: string;
+  readOnly?: boolean;
   disabled?: boolean;
   maxLength?: number;
   rows?: number;
@@ -82,13 +93,27 @@ export const MiniTextareaRow: React.FC<{
   label,
   value,
   placeholder,
+  readOnly = false,
   disabled = false,
   maxLength,
   rows = 2,
   onChange,
   onBlur,
   onFocus,
-}) => (
+}) =>
+  readOnly ? (
+    <div className="flex flex-col gap-1.5 min-w-0">
+      <span className="block text-[13px] font-medium leading-[18px] text-muted-foreground select-none">
+        {label}
+      </span>
+      <InspectorReadOnlyField
+        id={id}
+        ariaLabel={label}
+        value={value}
+        multiline
+      />
+    </div>
+  ) : (
   <div className="flex flex-col gap-1.5 min-w-0">
     <label
       htmlFor={id}

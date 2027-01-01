@@ -19,6 +19,7 @@ import {
 import {
   INSPECTOR_INPUT_CLASS,
   InspectorPropertyRow,
+  InspectorReadOnlyField,
   InspectorSection,
   InspectorSegmentedControl,
 } from './PersonInspectorPrimitives';
@@ -241,12 +242,11 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
       ) : (
         <InspectorPropertyRow label="姓名">
           {readOnly ? (
-            <div
-              data-testid="vital-name-display"
-              className="h-8 w-full rounded-[8px] border border-[#E7E7E9]/70 dark:border-border/70 bg-[#FAFAFB] dark:bg-muted/30 px-2.5 flex items-center min-w-0 text-[13px] font-medium text-[#1F293A] dark:text-foreground"
-            >
-              <span className="truncate">{mergedDisplayName}</span>
-            </div>
+            <InspectorReadOnlyField
+              testId="vital-name-display"
+              ariaLabel="姓名"
+              value={mergedDisplayName}
+            />
           ) : (
             <button
               type="button"
@@ -274,7 +274,8 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
           ariaLabel="性别"
           value={currentGender}
           options={GENDER_OPTIONS}
-          disabled={readOnly || saving}
+          readOnly={readOnly}
+          disabled={saving}
           onChange={(next) => void handleGenderChange(next)}
         />
       </InspectorPropertyRow>
@@ -285,7 +286,8 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
           ariaLabel="在世状态"
           value={currentLiving}
           options={LIVING_OPTIONS}
-          disabled={readOnly || saving}
+          readOnly={readOnly}
+          disabled={saving}
           onChange={(next) => void handleLivingChange(next)}
         />
       </InspectorPropertyRow>

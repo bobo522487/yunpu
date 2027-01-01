@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FIELD_CONTROL_CLASS } from './field-styles';
+import { InspectorReadOnlyField } from './inspector-primitives';
 
 export interface FormSelectOption {
   value: string;
@@ -32,6 +33,7 @@ export interface FormSelectProps {
   options?: readonly FormSelectOption[];
   groups?: readonly FormSelectGroup[];
   placeholder?: string;
+  readOnly?: boolean;
   disabled?: boolean;
   size?: 'xs' | 'sm' | 'md';
   layout?: 'auto' | 'grid' | 'list';
@@ -96,6 +98,7 @@ export const FormSelect: React.FC<FormSelectProps> = ({
   options,
   groups,
   placeholder = '',
+  readOnly = false,
   disabled = false,
   size = 'md',
   layout = 'auto',
@@ -309,6 +312,24 @@ export const FormSelect: React.FC<FormSelectProps> = ({
           document.body,
         )
       : null;
+
+  if (readOnly) {
+    const readOnlyLabel = selectedOption
+      ? (selectedOption.shortLabel ?? selectedOption.label)
+      : '';
+    return (
+      <InspectorReadOnlyField
+        id={id}
+        ariaLabel={ariaLabel}
+        value={readOnlyLabel}
+        className={cn(
+          size === 'xs' && 'h-6 px-1.5 text-[12px]',
+          size === 'sm' && 'h-7 px-2 text-[12.5px]',
+          className,
+        )}
+      />
+    );
+  }
 
   return (
     <>

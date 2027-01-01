@@ -246,19 +246,15 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
         data-testid="book-layout-detail-column"
         className="w-full lg:w-[404px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0"
       >
-        <fieldset
+        <BookLayoutSettingsPanel
+          book={book}
+          onSelectPreset={readOnly ? undefined : handleSelectPreset}
+          onSectionInteract={handleTabChange}
+          onLayoutPatch={readOnly ? () => {} : onLayoutPatch}
+          onIndexInteract={() => setSpreadIndex(0)}
+          readOnly={readOnly}
           disabled={readOnly}
-          className="contents disabled:opacity-80"
-        >
-          <BookLayoutSettingsPanel
-            book={book}
-            onSelectPreset={readOnly ? undefined : handleSelectPreset}
-            onSectionInteract={handleTabChange}
-            onLayoutPatch={readOnly ? () => {} : onLayoutPatch}
-            onIndexInteract={() => setSpreadIndex(0)}
-            disabled={readOnly}
-          />
-        </fieldset>
+        />
       </section>
 
       {/* 右栏：实时「版式范例」双页预览 */}

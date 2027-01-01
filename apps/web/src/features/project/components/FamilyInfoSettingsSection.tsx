@@ -3,6 +3,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2 } from 'lucide-react';
 import type { ProjectRecord } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
+import {
+  InspectorPropertyRow,
+  InspectorReadOnlyField,
+} from '@/components/ui/inspector-primitives';
 import { ApiError, errorMessage } from '../../../lib/api';
 import {
   formatGenealogyPlace,
@@ -274,7 +278,7 @@ export const FamilyInfoSettingsSection: React.FC<
                 id="settings-family-nameinput"
                 label="家族名称"
                 required
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 value={profileValues.familyName}
                 error={profileErrors.familyName}
                 onChange={(v) => handleProfileChange({ familyName: v })}
@@ -284,7 +288,7 @@ export const FamilyInfoSettingsSection: React.FC<
                 id="settings-family-surnameinput"
                 label="家族姓氏"
                 required
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 value={profileValues.familySurname}
                 error={profileErrors.familySurname}
                 onChange={(v) => handleProfileChange({ familySurname: v })}
@@ -294,7 +298,7 @@ export const FamilyInfoSettingsSection: React.FC<
                 id="settings-family-ancestorinput"
                 label="始迁祖"
                 required
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 value={profileValues.ancestor}
                 error={profileErrors.ancestor}
                 onChange={(v) => handleProfileChange({ ancestor: v })}
@@ -304,50 +308,62 @@ export const FamilyInfoSettingsSection: React.FC<
                 ref={regionWrapperRef}
                 className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
               >
-                <label
-                  htmlFor="settings-family-locationinput"
-                  className="w-[76px] shrink-0 text-[13px] text-foreground select-none"
-                >
-                  所在地区
-                </label>
-                <div className="flex-1 min-w-0">
-                  {editingRegion && canEdit ? (
-                    <PlaceInput
+                {!canEdit ? (
+                  <InspectorPropertyRow label="所在地区" className="w-full">
+                    <InspectorReadOnlyField
                       id="settings-family-locationinput"
-                      label="所在地区"
-                      value={profileValues.regionPlace}
-                      onChange={(regionPlace) =>
-                        handleProfileChange(
-                          { regionPlace },
-                          DISCRETE_DEBOUNCE_MS,
-                        )
-                      }
-                      className="bg-transparent"
+                      testId="family-region-display"
+                      ariaLabel="所在地区"
+                      value={formatGenealogyPlace(profileValues.regionPlace)}
                     />
-                  ) : (
-                    <button
-                      id="settings-family-locationinput"
-                      type="button"
-                      disabled={!canEdit}
-                      data-testid="family-region-display"
-                      onClick={() => canEdit && setEditingRegion(true)}
-                      onFocus={() => canEdit && setEditingRegion(true)}
-                      className={`w-full text-right text-[13px] truncate py-0.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                        formatGenealogyPlace(profileValues.regionPlace)
-                          ? 'text-foreground hover:text-primary'
-                          : 'text-muted-foreground/65 hover:text-muted-foreground'
-                      }`}
+                  </InspectorPropertyRow>
+                ) : (
+                  <>
+                    <label
+                      htmlFor="settings-family-locationinput"
+                      className="w-[76px] shrink-0 text-[13px] text-foreground select-none"
                     >
-                      {formatGenealogyPlace(profileValues.regionPlace) ||
-                        '点击选择所在地区'}
-                    </button>
-                  )}
-                </div>
+                      所在地区
+                    </label>
+                    <div className="flex-1 min-w-0">
+                      {editingRegion ? (
+                        <PlaceInput
+                          id="settings-family-locationinput"
+                          label="所在地区"
+                          value={profileValues.regionPlace}
+                          onChange={(regionPlace) =>
+                            handleProfileChange(
+                              { regionPlace },
+                              DISCRETE_DEBOUNCE_MS,
+                            )
+                          }
+                          className="bg-transparent"
+                        />
+                      ) : (
+                        <button
+                          id="settings-family-locationinput"
+                          type="button"
+                          data-testid="family-region-display"
+                          onClick={() => setEditingRegion(true)}
+                          onFocus={() => setEditingRegion(true)}
+                          className={`w-full text-right text-[13px] truncate py-0.5 transition-colors cursor-pointer ${
+                            formatGenealogyPlace(profileValues.regionPlace)
+                              ? 'text-foreground hover:text-primary'
+                              : 'text-muted-foreground/65 hover:text-muted-foreground'
+                          }`}
+                        >
+                          {formatGenealogyPlace(profileValues.regionPlace) ||
+                            '点击选择所在地区'}
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
               <MiniInputRow
                 id="settings-family-junwanginput"
                 label="郡望"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 value={profileValues.junwang}
                 onChange={(v) => handleProfileChange({ junwang: v })}
                 onBlur={() => profileAutoSave.flushNow()}
@@ -355,7 +371,7 @@ export const FamilyInfoSettingsSection: React.FC<
               <MiniInputRow
                 id="settings-family-hallnameinput"
                 label="堂号"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 value={profileValues.hallName}
                 onChange={(v) => handleProfileChange({ hallName: v })}
                 onBlur={() => profileAutoSave.flushNow()}
@@ -363,7 +379,7 @@ export const FamilyInfoSettingsSection: React.FC<
               <MiniTextareaRow
                 id="settings-family-descriptioninput"
                 label="家族简介"
-                disabled={!canEdit}
+                readOnly={!canEdit}
                 value={profileValues.description}
                 rows={2}
                 onChange={(v) => handleProfileChange({ description: v })}

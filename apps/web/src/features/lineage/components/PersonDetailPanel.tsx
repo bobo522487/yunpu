@@ -34,7 +34,10 @@ import { PersonEventSubView } from './PersonEventSubView';
 import { PersonEventsSection } from './PersonEventsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
-import { InspectorSection } from './PersonInspectorPrimitives';
+import {
+  InspectorReadOnlyField,
+  InspectorSection,
+} from './PersonInspectorPrimitives';
 import { PersonPortraitModal } from './PersonPortraitModal';
 import { PersonVitalsSection } from './PersonVitalsSection';
 
@@ -644,16 +647,12 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 }
               >
                 {readOnly ? (
-                  biography.displayed ? (
-                    <p
-                      data-testid="biography-readonly-content"
-                      className="text-[13px] text-[#374151] dark:text-foreground leading-[20px] whitespace-pre-wrap break-words"
-                    >
-                      {biography.displayed}
-                    </p>
-                  ) : (
-                    <div className="text-[12.5px] text-[#9CA3AF]">暂无传记</div>
-                  )
+                  <InspectorReadOnlyField
+                    testId="biography-readonly-content"
+                    ariaLabel="传记"
+                    value={biography.displayed}
+                    multiline
+                  />
                 ) : (
                   <Textarea
                     data-testid="biography-inline-textarea"

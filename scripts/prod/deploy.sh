@@ -29,14 +29,21 @@ DEPLOY_ENV_FILE="${YUNPU_ENV_DIR}/deploy.env"
 CONTAINER_CLI="${CONTAINER_CLI:-podman}"
 
 # Prevent concurrent deploy executions (e.g. overlapping CD and manual runs).
+# Re-exec through `flock --close` instead of keeping the lock fd open in this
+# shell: child processes (podman -> conmon) would inherit the fd, and a
+# long-lived conmon keeps the lock held forever, blocking every later deploy
+# with "another deploy is already running".
 DEPLOY_LOCK_FILE="${DEPLOY_LOCK_FILE:-${YUNPU_ENV_DIR}/deploy.lock}"
-if command -v flock >/dev/null 2>&1; then
+if [[ -z "${YUNPU_DEPLOY_LOCKED:-}" ]] && command -v flock >/dev/null 2>&1; then
   mkdir -p "$(dirname "${DEPLOY_LOCK_FILE}")"
-  exec 9>"${DEPLOY_LOCK_FILE}"
-  if ! flock -n 9; then
+  SELF="${SCRIPT_DIR}/$(basename "${BASH_SOURCE[0]}")"
+  rc=0
+  YUNPU_DEPLOY_LOCKED=1 flock -n -o -E 75 "${DEPLOY_LOCK_FILE}" bash "${SELF}" "$@" || rc=$?
+  if [[ "${rc}" -eq 75 ]]; then
     echo "ERROR: another deploy is already running (lock: ${DEPLOY_LOCK_FILE})" >&2
     exit 1
   fi
+  exit "${rc}"
 fi
 
 if [[ -f "${DEPLOY_ENV_FILE}" ]]; then

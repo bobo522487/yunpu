@@ -451,6 +451,31 @@ describe('sortUnifiedFacts (ADR-0072)', () => {
       ['fact-birth', 'pe-early', 'pe-late', 'fact-death', 'pe-burial'],
     );
   });
+
+  test('enforces 6-band lifecycle order across undated/dated post-death events (death < cremation < burial < reburial)', () => {
+    const sorted = sortUnifiedFacts([
+      { id: 'pe-reburial-dated', eventType: 'reburial', undatedRank: 0, sortDateKey: 20200405, typeRank: PERSONAL_TYPE_RANK.reburial },
+      { id: 'pe-burial-undated', eventType: 'burial', undatedRank: 1, sortDateKey: Number.MAX_SAFE_INTEGER, typeRank: PERSONAL_TYPE_RANK.burial },
+      { id: 'pe-cremation-undated', eventType: 'cremation', undatedRank: 1, sortDateKey: Number.MAX_SAFE_INTEGER, typeRank: PERSONAL_TYPE_RANK.cremation },
+      { id: 'fact-death-undated', eventType: 'death', undatedRank: 1, sortDateKey: Number.MAX_SAFE_INTEGER, typeRank: PERSONAL_TYPE_RANK.death },
+      { id: 'pe-career-undated', eventType: 'career', undatedRank: 1, sortDateKey: Number.MAX_SAFE_INTEGER, typeRank: PERSONAL_TYPE_RANK.career },
+      { id: 'pe-edu-undated', eventType: 'education', undatedRank: 1, sortDateKey: Number.MAX_SAFE_INTEGER, typeRank: PERSONAL_TYPE_RANK.education },
+      { id: 'fact-birth-undated', eventType: 'birth', undatedRank: 1, sortDateKey: Number.MAX_SAFE_INTEGER, typeRank: PERSONAL_TYPE_RANK.birth },
+    ]);
+
+    assert.deepEqual(
+      sorted.map((r) => r.id),
+      [
+        'fact-birth-undated',
+        'pe-edu-undated',
+        'pe-career-undated',
+        'fact-death-undated',
+        'pe-cremation-undated',
+        'pe-burial-undated',
+        'pe-reburial-dated',
+      ],
+    );
+  });
 });
 
 describe('sortUnifiedFacts (ADR-0072)', () => {

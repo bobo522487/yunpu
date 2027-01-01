@@ -12,12 +12,13 @@ export interface EventFieldVisibility {
 export declare function getEventFieldVisibility(type: string | null | undefined): EventFieldVisibility;
 /**
  * 事件生命周期排序分段（ADR-0072）：
- * 0 = 出生，1 = 生前个人/夫妻事件，2 = 去世，3 = 埋葬/火葬。
+ * 0 = 出生，1 = 生前个人/夫妻事件，2 = 去世，3 = 火葬，4 = 安葬，5 = 迁葬。
+ * 跨日期强制生效：即使未填写日期，也严格遵守「出生 → 生前事件 → 去世 → 火葬 → 安葬 → 迁葬」。
  */
 export declare function getEventLifecycleBand(fact: {
     id?: string | null;
     eventType?: string | null;
-}): 0 | 1 | 2 | 3;
+}): 0 | 1 | 2 | 3 | 4 | 5;
 export interface EventPlaceLike {
     place?: string | null;
     structuredPlace?: CoreStructuredPlace | null;

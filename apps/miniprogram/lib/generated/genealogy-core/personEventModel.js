@@ -38,17 +38,20 @@ function getEventFieldVisibility(type) {
 }
 /**
  * 事件生命周期排序分段（ADR-0072）：
- * 0 = 出生，1 = 生前个人/夫妻事件，2 = 去世，3 = 埋葬/火葬。
+ * 0 = 出生，1 = 生前个人/夫妻事件，2 = 去世，3 = 火葬，4 = 安葬，5 = 迁葬。
+ * 跨日期强制生效：即使未填写日期，也严格遵守「出生 → 生前事件 → 去世 → 火葬 → 安葬 → 迁葬」。
  */
 function getEventLifecycleBand(fact) {
     if (fact.id === "fact-birth" || fact.eventType === "birth")
         return 0;
     if (fact.id === "fact-death" || fact.eventType === "death")
         return 2;
-    if (fact.eventType === "burial" ||
-        fact.eventType === "reburial" ||
-        fact.eventType === "cremation")
+    if (fact.eventType === "cremation")
         return 3;
+    if (fact.eventType === "burial")
+        return 4;
+    if (fact.eventType === "reburial")
+        return 5;
     return 1;
 }
 /**

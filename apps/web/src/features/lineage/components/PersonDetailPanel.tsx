@@ -292,18 +292,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     {!readOnly && <DropdownMenuSeparator />}
                   </>
                 )}
-                <PersonPortraitLightbox
-        open={portraitLightboxOpen}
-        avatarUrl={avatarUrl}
-        displayName={header.displayName}
-        lifespanText={lifespanText}
-        readOnly={readOnly}
-        onClose={() => setPortraitLightboxPersonId(null)}
-        onEdit={readOnly ? undefined : () => portrait.setOpen(true)}
-        onRemoveAvatar={readOnly ? undefined : personDetail.removeActiveAvatar}
-      />
-
-      {!readOnly && (
+                {!readOnly && (
                   <>
                     {onAddSpouse && (
                       <DropdownMenuItem
@@ -688,6 +677,17 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </>
         )}
       </div>
+
+      <PersonPortraitLightbox
+        open={portraitLightboxOpen}
+        avatarUrl={avatarUrl}
+        displayName={header.displayName}
+        lifespanText={lifespanText}
+        readOnly={readOnly}
+        onClose={() => setPortraitLightboxPersonId(null)}
+        onEdit={readOnly ? undefined : () => portrait.setOpen(true)}
+        onRemoveAvatar={readOnly ? undefined : personDetail.removeActiveAvatar}
+      />
 
       {!readOnly && (
         <>

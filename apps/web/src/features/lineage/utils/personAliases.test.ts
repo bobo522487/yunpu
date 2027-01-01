@@ -18,11 +18,15 @@ describe('personAliases taxonomy & single-field form (ADR-0235)', () => {
       names: [
         {
           id: 'n-1',
+          projectId: 'proj-1',
+          personId: 'person-1',
           kind: 'common',
           value: '明华',
           surname: '陈',
           label: '常用名',
           isPrimary: false,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
         },
       ],
     });

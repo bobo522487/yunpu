@@ -123,12 +123,13 @@ export const useBookSidebarSlotStore = create<BookSidebarSlotState>((set) => ({
         },
       };
     }),
-  dispatchBookAction: (bookId, type) =>
+  dispatchBookAction: (bookId, type, fixedPageKey) =>
     set({
       pendingAction: {
         id: ++actionSeq,
         bookId,
         type,
+        ...(fixedPageKey ? { fixedPageKey } : {}),
       },
     }),
   clearPendingAction: (actionId) =>

@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import '../styles/puwen-prose.css';
 import {
   resolveBookProseTypography,
-  resolveDefaultArticleDirection,
 } from '@yunpu/shared';
 import { ArticleImageLibraryModal } from './ArticleImageLibraryModal';
 import { ArticleContextMenu } from './ArticleContextMenu';
@@ -93,8 +92,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const isPreview = readOnly || viewMode === 'preview';
   const activeProjectId = useProjectId();
 
-  const inheritedWritingMode: ArticleWritingMode =
-    resolveDefaultArticleDirection(bookLayout);
+  const inheritedWritingMode: ArticleWritingMode = 'horizontal';
 
   const [pageSetup, setPageSetup] = useState<ArticlePageSetup>(() =>
     resolveEffectiveArticlePageSetup(
@@ -218,8 +216,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       if (editor && !editor.isDestroyed && !readOnly) {
         editor.commands.setPageSetup(next);
       }
+      if (next.mode !== 'pages' && writingModeOverride === 'vertical') {
+        handleChangeWritingModeOverride('horizontal');
+      }
     },
-    [editor, readOnly],
+    [editor, handleChangeWritingModeOverride, readOnly, writingModeOverride],
   );
 
   const handleConfirmPageSetup = useCallback(
@@ -398,8 +399,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           editor={editor}
           isPreview={isPreview}
           defaultLineHeight={defaultLineHeight}
+          writingMode={effectiveWritingMode}
           writingModeOverride={writingModeOverride}
-          inheritedWritingMode={inheritedWritingMode}
+          allowVerticalWritingMode={isPagesMode}
           onChangeWritingModeOverride={handleChangeWritingModeOverride}
           onConvertScript={handleConvertScript}
           onOpenImageLibrary={() => setImageLibraryOpen(true)}

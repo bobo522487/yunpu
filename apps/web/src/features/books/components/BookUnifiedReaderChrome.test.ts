@@ -4,6 +4,7 @@ import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { describe, expect, it } from 'vitest';
 import { buildOptimisticBookLayoutConfig } from '../queries';
 import { BookFlipReaderSpreadView } from './BookFlipReaderSpreadView';
+import { ProjectShellProvider } from '@/components/layout/project-shell-context';
 import { BookUnifiedReaderTopBar } from './BookUnifiedReaderTopBar';
 
 describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
@@ -137,45 +138,46 @@ describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
     expect(afterReplaceClear.publishingMeta?.layoutOverride).toBeUndefined();
   });
 
+  const baseTopBarProps = {
+    title: '桐梓毛台陈氏宗谱',
+    specSummary: {
+      bindingLabel: '线装',
+      styleLabel: '欧式',
+      dimensionsCm: '18.5×29cm',
+      dimensionsMm: '185×290mm',
+      compactSummary: '线装 欧式 · 185×290mm',
+      paperLabel: '线装开本',
+    },
+    sidebarOpen: false,
+    onToggleSidebar: () => {},
+    currentPageNumber: 1,
+    totalPages: 12,
+    onJumpToPageNumber: () => {},
+    zoomPct: 100,
+    minZoom: 50,
+    maxZoom: 200,
+    onZoomIn: () => {},
+    onZoomOut: () => {},
+    onSetZoomPct: () => {},
+    fitMode: 'page' as const,
+    onToggleFitMode: () => {},
+    spreadMode: true,
+    onToggleSpreadMode: () => {},
+    onRotateCcw: () => {},
+    onOpenSearch: () => {},
+    downloadingPdf: false,
+    downloadProgress: null,
+    onDownloadPdf: () => {},
+    printingPdf: false,
+    onPrintPdf: () => {},
+    isFullscreen: false,
+    onToggleFullscreen: () => {},
+    showProofWatermark: false,
+    onToggleProofWatermark: () => {},
+    onOpenProperties: () => {},
+  };
+
   it('exposes single/double spread toggle right after fit-mode and fullscreen toggle in top bar without duplicate overflow items', () => {
-    const baseTopBarProps = {
-      title: '桐梓毛台陈氏宗谱',
-      specSummary: {
-        bindingLabel: '线装',
-        styleLabel: '欧式',
-        dimensionsCm: '18.5×29cm',
-        dimensionsMm: '185×290mm',
-        compactSummary: '线装 欧式 · 185×290mm',
-        paperLabel: '线装开本',
-      },
-      sidebarOpen: false,
-      onToggleSidebar: () => {},
-      currentPageNumber: 1,
-      totalPages: 12,
-      onJumpToPageNumber: () => {},
-      zoomPct: 100,
-      minZoom: 50,
-      maxZoom: 200,
-      onZoomIn: () => {},
-      onZoomOut: () => {},
-      onSetZoomPct: () => {},
-      fitMode: 'page' as const,
-      onToggleFitMode: () => {},
-      spreadMode: true,
-      onToggleSpreadMode: () => {},
-      onRotateCcw: () => {},
-      onOpenSearch: () => {},
-      downloadingPdf: false,
-      downloadProgress: null,
-      onDownloadPdf: () => {},
-      printingPdf: false,
-      onPrintPdf: () => {},
-      isFullscreen: false,
-      onToggleFullscreen: () => {},
-      showProofWatermark: false,
-      onToggleProofWatermark: () => {},
-      onOpenProperties: () => {},
-    };
 
     const spreadHtml = renderToStaticMarkup(
       React.createElement(BookUnifiedReaderTopBar, baseTopBarProps),
@@ -211,5 +213,39 @@ describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
     expect(compactHtml).toContain('data-testid="unified-reader-fullscreen-btn"');
     expect(compactHtml).toContain('data-testid="book-preview-collapse-btn"');
     expect(compactHtml).toContain('aria-label="收起预览"');
+  });
+
+  it('renders paired business sidebar expand button in embedded mode when sidebar is collapsed', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        ProjectShellProvider,
+        {
+          value: {
+            hasBusinessSidebar: true,
+            isSidebarOpen: false,
+            toggleBusinessSidebar: () => {},
+            shortcutLabel: '⌘\\',
+            renderCollapsedSidebarToggle: () =>
+              React.createElement(
+                'button',
+                {
+                  type: 'button',
+                  'data-testid': 'nc-business-sidebar-toggle',
+                  'aria-label': '展开业务侧栏',
+                },
+                '展开',
+              ),
+            registerEmbeddedHeader: () => () => {},
+          },
+        },
+        React.createElement(BookUnifiedReaderTopBar, {
+          ...baseTopBarProps,
+          embedded: true,
+          readOnlyViewer: true,
+        }),
+      ),
+    );
+    expect(html).toContain('data-testid="nc-business-sidebar-toggle"');
+    expect(html).toContain('aria-label="展开业务侧栏"');
   });
 });

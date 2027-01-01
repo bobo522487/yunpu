@@ -572,6 +572,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         title={title}
         specSummary={specSummary}
         readOnlyViewer={readOnlyViewer}
+        embedded={embedded}
         compactWorkbench={compactWorkbench}
         onCollapsePreview={onCollapsePreview}
         sidebarOpen={sidebarOpen}

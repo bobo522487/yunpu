@@ -11,7 +11,11 @@ import {
 } from '../utils/portraitCropMath';
 import { PersonPortraitModal } from './PersonPortraitModal';
 
-function makeTestImageDataUrl(width = 600, height = 400): string {
+async function makeTestImageFile(
+  width = 600,
+  height = 400,
+  name = 'portrait.png',
+): Promise<File> {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -24,7 +28,13 @@ function makeTestImageDataUrl(width = 600, height = 400): string {
     ctx.arc(width / 2, height * 0.42, height * 0.22, 0, Math.PI * 2);
     ctx.fill();
   }
-  return canvas.toDataURL('image/png');
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (result) => (result ? resolve(result) : reject(new Error('toBlob failed'))),
+      'image/png',
+    );
+  });
+  return new File([blob], name, { type: 'image/png' });
 }
 
 function makePerson(overrides: Partial<PersonDto> = {}): PersonDto {
@@ -95,8 +105,8 @@ describe('PersonPortraitModal (5:7 dual-mask direct upload modal)', () => {
       .not.toBeInTheDocument();
   });
 
-  it('loads existing avatar directly with 5:7 crop box, upper-aligned circular mask, and exports 590×826 JPEG', async () => {
-    const dataUrl = makeTestImageDataUrl(600, 400);
+  it('crops uploaded photo with 5:7 box + upper-aligned circular mask and exports 590×826 JPEG', async () => {
+    const file = await makeTestImageFile(600, 400);
     const uploadedBlobs: Array<{ blob: Blob; contentType: string }> = [];
     const onUploadAvatar = vi.fn(
       async (
@@ -113,12 +123,14 @@ describe('PersonPortraitModal (5:7 dual-mask direct upload modal)', () => {
       <PersonPortraitModal
         isOpen
         projectId="proj-1"
-        person={makePerson({ avatarKey: dataUrl })}
+        person={makePerson({ avatarKey: null })}
         displayName="陈伯温"
         onClose={onClose}
         onUploadAvatar={onUploadAvatar}
       />,
     );
+
+    await userEvent.upload(screen.getByTestId('portrait-file-input'), file);
 
     const stage = screen.getByTestId('portrait-crop-stage');
     await expect.element(stage).toBeVisible();
@@ -171,7 +183,6 @@ describe('PersonPortraitModal (5:7 dual-mask direct upload modal)', () => {
   });
 
   it('allows removing an existing avatar directly from the modal footer', async () => {
-    const dataUrl = makeTestImageDataUrl(400, 560);
     const onRemoveAvatar = vi.fn(
       async (): Promise<DerivedPersonAvatarDto | null> => ({
         avatarKey: null,
@@ -184,7 +195,7 @@ describe('PersonPortraitModal (5:7 dual-mask direct upload modal)', () => {
       <PersonPortraitModal
         isOpen
         projectId="proj-1"
-        person={makePerson({ avatarKey: dataUrl })}
+        person={makePerson({ avatarKey: 'existing-avatar.jpg' })}
         displayName="陈伯温"
         onClose={onClose}
         onRemoveAvatar={onRemoveAvatar}

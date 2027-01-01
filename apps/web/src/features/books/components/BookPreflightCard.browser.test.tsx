@@ -153,7 +153,7 @@ describe('BookPreflightCard', () => {
 
     await expect
       .element(screen.getByTestId('preflight-status-passed'))
-      .toHaveTextContent('全部通过 · 已核验 28 位入谱人物');
+      .toHaveTextContent('全部通过 · 已核验 28 位入谱人物，可放心生成印刷版');
     await expect
       .element(screen.getByTestId('preflight-expand-toggle'))
       .not.toBeInTheDocument();

@@ -213,4 +213,33 @@ describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
     expect(html).toContain('data-testid="unified-settings-readonly-banner"');
     expect(html).toContain('只读预览');
   });
+
+  it('renders clean single-value read-only fields without inputs, placeholders, or unselected pills when canEdit=false', () => {
+    const infoHtml = renderWithQuery(
+      React.createElement(FamilyInfoSettingsSection, {
+        project: { ...sampleProject, originText: null, junwang: null, description: null },
+        canEdit: false,
+        readonlyReason: '只读模式',
+        onRefreshProject: vi.fn(),
+      }),
+    );
+    expect(infoHtml).toContain('data-readonly="true"');
+    expect(infoHtml).not.toContain('点击选择所在地区');
+    expect(infoHtml).not.toContain('<input');
+    expect(infoHtml).not.toContain('<textarea');
+
+    const presetHtml = renderWithQuery(
+      React.createElement(FamilyPresetStyleSection, {
+        project: sampleProject,
+        canEdit: false,
+        selectedPresetId: 'euler_vertical',
+        readonlyReason: '只读模式',
+        onRefreshProject: vi.fn(),
+      }),
+    );
+    expect(presetHtml).toContain('data-testid="preset-option-group-generations"');
+    expect(presetHtml).toContain('data-readonly="true"');
+    expect(presetHtml).not.toContain('data-testid="preset-gen-');
+    expect(presetHtml).not.toContain('data-testid="preset-register-');
+  });
 });

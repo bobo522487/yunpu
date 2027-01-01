@@ -16,6 +16,10 @@ import {
   SCRIPT_CONVERSION_OPTIONS,
 } from '../../domain/bookLayoutPresets';
 import {
+  InspectorPropertyRow,
+  InspectorReadOnlyField,
+} from '@/components/ui/inspector-primitives';
+import {
   SettingsGroupCard,
   SettingsSwitchRow,
   SettingsValueRow,
@@ -37,6 +41,7 @@ const IndexTableRows: React.FC<{ idSuffix: string }> = ({ idSuffix }) => {
     resolved,
     styleCaps,
     currentIndexCols,
+    readOnly,
     disabled,
     onIndexInteract,
     onLayoutPatch,
@@ -46,6 +51,7 @@ const IndexTableRows: React.FC<{ idSuffix: string }> = ({ idSuffix }) => {
   return (
     <>
       <SettingsSwitchRow
+        readOnly={readOnly}
         id={`layout-show-index-table${idSuffix}`}
         label="显示检索表"
         testId="show-index-table-group"
@@ -57,6 +63,7 @@ const IndexTableRows: React.FC<{ idSuffix: string }> = ({ idSuffix }) => {
         }}
       />
       <SettingsValueRow
+        readOnly={readOnly}
         label="显示列数"
         valueText={lookupLabel(
           INDEX_COLUMN_OPTIONS.map((o) => ({
@@ -82,10 +89,27 @@ export const BookPresetStyleSection: React.FC = () => {
     onSelectPreset,
     currentPreset,
     isPresetCustomized,
+    readOnly,
     disabled,
   } = useBookLayoutSettings();
 
-  if (sharedOnly || !onSelectPreset) return null;
+  if (sharedOnly) return null;
+
+  if (readOnly) {
+    return (
+      <div data-testid="layout-preset-row-card">
+        <InspectorPropertyRow label="体例预设" labelClassName="w-[82px]">
+          <InspectorReadOnlyField
+            testId="layout-preset-row"
+            ariaLabel="体例预设"
+            value={currentPreset.name}
+          />
+        </InspectorPropertyRow>
+      </div>
+    );
+  }
+
+  if (!onSelectPreset) return null;
 
   return (
     <div data-testid="layout-preset-row-card" className="space-y-2">
@@ -131,6 +155,7 @@ export const BookGeneralLayoutSection: React.FC<{
     effectiveStartPageNo,
     currentHeaderChoice,
     currentGenBorderStyle,
+    readOnly,
     disabled,
     onSectionInteract,
     onLayoutPatch,
@@ -146,6 +171,7 @@ export const BookGeneralLayoutSection: React.FC<{
       {!sharedOnly && (
         <>
           <SettingsValueRow
+        readOnly={readOnly}
             label="装订方式"
             valueText={lookupLabel(
               BINDING_STYLE_OPTIONS,
@@ -157,6 +183,7 @@ export const BookGeneralLayoutSection: React.FC<{
             onClick={() => openField({ kind: 'bindingStyle' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="纸张尺寸"
             valueText={lookupLabel(
               PAPER_SIZE_OPTIONS,
@@ -171,6 +198,7 @@ export const BookGeneralLayoutSection: React.FC<{
       )}
       {showStartPageNo && (
         <SettingsValueRow
+        readOnly={readOnly}
           label="起始页码"
           valueText={String(effectiveStartPageNo)}
           disabled={disabled}
@@ -180,6 +208,7 @@ export const BookGeneralLayoutSection: React.FC<{
       )}
       {!sharedOnly && (
         <SettingsValueRow
+        readOnly={readOnly}
           label="页眉样式"
           valueText={lookupLabel(HEADER_STYLE_OPTIONS, currentHeaderChoice)}
           disabled={disabled}
@@ -188,6 +217,7 @@ export const BookGeneralLayoutSection: React.FC<{
         />
       )}
       <SettingsSwitchRow
+        readOnly={readOnly}
         id="layout-show-hall-name"
         label="显示堂号"
         testId="header-show-hall-switch"
@@ -198,6 +228,7 @@ export const BookGeneralLayoutSection: React.FC<{
       {!sharedOnly && (
         <>
           <SettingsValueRow
+        readOnly={readOnly}
             label="世数边框"
             valueText={lookupLabel(
               GENERATION_TITLE_BORDER_STYLE_OPTIONS,
@@ -208,6 +239,7 @@ export const BookGeneralLayoutSection: React.FC<{
             onClick={() => openField({ kind: 'genBorder' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="页面边框"
             valueText={lookupLabel(
               PAGE_BORDER_STYLE_OPTIONS,
@@ -218,6 +250,7 @@ export const BookGeneralLayoutSection: React.FC<{
             onClick={() => openField({ kind: 'pageBorder' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="页码样式"
             valueText={lookupLabel(PAGE_NUMBER_OPTIONS, layout.pageNumberStyle)}
             disabled={disabled}
@@ -235,6 +268,7 @@ export const BookTypographySection: React.FC = () => {
     resolved,
     proseTypo,
     currentLineHeightLabel,
+    readOnly,
     disabled,
     onSectionInteract,
     openField,
@@ -250,6 +284,7 @@ export const BookTypographySection: React.FC = () => {
         const spec = proseTypo[row.key];
         return (
           <SettingsValueRow
+        readOnly={readOnly}
             key={row.key}
             label={row.label}
             valueText={formatProseLevelSummary(
@@ -269,6 +304,7 @@ export const BookTypographySection: React.FC = () => {
         );
       })}
       <SettingsValueRow
+        readOnly={readOnly}
         label="行距"
         valueText={currentLineHeightLabel}
         disabled={disabled}
@@ -276,6 +312,7 @@ export const BookTypographySection: React.FC = () => {
         onClick={() => openField({ kind: 'lineHeight' })}
       />
       <SettingsValueRow
+        readOnly={readOnly}
         label="简繁转换"
         valueText={lookupLabel(
           SCRIPT_CONVERSION_OPTIONS,
@@ -303,6 +340,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
     effectivePersonPageRef,
     sharedOnly,
     hideLineageOutputToggles,
+    readOnly,
     disabled,
     onSectionInteract,
     onLayoutPatch,
@@ -317,6 +355,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
     >
       {!hideLineageOutputToggles && (
         <SettingsSwitchRow
+        readOnly={readOnly}
           id="layout-show-diaoxian"
           label="显示世系图"
           testId="show-diaoxian-group"
@@ -330,6 +369,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
       {!sharedOnly && (
         <>
           <SettingsValueRow
+        readOnly={readOnly}
             label="排布方向"
             valueText={currentDirection === 'vertical' ? '竖排' : '横排'}
             disabled={disabled || !effectiveShowDiaoxian}
@@ -337,6 +377,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
             onClick={() => openField({ kind: 'lineageDirection' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="图谱样式"
             valueText={lookupLabel(variantList, currentVariant)}
             disabled={disabled || !effectiveShowDiaoxian}
@@ -344,6 +385,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
             onClick={() => openField({ kind: 'lineageVariant' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="每页世数"
             valueText={
               GEN_NUM_LABELS[effectiveGenerations] ??
@@ -356,6 +398,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
         </>
       )}
       <SettingsValueRow
+        readOnly={readOnly}
         label="收录范围"
         valueText={lookupLabel(
           CHART_MEMBER_SCOPE_OPTIONS,
@@ -368,6 +411,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
       {!sharedOnly && (
         <>
           <SettingsValueRow
+        readOnly={readOnly}
             label="垂丝线颜色"
             valueText={lookupLabel(
               LINEAGE_LINE_COLOR_OPTIONS,
@@ -378,6 +422,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
             onClick={() => openField({ kind: 'lineageLineColor' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="显示人物页码"
             valueText={lookupLabel(
               LINEAGE_PERSON_PAGE_REF_OPTIONS,
@@ -391,6 +436,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
       )}
       {!sharedOnly && resolved.chartGeometry === 'euler_grid' && (
         <SettingsValueRow
+        readOnly={readOnly}
           label="图录形态"
           valueText={lookupLabel(
             EULER_CHART_MODE_OPTIONS,
@@ -402,6 +448,7 @@ export const BookLineageTreeLayoutSection: React.FC = () => {
         />
       )}
       <SettingsSwitchRow
+        readOnly={readOnly}
         id="layout-show-tree-spouse"
         label="显示配偶"
         disabled={disabled || !effectiveShowDiaoxian}
@@ -425,6 +472,7 @@ export const BookLineageTableLayoutSection: React.FC<{
     totalMemberCount,
     sharedOnly,
     hideLineageOutputToggles,
+    readOnly,
     disabled,
     onSectionInteract,
     onIndexInteract,
@@ -441,6 +489,7 @@ export const BookLineageTableLayoutSection: React.FC<{
     >
       {!hideLineageOutputToggles && (
         <SettingsSwitchRow
+        readOnly={readOnly}
           id="layout-show-shixi"
           label="显示世系表"
           testId="show-shixi-group"
@@ -455,6 +504,7 @@ export const BookLineageTableLayoutSection: React.FC<{
         effectiveShowDiaoxian) && (
         <>
           <SettingsValueRow
+        readOnly={readOnly}
             label="行传排序"
             valueText={lookupLabel(
               LINEAGE_ENTRY_ORDER_OPTIONS,
@@ -465,6 +515,7 @@ export const BookLineageTableLayoutSection: React.FC<{
             onClick={() => openField({ kind: 'lineageEntryOrder' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="同父排行"
             valueText={lookupLabel(
               CHILDREN_ORDER_POLICY_OPTIONS,
@@ -481,6 +532,7 @@ export const BookLineageTableLayoutSection: React.FC<{
         <>
           {!sharedOnly && (
             <SettingsValueRow
+        readOnly={readOnly}
               label="显示照片"
               valueText={lookupLabel(
                 PHOTO_DISPLAY_OPTIONS,
@@ -491,6 +543,7 @@ export const BookLineageTableLayoutSection: React.FC<{
             />
           )}
           <SettingsValueRow
+        readOnly={readOnly}
             label="手工传记"
             valueText={
               resolved.biographyTemplate.overrideManualBiography
@@ -501,6 +554,7 @@ export const BookLineageTableLayoutSection: React.FC<{
             onClick={() => openField({ kind: 'manualBiography' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="行传自定义"
             valueText={`已启用 ${enabledMemberCount}/${totalMemberCount} 项${
               resolved.biographyTemplate.customized ? ' · 已定制' : ''
@@ -510,6 +564,7 @@ export const BookLineageTableLayoutSection: React.FC<{
             onClick={openBiographyModal}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="行传断句符号"
             valueText={lookupLabel(
               PUNCTUATION_OPTIONS,
@@ -521,6 +576,7 @@ export const BookLineageTableLayoutSection: React.FC<{
             onClick={() => openField({ kind: 'biographyPunctuation' })}
           />
           <SettingsValueRow
+        readOnly={readOnly}
             label="生子断句符号"
             valueText={lookupLabel(
               PUNCTUATION_OPTIONS,

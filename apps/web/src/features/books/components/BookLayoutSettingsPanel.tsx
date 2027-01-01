@@ -49,6 +49,7 @@ export interface BookLayoutSettingsPanelProps {
   /** 从外部快捷入口（如「目录 / 索引 -> 改样式」）进入时自动打开指定设置弹窗 */
   initialDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onInitialDialogConsumed?: () => void;
+  readOnly?: boolean;
   disabled?: boolean;
 }
 
@@ -72,6 +73,7 @@ export const BookLayoutSettingsPanel: React.FC<
   onIndexInteract,
   initialDialog,
   onInitialDialogConsumed,
+  readOnly = false,
   disabled = false,
 }) => {
   const isSliced = Array.isArray(visibleSections);
@@ -93,6 +95,7 @@ export const BookLayoutSettingsPanel: React.FC<
       onIndexInteract={onIndexInteract}
       initialDialog={initialDialog}
       onInitialDialogConsumed={onInitialDialogConsumed}
+      readOnly={readOnly}
       disabled={disabled}
     >
       <div

@@ -202,6 +202,69 @@ export const InspectorPropertyRow: React.FC<InspectorPropertyRowProps> = ({
   </div>
 );
 
+export interface InspectorReadOnlyFieldProps {
+  id?: string;
+  testId?: string;
+  ariaLabel?: string;
+  value?: string | null;
+  multiline?: boolean;
+  className?: string;
+}
+
+/**
+ * 查看者只读输入框：统一 32px 单行 / 自适应多行浅灰轻描边静态值槽，
+ * 保留文本可选中复制，无灰化禁用态、无多选项平铺、空值保持空白。
+ */
+export const InspectorReadOnlyField: React.FC<InspectorReadOnlyFieldProps> = ({
+  id,
+  testId,
+  ariaLabel,
+  value,
+  multiline = false,
+  className,
+}) => {
+  const displayValue =
+    typeof value === 'string' && value.trim().length > 0
+      ? multiline
+        ? value
+        : value.trim()
+      : '';
+
+  if (multiline) {
+    return (
+      <div
+        id={id}
+        data-testid={testId}
+        data-readonly="true"
+        aria-label={ariaLabel}
+        aria-readonly="true"
+        className={cn(
+          'min-h-[60px] w-full rounded-[8px] border border-[#E7E7E9]/70 dark:border-border/70 bg-[#FAFAFB] dark:bg-muted/30 px-2.5 py-2 text-[13px] leading-[20px] text-[#1F293A] dark:text-foreground whitespace-pre-wrap break-words select-text',
+          className,
+        )}
+      >
+        {displayValue}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      id={id}
+      data-testid={testId}
+      data-readonly="true"
+      aria-label={ariaLabel}
+      aria-readonly="true"
+      className={cn(
+        'h-8 w-full rounded-[8px] border border-[#E7E7E9]/70 dark:border-border/70 bg-[#FAFAFB] dark:bg-muted/30 px-2.5 flex items-center min-w-0 text-[13px] font-medium text-[#1F293A] dark:text-foreground select-text',
+        className,
+      )}
+    >
+      <span className="truncate tabular-nums">{displayValue}</span>
+    </div>
+  );
+};
+
 export const INSPECTOR_INPUT_CLASS =
   'h-8 w-full rounded-[8px] border border-[#E7E7E9] dark:border-border bg-white dark:bg-card px-2.5 text-[13px] font-medium text-[#1F293A] dark:text-foreground placeholder:text-[#9CA3AF] placeholder:font-normal transition-colors focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 disabled:opacity-60 disabled:cursor-not-allowed';
 
@@ -209,6 +272,7 @@ export interface InspectorSwitchRowProps {
   id?: string;
   label: string;
   checked: boolean;
+  readOnly?: boolean;
   disabled?: boolean;
   testId?: string;
   onCheckedChange: (checked: boolean) => void;
@@ -216,17 +280,28 @@ export interface InspectorSwitchRowProps {
 }
 
 /**
- * NocoDB 风格 32px 紧凑开关行（左 13px/500/#374151 标签 + 右 Switch）。
+ * NocoDB 风格 32px 紧凑开关行（左 13px/500/#374151 标签 + 右 Switch；只读态收敛为单值只读框）。
  */
 export const InspectorSwitchRow: React.FC<InspectorSwitchRowProps> = ({
   id,
   label,
   checked,
+  readOnly = false,
   disabled = false,
   testId,
   onCheckedChange,
   className,
-}) => (
+}) =>
+  readOnly ? (
+    <InspectorPropertyRow label={label} className={className}>
+      <InspectorReadOnlyField
+        id={id}
+        testId={testId}
+        ariaLabel={label}
+        value={checked ? '开启' : '关闭'}
+      />
+    </InspectorPropertyRow>
+  ) : (
   <div
     data-testid={testId}
     className={cn(
@@ -263,21 +338,34 @@ export interface InspectorSegmentedControlProps<T extends string> {
   ariaLabel: string;
   value: T;
   options: ReadonlyArray<InspectorSegmentedOption<T>>;
+  readOnly?: boolean;
   disabled?: boolean;
   onChange: (value: T) => void;
 }
 
 /**
- * NocoDB 风格紧凑分段控件（26px 内项、6px 圆角、激活白底 + primary 描边与文字）。
+ * NocoDB 风格紧凑分段控件（26px 内项、6px 圆角、激活白底 + primary 描边与文字；只读态仅展示当前选中项单值只读框）。
  */
 export function InspectorSegmentedControl<T extends string>({
   testId,
   ariaLabel,
   value,
   options,
+  readOnly = false,
   disabled = false,
   onChange,
 }: InspectorSegmentedControlProps<T>) {
+  if (readOnly) {
+    const activeOption = options.find((opt) => opt.value === value);
+    return (
+      <InspectorReadOnlyField
+        testId={testId}
+        ariaLabel={ariaLabel}
+        value={activeOption?.label ?? ''}
+      />
+    );
+  }
+
   return (
     <div
       role="radiogroup"
@@ -342,20 +430,12 @@ export const InspectorDrillButton: React.FC<InspectorDrillButtonProps> = ({
   const isEmpty = !value?.trim();
   if (readOnly || !onClick) {
     return (
-      <div
-        data-testid={testId}
-        className={cn(
-          'h-8 w-full rounded-[8px] border border-[#E7E7E9]/70 dark:border-border/70 bg-[#FAFAFB] dark:bg-muted/30 px-2.5 flex items-center min-w-0 text-[13px]',
-          isEmpty
-            ? 'text-[#9CA3AF]'
-            : 'font-medium text-[#1F293A] dark:text-foreground',
-          className,
-        )}
-      >
-        <span className="truncate tabular-nums">
-          {isEmpty ? placeholder : value}
-        </span>
-      </div>
+      <InspectorReadOnlyField
+        testId={testId}
+        ariaLabel={ariaLabel}
+        value={value}
+        className={className}
+      />
     );
   }
 

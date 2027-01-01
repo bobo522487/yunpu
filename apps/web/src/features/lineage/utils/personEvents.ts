@@ -175,55 +175,6 @@ export function validatePersonEventWriteForPerson(params: {
   });
 }
 
-export type LifecycleSlotType = 'birth' | 'death' | 'burial';
-
-/** 统一装配生/卒/葬事件编辑上下文（在世状态拦截图解去世与安葬，存在记录则自动切入编辑态）。 */
-export function buildLifecycleEventEditContext(
-  person: PersonDto,
-  type: LifecycleSlotType,
-): EventEditContext | null {
-  if (DECEASED_ONLY_EVENT_TYPES.has(type) && person.isLiving) {
-    return null;
-  }
-  const ev = getPersonVitalEvent(person, type);
-  const hasExisting =
-    type === 'death'
-      ? Boolean(ev)
-      : type === 'burial'
-        ? Boolean(
-            ev?.structuredDate ||
-              ev?.place ||
-              ev?.structuredPlace ||
-              ev?.source ||
-              ev?.description,
-          )
-        : Boolean(
-            ev?.structuredDate ||
-              ev?.place ||
-              ev?.structuredPlace ||
-              ev?.description,
-          );
-
-  return {
-    mode: hasExisting ? 'edit' : 'create',
-    scope: 'personal',
-    sourceKind: 'custom_event',
-    sourceId: ev?.id,
-    targetPersonId: person.id,
-    ...(type === 'death' ? { initialIsLiving: Boolean(person.isLiving) } : {}),
-    canDelete: hasExisting,
-    initialEvent: {
-      type,
-      structuredDate: ev?.structuredDate ?? null,
-      place: ev?.place ?? null,
-      structuredPlace: ev?.structuredPlace ?? null,
-      ...(type === 'death' ? { cause: ev?.cause ?? null } : {}),
-      source: ev?.source ?? null,
-      description: ev?.description ?? '',
-    },
-  };
-}
-
 export function buildEventTypeGroups(params: {
   mode: 'create' | 'edit';
   isEditingCouple: boolean;

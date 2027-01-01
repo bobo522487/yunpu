@@ -5,7 +5,6 @@ import type {
   PersonDto,
   UpdatePersonAttributeInput,
 } from '../api';
-import type { LifecycleEventSlotType } from '../components/PersonEventsSection';
 import type { SpouseOption } from '../components/PersonEventSubView';
 import {
   buildLineageGraphIndex,
@@ -44,7 +43,6 @@ import {
 import {
   buildEventDeleteMutation,
   buildEventSaveMutation,
-  buildLifecycleEventEditContext,
   type EventEditContext,
   type PersonalEventItem,
   type UnifiedEventSubmitPayload,
@@ -238,13 +236,6 @@ export function usePersonDetailController({
     if (!person || savingBio) return;
     setBioDraft(autoBiography);
     await commitBio(autoBiography);
-  };
-
-  const openCreateLifecycleEvent = (type: LifecycleEventSlotType) => {
-    if (!person) return;
-    const nextCtx = buildLifecycleEventEditContext(person, type);
-    if (!nextCtx) return;
-    dispatchSubView({ type: 'OPEN_EVENT', context: nextCtx });
   };
 
   const openCreateEventModal = () => {
@@ -484,7 +475,6 @@ export function usePersonDetailController({
       targetDisplayName: eventTargetDisplayName,
       closeEdit: () => dispatchSubView({ type: 'CLOSE' }),
       openCreate: openCreateEventModal,
-      openCreateLifecycle: openCreateLifecycleEvent,
       openEditPersonal: openEditPersonalEventModal,
       openEditCouple: openEditCoupleEventModal,
       submit: handleUnifiedEventSubmit,

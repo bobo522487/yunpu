@@ -840,7 +840,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     const totalIdxPages = Math.max(1, Math.ceil(allInlineRows.length / rowsPerPage));
     for (let i = 0; i < totalIdxPages; i++) {
       const pageNo = pages.length + 1;
-      if (i === 0 && sectionCode !== 'preface') {
+      if (i === 0 && sectionCode !== 'preface' && leaf.inToc !== false) {
         tocEntries.push({
           title: `${leaf.eyebrowTitle || totalTitle} · 检索表`,
           sectionLabel: chapterTitle || volumeTitle,
@@ -885,7 +885,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
 
     diaoxianWindows.forEach((win, wIdx) => {
       const pageNo = pages.length + 1;
-      if (wIdx === 0 && sectionCode !== 'preface') {
+      if (wIdx === 0 && sectionCode !== 'preface' && leaf.inToc !== false) {
         tocEntries.push({
           title: `${leaf.eyebrowTitle || totalTitle} · 世系图`,
           sectionLabel: chapterTitle || volumeTitle,
@@ -972,7 +972,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   if (effectiveShixiEnabled) {
     for (let i = 0; i < shixiPageChunks.length; i++) {
       const pageNo = pages.length + 1;
-      if (i === 0 && sectionCode !== 'preface') {
+      if (i === 0 && sectionCode !== 'preface' && leaf.inToc !== false) {
         tocEntries.push({
           title: `${leaf.eyebrowTitle || totalTitle} · 世系表`,
           sectionLabel: chapterTitle || volumeTitle,

@@ -163,6 +163,9 @@ export function useBookWorkspacePublishBridge({
       setChecklistExternalAction({
         id: pendingSidebarAction.id,
         type: pendingSidebarAction.type,
+        ...(pendingSidebarAction.fixedPageKey
+          ? { fixedPageKey: pendingSidebarAction.fixedPageKey }
+          : {}),
       });
     }
   }, [

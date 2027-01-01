@@ -1,17 +1,25 @@
 import type { FlattenedItem, TreeItem } from '@/components/common/Tree/types';
 import type { ArticleDocument } from '../../articles/types';
 import type { BookArticleAuditIssue, BookLineageAuditIssue } from './bookArticleAudit';
-import type { BookCatalogCommand } from './bookCatalog';
+import {
+  resolveFixedInToc,
+  resolveFixedLabel,
+  resolveTopLevelCatalogOrder,
+  resolveVolumeInToc,
+  type BookCatalogCommand,
+} from './bookCatalog';
 import type {
   BindingChecklistItem,
   ClassifiedBookFixedParts,
 } from './bookStructureBlueprint';
 import { formatCatalogPageRange } from '../bookFormat';
 import type {
+  BookRecord,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogVolume,
   FixedBookPageKey,
+  FixedBookSubPageKey,
 } from '../types';
 
 export type BookSidebarNodeKind =
@@ -25,6 +33,8 @@ export interface BookSidebarTreeNodeData {
   name: string;
   kind: BookSidebarNodeKind;
   fixedPageKey?: FixedBookPageKey;
+  subPageKey?: FixedBookSubPageKey;
+  fixedNodeKey?: string;
   bindingGroupKey?: 'front_cover' | 'title_page' | 'back_cover';
   volumeId?: string;
   chapterId?: string;
@@ -41,6 +51,7 @@ export interface BookSidebarTreeNodeData {
 }
 
 export interface BuildBookSidebarTreeParams {
+  sections?: BookRecord['sections'];
   volumes: readonly CatalogVolume[];
   fixedParts: ClassifiedBookFixedParts;
   hasTocFixedPage: boolean;
@@ -90,44 +101,72 @@ function resolveLeafTitle(
   return leaf.displayTitle?.trim() || (leaf.kind === 'title_page' ? '扉页' : '字辈派语');
 }
 
+const VALID_SUB_PAGE_KEYS = new Set<FixedBookSubPageKey>([
+  'cover',
+  'cover_inside',
+  'title_page',
+  'copyright',
+  'back_cover_inside',
+  'back_cover',
+]);
+
+function extractFixedSubPageKey(itemKey: string): FixedBookSubPageKey | undefined {
+  const base = itemKey.replace(/-\d+$/, '') as FixedBookSubPageKey;
+  return VALID_SUB_PAGE_KEYS.has(base) ? base : undefined;
+}
+
 function buildBindingFolderItem(
   groupKey: 'front_cover' | 'title_page' | 'back_cover',
   title: string,
   items: readonly BindingChecklistItem[],
   collapsedFolders: Record<string, boolean>,
   testId: string,
+  sections?: BookRecord['sections'],
 ): TreeItem | null {
   if (items.length === 0) return null;
   const folderId = `folder:${groupKey}`;
+  const groupFixedPageKey: FixedBookPageKey =
+    groupKey === 'front_cover'
+      ? 'cover'
+      : groupKey === 'title_page'
+        ? 'title_page'
+        : 'back_cover';
   return {
     id: folderId,
     type: 'folder',
     collapsed: Boolean(collapsedFolders[folderId]),
     data: {
-      name: title,
+      name: resolveFixedLabel(sections, folderId, title),
       kind: 'binding_folder',
       bindingGroupKey: groupKey,
-      fixedPageKey:
-        groupKey === 'front_cover'
-          ? 'cover'
-          : groupKey === 'title_page'
-            ? 'title_page'
-            : 'back_cover',
+      fixedPageKey: groupFixedPageKey,
+      fixedNodeKey: folderId,
+      inToc: resolveFixedInToc(sections, folderId, false),
       testId,
     } satisfies BookSidebarTreeNodeData,
-    children: items.map((item) => ({
-      id: `binding:${item.key}`,
-      type: 'page',
-      data: {
-        name: item.label,
-        kind: 'fixed_page',
-        fixedPageKey: FIXED_PAGE_KEY_BY_BINDING_KEY[item.key],
-        physicalPage: item.physicalPage,
-        pageRangeLabel:
-          item.physicalPage > 0 ? `${item.physicalPage}` : undefined,
-      } satisfies BookSidebarTreeNodeData,
-      children: [],
-    })),
+    children: items.map((item) => {
+      const subPageKey = extractFixedSubPageKey(item.key);
+      const fixedNodeKey = subPageKey ?? item.key;
+      return {
+        id: `binding:${item.key}`,
+        type: 'page',
+        data: {
+          name: resolveFixedLabel(sections, fixedNodeKey, item.label),
+          kind: 'fixed_page',
+          fixedPageKey:
+            (subPageKey ? FIXED_PAGE_KEY_BY_BINDING_KEY[subPageKey] : undefined) ??
+            FIXED_PAGE_KEY_BY_BINDING_KEY[item.key] ??
+            groupFixedPageKey,
+          subPageKey,
+          fixedNodeKey,
+          inToc: resolveFixedInToc(sections, fixedNodeKey, false),
+          physicalPage: item.physicalPage,
+          pageRangeLabel:
+            item.physicalPage > 0 ? `${item.physicalPage}` : undefined,
+        } satisfies BookSidebarTreeNodeData,
+        children: [],
+      };
+    }),
   };
 }
 
@@ -222,13 +261,15 @@ export function buildBookSidebarTreeItems(
   params: BuildBookSidebarTreeParams,
 ): TreeItem[] {
   const {
+    sections,
     volumes,
     fixedParts,
     hasTocFixedPage,
     hasIndexFixedPage,
     collapsedFolders,
   } = params;
-  const items: TreeItem[] = [];
+
+  const nodeById = new Map<string, TreeItem>();
 
   const frontCover = buildBindingFolderItem(
     'front_cover',
@@ -236,8 +277,9 @@ export function buildBookSidebarTreeItems(
     fixedParts.coverItems,
     collapsedFolders,
     'book-checklist-front-matter',
+    sections,
   );
-  if (frontCover) items.push(frontCover);
+  if (frontCover) nodeById.set(String(frontCover.id), frontCover);
 
   const titlePage = buildBindingFolderItem(
     'title_page',
@@ -245,8 +287,9 @@ export function buildBookSidebarTreeItems(
     fixedParts.titlePageItems,
     collapsedFolders,
     'book-checklist-title-page',
+    sections,
   );
-  if (titlePage) items.push(titlePage);
+  if (titlePage) nodeById.set(String(titlePage.id), titlePage);
 
   if (hasTocFixedPage) {
     const tocRange = fixedParts.tocInfo
@@ -255,13 +298,15 @@ export function buildBookSidebarTreeItems(
           end: fixedParts.tocInfo.endPhysicalPage,
         })
       : undefined;
-    items.push({
+    nodeById.set('binding:toc', {
       id: 'binding:toc',
       type: 'page',
       data: {
-        name: '目录',
+        name: resolveFixedLabel(sections, 'binding:toc', '目录'),
         kind: 'fixed_page',
         fixedPageKey: 'toc',
+        fixedNodeKey: 'binding:toc',
+        inToc: resolveFixedInToc(sections, 'binding:toc', false),
         physicalPage: fixedParts.tocInfo?.startPhysicalPage,
         pageRangeLabel: tocRange,
         isHiddenFixed: Boolean(params.tocHidden),
@@ -273,7 +318,7 @@ export function buildBookSidebarTreeItems(
 
   for (const volume of volumes) {
     const volId = `vol:${volume.id}`;
-    items.push({
+    nodeById.set(volId, {
       id: volId,
       type: 'folder',
       collapsed: Boolean(collapsedFolders[volId]),
@@ -281,6 +326,7 @@ export function buildBookSidebarTreeItems(
         name: volume.title,
         kind: 'volume_folder',
         volumeId: volume.id,
+        inToc: resolveVolumeInToc(volume),
       } satisfies BookSidebarTreeNodeData,
       children: volume.items.map((node) =>
         node.nodeType === 'chapter'
@@ -297,13 +343,15 @@ export function buildBookSidebarTreeItems(
           end: fixedParts.indexInfo.endPhysicalPage,
         })
       : undefined;
-    items.push({
+    nodeById.set('binding:index', {
       id: 'binding:index',
       type: 'page',
       data: {
-        name: '检索表',
+        name: resolveFixedLabel(sections, 'binding:index', '检索表'),
         kind: 'fixed_page',
         fixedPageKey: 'index',
+        fixedNodeKey: 'binding:index',
+        inToc: resolveFixedInToc(sections, 'binding:index', true),
         physicalPage: fixedParts.indexInfo?.startPhysicalPage,
         pageRangeLabel: indexRange,
         isHiddenFixed: !fixedParts.indexInfo,
@@ -319,9 +367,49 @@ export function buildBookSidebarTreeItems(
     fixedParts.backCoverItems,
     collapsedFolders,
     'book-checklist-back-matter',
+    sections,
   );
-  if (backCover) items.push(backCover);
+  if (backCover) nodeById.set(String(backCover.id), backCover);
 
+  // 按顶层目录树顺序组装（ADR-0236：支持自由重排，默认对齐九段模板）
+  const orderedIds = sections
+    ? resolveTopLevelCatalogOrder(sections)
+    : (() => {
+        const fallback: string[] = [];
+        if (nodeById.has('folder:front_cover')) fallback.push('folder:front_cover');
+        if (nodeById.has('folder:title_page')) fallback.push('folder:title_page');
+        if (nodeById.has('vol:preface')) fallback.push('vol:preface');
+        if (nodeById.has('binding:toc')) fallback.push('binding:toc');
+        let idxInserted = false;
+        for (const vol of volumes) {
+          if (vol.id === 'preface') continue;
+          if (vol.id === 'lineage' && nodeById.has('binding:index') && !idxInserted) {
+            fallback.push('binding:index');
+            idxInserted = true;
+          }
+          fallback.push(`vol:${vol.id}`);
+        }
+        if (nodeById.has('binding:index') && !idxInserted) {
+          fallback.push('binding:index');
+        }
+        if (nodeById.has('folder:back_cover')) fallback.push('folder:back_cover');
+        return fallback;
+      })();
+
+  const items: TreeItem[] = [];
+  const emitted = new Set<string>();
+  for (const id of orderedIds) {
+    const node = nodeById.get(id);
+    if (node && !emitted.has(id)) {
+      emitted.add(id);
+      items.push(node);
+    }
+  }
+  for (const [id, node] of nodeById.entries()) {
+    if (!emitted.has(id)) {
+      items.push(node);
+    }
+  }
   return items;
 }
 
@@ -332,14 +420,28 @@ export function getBookSidebarNodeData(
   return data && typeof data.kind === 'string' ? data : null;
 }
 
-/** 仅允许卷段内的章节文件夹与内容叶节点参与拖拽重排；固定封面/扉页/目录/封底保持锚定。 */
+function isTopLevelDraggableData(data: BookSidebarTreeNodeData): boolean {
+  if (data.kind === 'volume_folder' || data.kind === 'binding_folder') {
+    return true;
+  }
+  if (data.kind === 'fixed_page' && !data.subPageKey) {
+    return true;
+  }
+  return false;
+}
+
+/** 允许顶层节点（固定文件夹/顶层固定页/顶层文件夹）、二级章节文件夹与内容叶节点参与拖拽重排（ADR-0236）；装帧子页保持在其固定文件夹内。 */
 export function canBookSidebarItemDrag(item: FlattenedItem): boolean {
   const data = getBookSidebarNodeData(item);
   if (!data) return false;
-  return data.kind === 'content_node' || data.kind === 'chapter_folder';
+  return (
+    data.kind === 'content_node' ||
+    data.kind === 'chapter_folder' ||
+    isTopLevelDraggableData(data)
+  );
 }
 
-/** 拖拽目标父节点校验：章节只能落在卷段下，叶节点可落在卷段或章节下。 */
+/** 拖拽目标父节点校验：顶层节点仅能落在根级，章节只能落在顶层文件夹下，叶节点可落在顶层文件夹或章节下。 */
 export function validateBookSidebarParent(
   item: FlattenedItem,
   parentId: string | number | null,
@@ -347,6 +449,9 @@ export function validateBookSidebarParent(
   const data = getBookSidebarNodeData(item);
   if (!data) return false;
   const pid = parentId === null ? null : String(parentId);
+  if (isTopLevelDraggableData(data)) {
+    return pid === null;
+  }
   if (data.kind === 'chapter_folder') {
     return pid !== null && pid.startsWith('vol:');
   }
@@ -408,12 +513,30 @@ function collectMovablePositions(
 }
 
 /**
- * 对比拖拽前后的 `TreeItem[]`，提炼出单步 `reorder_node` 目录命令（ADR-0209）。
+ * 对比拖拽前后的 `TreeItem[]`，提炼出单步 `reorder_top_level` 或 `reorder_node` 目录命令（ADR-0209 / ADR-0236）。
  */
 export function diffBookSidebarTreeMove(
   prevTree: readonly TreeItem[],
   nextTree: readonly TreeItem[],
-): Extract<BookCatalogCommand, { type: 'reorder_node' }> | null {
+):
+  | Extract<BookCatalogCommand, { type: 'reorder_node' }>
+  | Extract<BookCatalogCommand, { type: 'reorder_top_level' }>
+  | null {
+  const prevTopIds = prevTree.map((item) => String(item.id));
+  const nextTopIds = nextTree.map((item) => String(item.id));
+  if (
+    prevTopIds.length === nextTopIds.length &&
+    prevTopIds.some((id, idx) => id !== nextTopIds[idx])
+  ) {
+    const prevSet = new Set(prevTopIds);
+    if (nextTopIds.every((id) => prevSet.has(id))) {
+      return {
+        type: 'reorder_top_level',
+        orderedIds: nextTopIds,
+      };
+    }
+  }
+
   const prevMap = collectMovablePositions(prevTree);
   const nextMap = collectMovablePositions(nextTree);
 

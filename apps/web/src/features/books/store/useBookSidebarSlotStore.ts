@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FixedBookPageKey } from '../types';
 
 export interface BookSidebarPublishStatus {
   publishedSeq: number | null;
@@ -10,6 +11,7 @@ export type BookSidebarActionType =
   | 'add_lineage'
   | 'add_canvas_page'
   | 'add_folder'
+  | 'add_fixed_page'
   | 'sync_all'
   | 'unpublish';
 
@@ -17,6 +19,7 @@ export interface BookSidebarPendingAction {
   id: number;
   bookId: string;
   type: BookSidebarActionType;
+  fixedPageKey?: FixedBookPageKey;
 }
 
 interface BookSidebarSlotState {
@@ -41,7 +44,7 @@ interface BookSidebarSlotState {
   setHasComponents: (bookId: string | null, hasComponents: boolean) => void;
   setActiveItemKey: (bookId: string | null, itemKey: string | null) => void;
   setBookStatus: (bookId: string, status: BookSidebarPublishStatus) => void;
-  dispatchBookAction: (bookId: string, type: BookSidebarActionType) => void;
+  dispatchBookAction: (bookId: string, type: BookSidebarActionType, fixedPageKey?: FixedBookPageKey) => void;
   clearPendingAction: (actionId: number) => void;
 }
 

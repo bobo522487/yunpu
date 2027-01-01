@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  Eye,
   EyeOff,
   FilePlus,
   FileText,
@@ -11,6 +12,7 @@ import {
   ListOrdered,
   MoreHorizontal,
   Pencil,
+  Plus,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -18,6 +20,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -27,14 +30,23 @@ import {
 import { Tree } from '@/components/common/Tree/Tree';
 import type { FlattenedItem, TreeItem } from '@/components/common/Tree/types';
 import type { ArticleDocument } from '../../articles/types';
-import type { BookArticleAuditIssue, BookLineageAuditIssue } from '../domain/bookArticleAudit';
-import type { BookCatalogCommand } from '../domain/bookCatalog';
+import type {
+  BookArticleAuditIssue,
+  BookLineageAuditIssue,
+} from '../domain/bookArticleAudit';
+import {
+  FIXED_SUB_PAGES_BY_GROUP,
+  FIXED_SUB_PAGE_LABELS,
+  isFixedSubPageEnabled,
+  type BookCatalogCommand,
+} from '../domain/bookCatalog';
 import {
   buildBookSidebarTreeItems,
   canBookSidebarItemDrag,
   diffBookSidebarTreeMove,
   getBookSidebarNodeData,
   validateBookSidebarParent,
+  type BookSidebarTreeNodeData,
 } from '../domain/bookSidebarTreeModel';
 import type { ClassifiedBookFixedParts } from '../domain/bookStructureBlueprint';
 import { matchesChecklistItemKey } from '../domain/bookWorkspaceSelection';
@@ -72,16 +84,19 @@ export interface BookSidebarTreeProps {
     id: string;
     title: string;
     isChapter?: boolean;
+    isVolume?: boolean;
   }) => void;
   onRemoveFixedPage: (pageKey: FixedBookPageKey) => void;
 }
 
 /**
- * 谱书编辑态侧边栏内部页面树（ADR-0209）：
- * 与世系、谱文共用同一套 `components/common/Tree/Tree.tsx` 原语，
- * 统一 28px 行高、13px 字号、NocoFolderIcon 无左置箭头、24px 缩进、悬停操作与阴影块拖拽。
+ * 谱书侧边栏通用目录树（ADR-0209 / ADR-0236）：
+ * - 与世系、谱文共用同一套 `components/common/Tree/Tree.tsx` 原语；
+ * - 支持所有节点（固定文件夹、固定页/子页、顶层文件夹、二级文件夹、内容页）统一改名、移除与不计目录开关；
+ * - 行内不裸露删除按钮，避免误触；容器悬停显示 `+` 与 `...`，叶子悬停显示 `...`。
  */
 export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
+  book,
   volumes,
   fixedParts,
   hasTocFixedPage,
@@ -112,7 +127,10 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   );
 
   const chapterById = useMemo(() => {
-    const map = new Map<string, { volume: CatalogVolume; chapter: CatalogChapterNode }>();
+    const map = new Map<
+      string,
+      { volume: CatalogVolume; chapter: CatalogChapterNode }
+    >();
     for (const volume of volumes) {
       for (const item of volume.items) {
         if (item.nodeType === 'chapter') {
@@ -126,6 +144,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   const treeItems = useMemo(
     () =>
       buildBookSidebarTreeItems({
+        sections: book.sections,
         volumes,
         fixedParts,
         hasTocFixedPage,
@@ -140,6 +159,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
         lineageIssueByNodeId,
       }),
     [
+      book.sections,
       volumes,
       fixedParts,
       hasTocFixedPage,
@@ -173,6 +193,22 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
     return findMatch(treeItems) ?? activeItemKey;
   }, [treeItems, activeItemKey]);
 
+  const findTreeNodeData = (
+    nodes: readonly TreeItem[],
+    targetId: string,
+  ): BookSidebarTreeNodeData | null => {
+    for (const n of nodes) {
+      if (String(n.id) === targetId) {
+        return getBookSidebarNodeData(n);
+      }
+      if (n.children?.length) {
+        const found = findTreeNodeData(n.children, targetId);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+
   const handleTreeChange = (nextItems: TreeItem[]) => {
     const command = diffBookSidebarTreeMove(treeItems, nextItems);
     if (command) {
@@ -196,6 +232,45 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   const handleRename = (id: string, nextName: string) => {
     const trimmed = nextName.trim();
     if (!trimmed) return;
+    if (id.startsWith('folder:')) {
+      onDispatchCommand({
+        type: 'rename_fixed_node',
+        key: id,
+        label: trimmed,
+      });
+      return;
+    }
+    if (id === 'binding:toc' || id === 'binding:index') {
+      onDispatchCommand({
+        type: 'rename_fixed_node',
+        key: id,
+        label: trimmed,
+      });
+      return;
+    }
+    if (id.startsWith('binding:')) {
+      const nodeData = findTreeNodeData(treeItems, id);
+      const fixedKey = nodeData?.fixedNodeKey ?? nodeData?.subPageKey;
+      if (fixedKey) {
+        onDispatchCommand({
+          type: 'rename_fixed_node',
+          key: fixedKey,
+          label: trimmed,
+        });
+      }
+      return;
+    }
+    if (id.startsWith('vol:')) {
+      const volumeId = id.slice('vol:'.length);
+      if (volumeId) {
+        onDispatchCommand({
+          type: 'rename_volume',
+          volumeId,
+          title: trimmed,
+        });
+      }
+      return;
+    }
     if (id.startsWith('chapter:')) {
       const parts = id.split(':');
       const chapterId = parts[2];
@@ -210,19 +285,7 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
     }
     if (id.startsWith('node:')) {
       const nodeId = id.slice('node:'.length);
-      const findNodeType = (nodes: readonly TreeItem[]): string | undefined => {
-        for (const n of nodes) {
-          if (String(n.id) === id) {
-            return getBookSidebarNodeData(n as FlattenedItem)?.leafNodeType;
-          }
-          if (n.children?.length) {
-            const found = findNodeType(n.children);
-            if (found) return found;
-          }
-        }
-        return undefined;
-      };
-      const leafType = findNodeType(treeItems);
+      const leafType = findTreeNodeData(treeItems, id)?.leafNodeType;
       if (leafType === 'canvas_page') {
         onDispatchCommand({
           type: 'update_canvas_page',
@@ -242,19 +305,6 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
           updates: { displayTitle: trimmed },
         });
       }
-    }
-  };
-
-  const handleAdd = (id: string) => {
-    if (id.startsWith('vol:')) {
-      const vol = volumeById.get(id.slice('vol:'.length));
-      if (vol) onOpenAddArticle(vol);
-      return;
-    }
-    if (id.startsWith('chapter:')) {
-      const chapterId = id.split(':')[2];
-      const entry = chapterId ? chapterById.get(chapterId) : undefined;
-      if (entry) onOpenAddArticle(entry.volume, entry.chapter);
     }
   };
 
@@ -295,21 +345,49 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
   const renderTrailing = (item: FlattenedItem) => {
     const data = getBookSidebarNodeData(item);
     if (!data) return null;
+
+    if (data.kind === 'binding_folder') {
+      return null;
+    }
+
+    if (data.kind === 'volume_folder' || data.kind === 'chapter_folder') {
+      if (data.inToc === false) {
+        return (
+          <span
+            title="不计入目录"
+            data-testid={`book-sidebar-not-in-toc-${String(item.id)}`}
+            className="inline-flex items-center text-muted-foreground/65"
+          >
+            <EyeOff size={13} aria-label="不计入目录" />
+          </span>
+        );
+      }
+      return null;
+    }
+
+    const showTocHiddenIcon =
+      data.fixedPageKey === 'toc' && Boolean(data.isHiddenFixed);
+    const showNotInTocIcon =
+      !showTocHiddenIcon &&
+      data.inToc === false &&
+      (data.kind === 'content_node' || data.fixedPageKey === 'index');
+
     if (
-      data.kind === 'binding_folder' ||
-      data.kind === 'volume_folder' ||
-      data.kind === 'chapter_folder'
+      !data.hasIssue &&
+      !data.pageRangeLabel &&
+      !showTocHiddenIcon &&
+      !showNotInTocIcon
     ) {
       return null;
     }
-    const showTocHiddenIcon =
-      data.fixedPageKey === 'toc' && Boolean(data.isHiddenFixed);
-    if (!data.hasIssue && !data.pageRangeLabel && !showTocHiddenIcon) return null;
 
     return (
       <>
         {data.hasIssue && (
-          <span title={data.issueTooltip || '引用异常'} className="text-amber-600">
+          <span
+            title={data.issueTooltip || '引用异常'}
+            className="text-amber-600"
+          >
             <AlertTriangle size={13} aria-hidden="true" />
           </span>
         )}
@@ -320,6 +398,15 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
             className="inline-flex items-center text-muted-foreground/75"
           >
             <EyeOff size={13} aria-label="无目录" />
+          </span>
+        )}
+        {showNotInTocIcon && (
+          <span
+            title="不计入目录"
+            data-testid={`book-sidebar-not-in-toc-${String(item.id)}`}
+            className="inline-flex items-center text-muted-foreground/65"
+          >
+            <EyeOff size={13} aria-label="不计入目录" />
           </span>
         )}
         {!showTocHiddenIcon && data.pageRangeLabel && (
@@ -340,16 +427,12 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
         onCollapse={onToggleFolderCollapse}
         onSelect={handleSelect}
         onRename={handleRename}
-        onAdd={handleAdd}
         collapsible
         indicator
         draggable
         canDragItem={canBookSidebarItemDrag}
         canHaveChildren={(item) => item.type === 'folder'}
-        canAdd={(item) =>
-          item.type === 'folder' &&
-          getBookSidebarNodeData(item)?.kind !== 'binding_folder'
-        }
+        canAdd={() => false}
         validateParent={validateBookSidebarParent}
         getRowTestId={(item) => getBookSidebarNodeData(item)?.testId}
         renderIcon={renderIcon}
@@ -362,26 +445,55 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
 
           const iconBtnClass =
             'yp-touch-target flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10 transition-colors';
-          const dangerBtnClass =
-            'yp-touch-target flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors';
 
           if (data.kind === 'binding_folder') {
             if (!data.fixedPageKey) return null;
             const fpKey = data.fixedPageKey;
+            const groupSubPages =
+              fpKey === 'cover' ||
+              fpKey === 'title_page' ||
+              fpKey === 'back_cover'
+                ? FIXED_SUB_PAGES_BY_GROUP[fpKey]
+                : [];
+            const missingSubPages = groupSubPages.filter(
+              (subKey) => !isFixedSubPageEnabled(book.sections, subKey),
+            );
             return (
               <>
-                <button
-                  type="button"
-                  aria-label="移出本册"
-                  title="移出本册"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemoveFixedPage(fpKey);
-                  }}
-                  className={dangerBtnClass}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                </button>
+                {missingSubPages.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="添加固定页"
+                        title="添加固定页"
+                        className={iconBtnClass}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-44">
+                      {missingSubPages.map((subKey) => (
+                        <DropdownMenuItem
+                          key={subKey}
+                          onClick={() =>
+                            onDispatchCommand({
+                              type: 'add_fixed_sub_page',
+                              subPageKey: subKey,
+                            })
+                          }
+                          className="cursor-pointer gap-2 text-[13px]"
+                        >
+                          <BookOpen
+                            size={14}
+                            className="text-muted-foreground"
+                          />
+                          <span>恢复 {FIXED_SUB_PAGE_LABELS[subKey]}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
@@ -394,6 +506,16 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-40">
+                    {startEditing && (
+                      <DropdownMenuItem
+                        onClick={startEditing}
+                        className="cursor-pointer gap-2 text-[13px]"
+                      >
+                        <Pencil size={14} className="text-muted-foreground" />
+                        <span>重命名</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
                       onClick={() => onRemoveFixedPage(fpKey)}
@@ -411,6 +533,211 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
           if (data.kind === 'volume_folder' && data.volumeId) {
             const vol = volumeById.get(data.volumeId);
             if (!vol) return null;
+            const currentlyInToc = data.inToc !== false;
+            return (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="添加内容"
+                      title="添加内容"
+                      className={iconBtnClass}
+                    >
+                      <Plus size={15} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-44">
+                    <DropdownMenuItem
+                      onClick={() => onOpenAddArticle(vol)}
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <FilePlus size={14} className="text-muted-foreground" />
+                      <span>添加谱文</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => onOpenAddLineage(vol)}
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <GitFork size={14} className="text-muted-foreground" />
+                      <span>添加世系</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onDispatchCommand({
+                          type: 'add_chapter',
+                          volumeId: vol.id,
+                          title: '新建文件夹',
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <FolderPlus size={14} className="text-muted-foreground" />
+                      <span>添加子文件夹</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="更多操作"
+                      title="更多操作"
+                      className={iconBtnClass}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-44">
+                    {startEditing && (
+                      <DropdownMenuItem
+                        onClick={startEditing}
+                        className="cursor-pointer gap-2 text-[13px]"
+                      >
+                        <Pencil size={14} className="text-muted-foreground" />
+                        <span>重命名</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onDispatchCommand({
+                          type: 'update_volume_meta',
+                          volumeId: vol.id,
+                          inToc: !currentlyInToc,
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      {currentlyInToc ? (
+                        <EyeOff size={14} className="text-muted-foreground" />
+                      ) : (
+                        <Eye size={14} className="text-muted-foreground" />
+                      )}
+                      <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() =>
+                        onRequestDeleteNode({
+                          id: vol.id,
+                          title: data.name,
+                          isVolume: true,
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <Trash2 size={14} />
+                      <span>移出本册</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            );
+          }
+
+          if (data.kind === 'chapter_folder' && data.chapterId) {
+            const chapterId = data.chapterId;
+            const entry = chapterById.get(chapterId);
+            const currentlyInToc = data.inToc !== false;
+            return (
+              <>
+                {entry && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="添加内容"
+                        title="添加内容"
+                        className={iconBtnClass}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-40">
+                      <DropdownMenuItem
+                        onClick={() =>
+                          onOpenAddArticle(entry.volume, entry.chapter)
+                        }
+                        className="cursor-pointer gap-2 text-[13px]"
+                      >
+                        <FilePlus size={14} className="text-muted-foreground" />
+                        <span>添加谱文</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => onOpenAddLineage(entry.volume)}
+                        className="cursor-pointer gap-2 text-[13px]"
+                      >
+                        <GitFork size={14} className="text-muted-foreground" />
+                        <span>添加世系</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="更多操作"
+                      title="更多操作"
+                      className={iconBtnClass}
+                    >
+                      <MoreHorizontal size={15} aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-44">
+                    {startEditing && (
+                      <DropdownMenuItem
+                        onClick={startEditing}
+                        className="cursor-pointer gap-2 text-[13px]"
+                      >
+                        <Pencil size={14} className="text-muted-foreground" />
+                        <span>重命名</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onDispatchCommand({
+                          type: 'update_chapter_meta',
+                          chapterId,
+                          inToc: !currentlyInToc,
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      {currentlyInToc ? (
+                        <EyeOff size={14} className="text-muted-foreground" />
+                      ) : (
+                        <Eye size={14} className="text-muted-foreground" />
+                      )}
+                      <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() =>
+                        onRequestDeleteNode({
+                          id: chapterId,
+                          title: data.name,
+                          isChapter: true,
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <Trash2 size={14} />
+                      <span>移除文件夹</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            );
+          }
+
+          if (data.kind === 'fixed_page' && data.fixedPageKey) {
+            const fpKey = data.fixedPageKey;
+            const subPageKey = data.subPageKey;
+            const isIndexPage = fpKey === 'index' && !subPageKey;
+            const currentlyInToc = data.inToc !== false;
             return (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -424,197 +751,130 @@ export const BookSidebarTree: React.FC<BookSidebarTreeProps> = ({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-44">
+                  {startEditing && (
+                    <DropdownMenuItem
+                      onClick={startEditing}
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      <Pencil size={14} className="text-muted-foreground" />
+                      <span>重命名</span>
+                    </DropdownMenuItem>
+                  )}
+                  {isIndexPage && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        onDispatchCommand({
+                          type: 'set_fixed_in_toc',
+                          key: 'binding:index',
+                          inToc: !currentlyInToc,
+                        })
+                      }
+                      className="cursor-pointer gap-2 text-[13px]"
+                    >
+                      {currentlyInToc ? (
+                        <EyeOff size={14} className="text-muted-foreground" />
+                      ) : (
+                        <Eye size={14} className="text-muted-foreground" />
+                      )}
+                      <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    onClick={() => onOpenAddArticle(vol)}
+                    variant="destructive"
+                    onClick={() => {
+                      if (subPageKey) {
+                        onDispatchCommand({
+                          type: 'remove_fixed_sub_page',
+                          subPageKey,
+                        });
+                      } else {
+                        onRemoveFixedPage(fpKey);
+                      }
+                    }}
                     className="cursor-pointer gap-2 text-[13px]"
                   >
-                    <FilePlus size={14} className="text-muted-foreground" />
-                    <span>添加谱文</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => onOpenAddLineage(vol)}
-                    className="cursor-pointer gap-2 text-[13px]"
-                  >
-                    <GitFork size={14} className="text-muted-foreground" />
-                    <span>添加世系</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() =>
-                      onDispatchCommand({
-                        type: 'add_chapter',
-                        volumeId: vol.id,
-                        title: '新建章节',
-                      })
-                    }
-                    className="cursor-pointer gap-2 text-[13px]"
-                  >
-                    <FolderPlus size={14} className="text-muted-foreground" />
-                    <span>添加文件夹</span>
+                    <Trash2 size={14} />
+                    <span>移出本册</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             );
           }
 
-          if (data.kind === 'chapter_folder' && data.chapterId) {
-            const chapterId = data.chapterId;
-            return (
-              <>
-                <button
-                  type="button"
-                  aria-label="移除章节"
-                  title="移除章节"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRequestDeleteNode({
-                      id: chapterId,
-                      title: data.name,
-                      isChapter: true,
-                    });
-                  }}
-                  className={dangerBtnClass}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                </button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="更多操作"
-                      title="更多操作"
-                      className={iconBtnClass}
-                    >
-                      <MoreHorizontal size={15} aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40">
-                    {startEditing && (
-                      <DropdownMenuItem
-                        onClick={startEditing}
-                        className="cursor-pointer gap-2 text-[13px]"
-                      >
-                        <Pencil size={14} className="text-muted-foreground" />
-                        <span>重命名</span>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() =>
-                        onRequestDeleteNode({
-                          id: chapterId,
-                          title: data.name,
-                          isChapter: true,
-                        })
-                      }
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      <Trash2 size={14} />
-                      <span>移除章节</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            );
-          }
-
-          if (data.kind === 'fixed_page' && data.fixedPageKey) {
-            const fpKey = data.fixedPageKey;
-            return (
-              <>
-                <button
-                  type="button"
-                  aria-label="移出本册"
-                  title="移出本册"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemoveFixedPage(fpKey);
-                  }}
-                  className={dangerBtnClass}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                </button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="更多操作"
-                      title="更多操作"
-                      className={iconBtnClass}
-                    >
-                      <MoreHorizontal size={15} aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40">
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() => onRemoveFixedPage(fpKey)}
-                      className="cursor-pointer gap-2 text-[13px]"
-                    >
-                      <Trash2 size={14} />
-                      <span>移出本册</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            );
-          }
-
           if (data.kind === 'content_node' && data.sourceNodeId) {
             const sourceNodeId = data.sourceNodeId;
+            const currentlyInToc = data.inToc !== false;
+            const handleToggleInToc = () => {
+              if (data.leafNodeType === 'canvas_page') {
+                onDispatchCommand({
+                  type: 'update_canvas_page',
+                  nodeId: sourceNodeId,
+                  updates: { inToc: !currentlyInToc },
+                });
+              } else if (data.leafNodeType === 'lineage') {
+                onDispatchCommand({
+                  type: 'update_lineage_ref',
+                  nodeId: sourceNodeId,
+                  updates: { inToc: !currentlyInToc },
+                });
+              } else {
+                onDispatchCommand({
+                  type: 'update_article_ref',
+                  nodeId: sourceNodeId,
+                  updates: { inToc: !currentlyInToc },
+                });
+              }
+            };
             return (
-              <>
-                <button
-                  type="button"
-                  aria-label="移出本册"
-                  title="移出本册"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRequestDeleteNode({
-                      id: sourceNodeId,
-                      title: data.name,
-                    });
-                  }}
-                  className={dangerBtnClass}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                </button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label="更多操作"
-                      title="更多操作"
-                      className={iconBtnClass}
-                    >
-                      <MoreHorizontal size={15} aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40">
-                    {startEditing && (
-                      <DropdownMenuItem
-                        onClick={startEditing}
-                        className="cursor-pointer gap-2 text-[13px]"
-                      >
-                        <Pencil size={14} className="text-muted-foreground" />
-                        <span>重命名</span>
-                      </DropdownMenuItem>
-                    )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="更多操作"
+                    title="更多操作"
+                    className={iconBtnClass}
+                  >
+                    <MoreHorizontal size={15} aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-44">
+                  {startEditing && (
                     <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() =>
-                        onRequestDeleteNode({
-                          id: sourceNodeId,
-                          title: data.name,
-                        })
-                      }
+                      onClick={startEditing}
                       className="cursor-pointer gap-2 text-[13px]"
                     >
-                      <Trash2 size={14} />
-                      <span>移出本册</span>
+                      <Pencil size={14} className="text-muted-foreground" />
+                      <span>重命名</span>
                     </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
+                  )}
+                  <DropdownMenuItem
+                    onClick={handleToggleInToc}
+                    className="cursor-pointer gap-2 text-[13px]"
+                  >
+                    {currentlyInToc ? (
+                      <EyeOff size={14} className="text-muted-foreground" />
+                    ) : (
+                      <Eye size={14} className="text-muted-foreground" />
+                    )}
+                    <span>{currentlyInToc ? '不计入目录' : '计入目录'}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() =>
+                      onRequestDeleteNode({
+                        id: sourceNodeId,
+                        title: data.name,
+                      })
+                    }
+                    className="cursor-pointer gap-2 text-[13px]"
+                  >
+                    <Trash2 size={14} />
+                    <span>移出本册</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             );
           }
 

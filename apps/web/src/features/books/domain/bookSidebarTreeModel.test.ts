@@ -118,8 +118,8 @@ describe('ADR-0209 bookSidebarTreeModel', () => {
     expect(tree.map((n) => n.id)).toEqual([
       'folder:front_cover',
       'folder:title_page',
-      'binding:toc',
       'vol:preface',
+      'binding:toc',
       'vol:body',
       'binding:index',
       'folder:back_cover',
@@ -154,11 +154,24 @@ describe('ADR-0209 bookSidebarTreeModel', () => {
       data: { name: id, kind },
     });
 
-    expect(canBookSidebarItemDrag(asFlat('folder:front_cover', 'binding_folder'))).toBe(false);
-    expect(canBookSidebarItemDrag(asFlat('binding:toc', 'fixed_page'))).toBe(false);
-    expect(canBookSidebarItemDrag(asFlat('vol:preface', 'volume_folder'))).toBe(false);
+    expect(canBookSidebarItemDrag(asFlat('folder:front_cover', 'binding_folder'))).toBe(true);
+    expect(canBookSidebarItemDrag(asFlat('binding:toc', 'fixed_page'))).toBe(true);
+    expect(canBookSidebarItemDrag(asFlat('vol:preface', 'volume_folder'))).toBe(true);
+    expect(
+      canBookSidebarItemDrag({
+        id: 'binding:cover-1',
+        type: 'page',
+        children: [],
+        parentId: 'folder:front_cover',
+        depth: 1,
+        index: 0,
+        data: { name: '封面（封一）', kind: 'fixed_page', fixedPageKey: 'cover', subPageKey: 'cover' },
+      }),
+    ).toBe(false);
     expect(canBookSidebarItemDrag(asFlat('chapter:preface:chap-1', 'chapter_folder'))).toBe(true);
     expect(canBookSidebarItemDrag(asFlat('node:art-1', 'content_node'))).toBe(true);
+    expect(validateBookSidebarParent(asFlat('vol:preface', 'volume_folder'), null)).toBe(true);
+    expect(validateBookSidebarParent(asFlat('vol:preface', 'volume_folder'), 'vol:body')).toBe(false);
 
     expect(validateBookSidebarParent(asFlat('chapter:preface:chap-1', 'chapter_folder'), 'vol:body')).toBe(true);
     expect(validateBookSidebarParent(asFlat('chapter:preface:chap-1', 'chapter_folder'), 'chapter:body:c2')).toBe(false);

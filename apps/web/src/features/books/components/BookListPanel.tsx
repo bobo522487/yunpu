@@ -35,6 +35,8 @@ import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
+import { hasEnabledFixedPage } from '../domain/bookCatalog';
+import type { FixedBookPageKey } from '../types';
 import {
   useBookActions,
   useBooksQuery,
@@ -51,6 +53,13 @@ interface BookModalState {
 }
 
 const EMPTY_BOOKS: BookRecord[] = [];
+const FIXED_PAGE_LABELS: Record<FixedBookPageKey, string> = {
+  cover: '封面',
+  title_page: '扉页',
+  toc: '目录',
+  index: '检索表',
+  back_cover: '封底',
+};
 const SIDEBAR_SPLIT_STORAGE_KEY = 'yunpu.bookSidebarSplitPercent';
 const DEFAULT_SIDEBAR_SPLIT_PERCENT = 58;
 const MIN_SIDEBAR_SPLIT_PERCENT = 25;
@@ -583,8 +592,50 @@ export const BookListPanel: React.FC = () => {
                                 className="cursor-pointer gap-2 text-[13px]"
                               >
                                 <FolderPlus size={14} className="text-muted-foreground" aria-hidden="true" />
-                                <span>新建文件夹（章节）</span>
+                                <span>新建文件夹</span>
                               </DropdownMenuItem>
+                              {(() => {
+                                const missingFixed = (
+                                  [
+                                    'cover',
+                                    'title_page',
+                                    'toc',
+                                    'index',
+                                    'back_cover',
+                                  ] as FixedBookPageKey[]
+                                ).filter(
+                                  (k) => !hasEnabledFixedPage(book.sections, k),
+                                );
+                                if (missingFixed.length === 0) return null;
+                                return (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    {missingFixed.map((fpKey) => (
+                                      <DropdownMenuItem
+                                        key={fpKey}
+                                        onSelect={() => {
+                                          setActiveBookCollapsed(false);
+                                          dispatchBookAction(
+                                            book.id,
+                                            'add_fixed_page',
+                                            fpKey,
+                                          );
+                                        }}
+                                        className="cursor-pointer gap-2 text-[13px]"
+                                      >
+                                        <BookOpen
+                                          size={14}
+                                          className="text-muted-foreground"
+                                          aria-hidden="true"
+                                        />
+                                        <span>
+                                          添加{FIXED_PAGE_LABELS[fpKey]}
+                                        </span>
+                                      </DropdownMenuItem>
+                                    ))}
+                                  </>
+                                );
+                              })()}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         )}

@@ -7,6 +7,7 @@ import type {
   CatalogSectionCode,
   CatalogVolume,
   FixedBookPageKey,
+  FixedBookSubPageKey,
   SystemBookNodeKind,
 } from '../types';
 
@@ -82,12 +83,15 @@ export function resolveTargetVolumeId(
   volumes: CatalogVolume[],
   volumeId?: string,
   sectionCode?: CatalogSectionCode,
-): CatalogSectionCode {
+): string {
   const raw = volumeId ?? sectionCode;
-  if (raw && isCanonicalSectionCode(raw) && volumes.some((v) => v.id === raw)) {
+  if (raw && volumes.some((v) => v.id === raw)) {
     return raw;
   }
-  return 'body';
+  if (volumes.some((v) => v.id === 'body')) {
+    return 'body';
+  }
+  return volumes[0]?.id ?? 'body';
 }
 
 function stripRemovedSystemNodes(items: CatalogNode[]): CatalogNode[] {
@@ -181,6 +185,20 @@ export function normalizeBookCatalogSections(
     lineage: Boolean(sections.lineage?.collapsed),
     appendix: Boolean(sections.appendix?.collapsed),
   };
+
+  if (sections.freeformCatalog && Array.isArray(rawVolumes)) {
+    let changed = false;
+    const cleanedVolumes = rawVolumes.map((vol) => {
+      const cleaned = stripRemovedSystemNodes(vol.items);
+      if (cleaned !== vol.items) {
+        changed = true;
+        return { ...vol, items: cleaned };
+      }
+      return vol;
+    });
+    if (!changed) return sections;
+    return syncLegacyMirror(sections, cleanedVolumes);
+  }
 
   if (rawVolumes && rawVolumes.length > 0) {
     const isAlreadyCanonical =
@@ -500,4 +518,132 @@ export function isBookContainerEmpty(
     resolveEnabledFixedPages(sections).length === 0 &&
     countCatalogItems(sections) === 0
   );
+}
+
+export const FIXED_SUB_PAGES_BY_GROUP: Record<
+  'cover' | 'title_page' | 'back_cover',
+  readonly FixedBookSubPageKey[]
+> = {
+  cover: ['cover', 'cover_inside'],
+  title_page: ['title_page', 'copyright'],
+  back_cover: ['back_cover_inside', 'back_cover'],
+};
+
+export const FIXED_SUB_PAGE_GROUP_MAP: Record<
+  FixedBookSubPageKey,
+  'cover' | 'title_page' | 'back_cover'
+> = {
+  cover: 'cover',
+  cover_inside: 'cover',
+  title_page: 'title_page',
+  copyright: 'title_page',
+  back_cover_inside: 'back_cover',
+  back_cover: 'back_cover',
+};
+
+export const FIXED_SUB_PAGE_LABELS: Record<FixedBookSubPageKey, string> = {
+  cover: '封面（封一）',
+  cover_inside: '内页（封二）',
+  title_page: '扉页（正面）',
+  copyright: '扉页（反面）',
+  back_cover_inside: '内页（封三）',
+  back_cover: '封底（封四）',
+};
+
+export function resolveVolumeInToc(vol: Pick<CatalogVolume, 'id' | 'inToc'>): boolean {
+  if (typeof vol.inToc === 'boolean') return vol.inToc;
+  return vol.id !== 'preface';
+}
+
+export function resolveFixedLabel(
+  sections: BookCatalogSections | undefined,
+  key: string,
+  fallback: string,
+): string {
+  const custom = sections?.fixedLabels?.[key]?.trim();
+  return custom || fallback;
+}
+
+export function resolveFixedInToc(
+  sections: BookCatalogSections | undefined,
+  key: string,
+  fallback: boolean,
+): boolean {
+  const custom = sections?.fixedInToc?.[key];
+  return typeof custom === 'boolean' ? custom : fallback;
+}
+
+export function resolveDisabledFixedSubPages(
+  sections: BookCatalogSections | undefined,
+): Set<FixedBookSubPageKey> {
+  return new Set(sections?.disabledFixedSubPages ?? []);
+}
+
+export function isFixedSubPageEnabled(
+  sections: BookCatalogSections | undefined,
+  subPageKey: FixedBookSubPageKey,
+): boolean {
+  const groupKey = FIXED_SUB_PAGE_GROUP_MAP[subPageKey];
+  if (!hasEnabledFixedPage(sections, groupKey)) return false;
+  return !resolveDisabledFixedSubPages(sections).has(subPageKey);
+}
+
+/**
+ * 解析顶层目录树节点有序 ID 清单（ADR-0236）：
+ * - 缺省 `topLevelOrder` 时按默认九段模板派生：`folder:front_cover` → `folder:title_page` → `vol:preface` → `binding:toc` → 其余 `vol:*`（`lineage` 前插 `binding:index`）→ `folder:back_cover`；
+ * - 显式提供 `topLevelOrder` 时优先保留用户排序，并将新增节点安全补入（置于 `folder:back_cover` 之前）且过滤已删节点。
+ */
+export function resolveTopLevelCatalogOrder(
+  sections: BookCatalogSections,
+): string[] {
+  const normalized = normalizeBookCatalogSections(sections);
+  const volumes = normalized.volumes ?? [];
+  const enabledFixed = new Set(resolveEnabledFixedPages(normalized));
+
+  const canonical: string[] = [];
+  if (enabledFixed.has('cover')) canonical.push('folder:front_cover');
+  if (enabledFixed.has('title_page')) canonical.push('folder:title_page');
+
+  const hasPreface = volumes.some((v) => v.id === 'preface');
+  if (hasPreface) canonical.push('vol:preface');
+  if (enabledFixed.has('toc')) canonical.push('binding:toc');
+
+  let indexInserted = false;
+  for (const vol of volumes) {
+    if (vol.id === 'preface') continue;
+    if (vol.id === 'lineage' && enabledFixed.has('index') && !indexInserted) {
+      canonical.push('binding:index');
+      indexInserted = true;
+    }
+    canonical.push(`vol:${vol.id}`);
+  }
+  if (enabledFixed.has('index') && !indexInserted) {
+    canonical.push('binding:index');
+  }
+  if (enabledFixed.has('back_cover')) canonical.push('folder:back_cover');
+
+  const savedOrder = normalized.topLevelOrder;
+  if (!savedOrder || savedOrder.length === 0) {
+    return canonical;
+  }
+
+  const validSet = new Set(canonical);
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const id of savedOrder) {
+    if (validSet.has(id) && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(id);
+    }
+  }
+  const missing = canonical.filter((id) => !seen.has(id));
+  if (missing.length > 0) {
+    const backIdx = ordered.indexOf('folder:back_cover');
+    if (backIdx >= 0) {
+      ordered.splice(backIdx, 0, ...missing);
+    } else {
+      ordered.push(...missing);
+    }
+  }
+  return ordered;
 }

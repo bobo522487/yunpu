@@ -12,15 +12,21 @@ import type {
   CatalogSystemNode,
   CatalogVolume,
   FixedBookPageKey,
+  FixedBookSubPageKey,
 } from '../types';
 import {
   type BookCatalogSections,
   getCatalogVolumes,
   getVolumeItems,
   ALL_FIXED_BOOK_PAGE_KEYS,
+  FIXED_SUB_PAGES_BY_GROUP,
+  FIXED_SUB_PAGE_GROUP_MAP,
   normalizeBookCatalogSections,
+  resolveDisabledFixedSubPages,
   resolveEnabledFixedPages,
   resolveTargetVolumeId,
+  resolveTopLevelCatalogOrder,
+  resolveVolumeInToc,
   syncLegacyMirror,
 } from './bookCatalogNormalize';
 
@@ -44,6 +50,24 @@ function mapVolumeItems(
     ...vol,
     items: fn(vol.items, vol),
   }));
+}
+
+function applyLeafInToc(leaf: CatalogLeafNode, inToc: boolean): CatalogLeafNode {
+  if (leaf.nodeType === 'lineage') {
+    return {
+      ...leaf,
+      diaoxianConfig: leaf.diaoxianConfig
+        ? { ...leaf.diaoxianConfig, inToc }
+        : leaf.diaoxianConfig,
+      shixiConfig: leaf.shixiConfig
+        ? { ...leaf.shixiConfig, inToc }
+        : leaf.shixiConfig,
+      indexConfig: leaf.indexConfig
+        ? { ...leaf.indexConfig, inToc }
+        : leaf.indexConfig,
+    };
+  }
+  return { ...leaf, inToc };
 }
 
 function mapSectionLeafNodes(
@@ -231,6 +255,15 @@ export type BookCatalogCommand =
     }
   | { type: 'add_fixed_page'; pageKey: FixedBookPageKey }
   | { type: 'remove_fixed_page'; pageKey: FixedBookPageKey }
+  | { type: 'add_fixed_sub_page'; subPageKey: FixedBookSubPageKey }
+  | { type: 'remove_fixed_sub_page'; subPageKey: FixedBookSubPageKey }
+  | { type: 'rename_fixed_node'; key: string; label: string }
+  | { type: 'set_fixed_in_toc'; key: string; inToc: boolean }
+  | { type: 'add_volume'; title: string; inToc?: boolean }
+  | { type: 'rename_volume'; volumeId: string; title: string }
+  | { type: 'update_volume_meta'; volumeId: string; inToc?: boolean }
+  | { type: 'remove_volume'; volumeId: string }
+  | { type: 'reorder_top_level'; orderedIds: string[] }
   | { type: 'remove_node'; nodeId: string };
 
 export interface BookCatalogCommandResult {
@@ -250,15 +283,28 @@ export function applyBookCatalogCommand(
   switch (command.type) {
     case 'add_fixed_page': {
       const current = resolveEnabledFixedPages(sections);
-      if (current.includes(command.pageKey)) {
+      const groupSubs =
+        command.pageKey === 'cover' ||
+        command.pageKey === 'title_page' ||
+        command.pageKey === 'back_cover'
+          ? FIXED_SUB_PAGES_BY_GROUP[command.pageKey]
+          : [];
+      const disabled = resolveDisabledFixedSubPages(sections);
+      let subCleared = false;
+      for (const sub of groupSubs) {
+        if (disabled.delete(sub)) subCleared = true;
+      }
+      if (current.includes(command.pageKey) && !subCleared) {
         return { sections, changed: false };
       }
       const nextSet = new Set<FixedBookPageKey>([...current, command.pageKey]);
       const next = ALL_FIXED_BOOK_PAGE_KEYS.filter((k) => nextSet.has(k));
+      const nextDisabled = Array.from(disabled);
       return {
         sections: {
           ...sections,
           enabledFixedPages: next,
+          disabledFixedSubPages: nextDisabled.length > 0 ? nextDisabled : undefined,
         },
         changed: true,
       };
@@ -270,11 +316,264 @@ export function applyBookCatalogCommand(
         return { sections, changed: false };
       }
       const next = current.filter((k) => k !== command.pageKey);
+      const groupSubs =
+        command.pageKey === 'cover' ||
+        command.pageKey === 'title_page' ||
+        command.pageKey === 'back_cover'
+          ? FIXED_SUB_PAGES_BY_GROUP[command.pageKey]
+          : [];
+      const disabled = resolveDisabledFixedSubPages(sections);
+      for (const sub of groupSubs) disabled.delete(sub);
+      const nextDisabled = Array.from(disabled);
+      const topId =
+        command.pageKey === 'cover'
+          ? 'folder:front_cover'
+          : command.pageKey === 'title_page'
+            ? 'folder:title_page'
+            : command.pageKey === 'back_cover'
+              ? 'folder:back_cover'
+              : `binding:${command.pageKey}`;
+      const nextTopOrder = sections.topLevelOrder?.filter((id) => id !== topId);
       return {
         sections: {
           ...sections,
           enabledFixedPages: next,
+          disabledFixedSubPages: nextDisabled.length > 0 ? nextDisabled : undefined,
+          ...(nextTopOrder ? { topLevelOrder: nextTopOrder } : {}),
         },
+        changed: true,
+      };
+    }
+
+    case 'add_fixed_sub_page': {
+      const groupKey = FIXED_SUB_PAGE_GROUP_MAP[command.subPageKey];
+      const current = resolveEnabledFixedPages(sections);
+      const disabled = resolveDisabledFixedSubPages(sections);
+      const wasDisabled = disabled.delete(command.subPageKey);
+      const groupAlreadyEnabled = current.includes(groupKey);
+      if (groupAlreadyEnabled && !wasDisabled) {
+        return { sections, changed: false };
+      }
+      const nextSet = new Set<FixedBookPageKey>([...current, groupKey]);
+      const nextEnabled = ALL_FIXED_BOOK_PAGE_KEYS.filter((k) => nextSet.has(k));
+      // 若父组此前整体未启用，仅启用目标子面，另一面置入 disabled
+      if (!groupAlreadyEnabled) {
+        for (const sibling of FIXED_SUB_PAGES_BY_GROUP[groupKey]) {
+          if (sibling !== command.subPageKey) disabled.add(sibling);
+        }
+      }
+      const nextDisabled = Array.from(disabled);
+      return {
+        sections: {
+          ...sections,
+          freeformCatalog: true,
+          enabledFixedPages: nextEnabled,
+          disabledFixedSubPages: nextDisabled.length > 0 ? nextDisabled : undefined,
+        },
+        changed: true,
+      };
+    }
+
+    case 'remove_fixed_sub_page': {
+      const groupKey = FIXED_SUB_PAGE_GROUP_MAP[command.subPageKey];
+      const current = resolveEnabledFixedPages(sections);
+      if (!current.includes(groupKey)) {
+        return { sections, changed: false };
+      }
+      const disabled = resolveDisabledFixedSubPages(sections);
+      if (disabled.has(command.subPageKey)) {
+        return { sections, changed: false };
+      }
+      disabled.add(command.subPageKey);
+      const groupSubs = FIXED_SUB_PAGES_BY_GROUP[groupKey];
+      const allGroupDisabled = groupSubs.every((sub) => disabled.has(sub));
+      if (allGroupDisabled) {
+        for (const sub of groupSubs) disabled.delete(sub);
+        const nextEnabled = current.filter((k) => k !== groupKey);
+        const nextDisabled = Array.from(disabled);
+        return {
+          sections: {
+            ...sections,
+            freeformCatalog: true,
+            enabledFixedPages: nextEnabled,
+            disabledFixedSubPages: nextDisabled.length > 0 ? nextDisabled : undefined,
+          },
+          changed: true,
+        };
+      }
+      return {
+        sections: {
+          ...sections,
+          freeformCatalog: true,
+          disabledFixedSubPages: Array.from(disabled),
+        },
+        changed: true,
+      };
+    }
+
+    case 'rename_fixed_node': {
+      const trimmed = command.label.trim();
+      if (!trimmed) return { sections, changed: false };
+      return {
+        sections: {
+          ...sections,
+          freeformCatalog: true,
+          fixedLabels: {
+            ...(sections.fixedLabels ?? {}),
+            [command.key]: trimmed,
+          },
+        },
+        changed: true,
+      };
+    }
+
+    case 'set_fixed_in_toc': {
+      return {
+        sections: {
+          ...sections,
+          freeformCatalog: true,
+          fixedInToc: {
+            ...(sections.fixedInToc ?? {}),
+            [command.key]: command.inToc,
+          },
+        },
+        changed: true,
+      };
+    }
+
+    case 'add_volume': {
+      const title = command.title.trim() || '新建文件夹';
+      const newVol: CatalogVolume = {
+        id: createEntityId('vol'),
+        title,
+        collapsed: false,
+        inToc: command.inToc ?? true,
+        items: [],
+      };
+      const nextVolumes = [...volumes, newVol];
+      const baseOrder = resolveTopLevelCatalogOrder(sections);
+      const newTopId = `vol:${newVol.id}`;
+      const backIdx = baseOrder.indexOf('folder:back_cover');
+      const nextOrder = [...baseOrder];
+      if (backIdx >= 0) {
+        nextOrder.splice(backIdx, 0, newTopId);
+      } else {
+        nextOrder.push(newTopId);
+      }
+      return {
+        sections: syncLegacyMirror(
+          {
+            ...sections,
+            freeformCatalog: true,
+            topLevelOrder: nextOrder,
+          },
+          nextVolumes,
+        ),
+        changed: true,
+      };
+    }
+
+    case 'rename_volume': {
+      const trimmed = command.title.trim();
+      if (!trimmed) return { sections, changed: false };
+      let renamed = false;
+      const nextVolumes = volumes.map((vol) => {
+        if (vol.id !== command.volumeId) return vol;
+        if (vol.title === trimmed) return vol;
+        renamed = true;
+        return { ...vol, title: trimmed };
+      });
+      if (!renamed) return { sections, changed: false };
+      return {
+        sections: syncLegacyMirror(
+          { ...sections, freeformCatalog: true },
+          nextVolumes,
+        ),
+        changed: true,
+      };
+    }
+
+    case 'update_volume_meta': {
+      let updated = false;
+      const nextVolumes = volumes.map((vol) => {
+        if (vol.id !== command.volumeId) return vol;
+        updated = true;
+        if (command.inToc === undefined) return vol;
+        const nextInToc = command.inToc;
+        const nextItems = vol.items.map((item) =>
+          item.nodeType === 'chapter'
+            ? {
+                ...item,
+                inToc: nextInToc,
+                children: item.children.map((c) => applyLeafInToc(c, nextInToc)),
+              }
+            : applyLeafInToc(item, nextInToc),
+        );
+        return {
+          ...vol,
+          inToc: nextInToc,
+          items: nextItems,
+        };
+      });
+      if (!updated) return { sections, changed: false };
+      return {
+        sections: syncLegacyMirror(
+          { ...sections, freeformCatalog: true },
+          nextVolumes,
+        ),
+        changed: true,
+      };
+    }
+
+    case 'remove_volume': {
+      const nextVolumes = volumes.filter((v) => v.id !== command.volumeId);
+      if (nextVolumes.length === volumes.length) {
+        return { sections, changed: false };
+      }
+      const nextOrder = resolveTopLevelCatalogOrder(sections).filter(
+        (id) => id !== `vol:${command.volumeId}`,
+      );
+      return {
+        sections: syncLegacyMirror(
+          {
+            ...sections,
+            freeformCatalog: true,
+            topLevelOrder: nextOrder,
+          },
+          nextVolumes,
+        ),
+        changed: true,
+      };
+    }
+
+    case 'reorder_top_level': {
+      const volById = new Map(volumes.map((v) => [v.id, v]));
+      const nextVolumes: CatalogVolume[] = [];
+      const seenVolIds = new Set<string>();
+      for (const id of command.orderedIds) {
+        if (id.startsWith('vol:')) {
+          const vId = id.slice('vol:'.length);
+          const vol = volById.get(vId);
+          if (vol && !seenVolIds.has(vId)) {
+            seenVolIds.add(vId);
+            nextVolumes.push(vol);
+          }
+        }
+      }
+      for (const vol of volumes) {
+        if (!seenVolIds.has(vol.id)) {
+          nextVolumes.push(vol);
+        }
+      }
+      return {
+        sections: syncLegacyMirror(
+          {
+            ...sections,
+            freeformCatalog: true,
+            topLevelOrder: command.orderedIds,
+          },
+          nextVolumes,
+        ),
         changed: true,
       };
     }
@@ -338,7 +637,10 @@ export function applyBookCatalogCommand(
         nodeType: 'chapter',
         title: command.title.trim() || '新建章节',
         collapsed: false,
-        inToc: targetId !== 'preface',
+        inToc: (() => {
+          const parentVol = volumes.find((v) => v.id === targetId);
+          return parentVol ? resolveVolumeInToc(parentVol) : targetId !== 'preface';
+        })(),
         children: [],
       };
       return {
@@ -374,7 +676,12 @@ export function applyBookCatalogCommand(
               ? {
                   ...item,
                   ...(command.inToc !== undefined
-                    ? { inToc: command.inToc }
+                    ? {
+                        inToc: command.inToc,
+                        children: item.children.map((c) =>
+                          applyLeafInToc(c, command.inToc as boolean),
+                        ),
+                      }
                     : {}),
                   ...(command.pageBreakBefore !== undefined
                     ? { pageBreakBefore: command.pageBreakBefore }

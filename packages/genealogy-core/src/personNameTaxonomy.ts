@@ -40,14 +40,14 @@ export const PERSON_NAME_KIND_SPECS: ReadonlyArray<PersonNameKindSpec> = [
   },
   {
     kind: "common",
-    label: "常用名",
-    aliases: ["常用名（身份证名）", "身份证名"],
+    label: "又名",
+    aliases: ["常用名", "又名（身份证名）", "常用名（身份证名）", "身份证名"],
     bioSlot: "header",
   },
   {
     kind: "aka",
     label: "别名",
-    aliases: ["别名（乳名、学名等）", "别称", "又名"],
+    aliases: ["别名（乳名、学名等）", "别称"],
     bioSlot: "other",
   },
   {
@@ -159,7 +159,7 @@ export interface ResolvedPersonNameSemantics {
 }
 
 const TEMPLE_LABELS: ReadonlySet<string> = new Set(["庙号", "尊号"]);
-const COMMON_PREFIX_RE = /^常用名[：:]?/;
+const COMMON_PREFIX_RE = /^(?:又名|常用名)[：:]?/;
 const EXTRA_NAME_PREFIX_RE = /^(?:曾用名|乳名|谱名|别名|又名)[：:]?/;
 const POSTHUMOUS_PREFIX_RE = /^谥号?/;
 
@@ -219,7 +219,7 @@ export function resolvePersonNameSemantics(item: {
   if (kind === "common") {
     return {
       kind,
-      displayType: displayType || "常用名",
+      displayType: displayType || "又名",
       fullName,
       bioSlot: "header",
       strippedValue: fullName.replace(COMMON_PREFIX_RE, "").trim() || fullName,

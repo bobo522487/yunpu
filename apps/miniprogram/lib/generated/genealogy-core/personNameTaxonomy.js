@@ -17,14 +17,14 @@ exports.PERSON_NAME_KIND_SPECS = [
     },
     {
         kind: "common",
-        label: "常用名",
-        aliases: ["常用名（身份证名）", "身份证名"],
+        label: "又名",
+        aliases: ["常用名", "又名（身份证名）", "常用名（身份证名）", "身份证名"],
         bioSlot: "header",
     },
     {
         kind: "aka",
         label: "别名",
-        aliases: ["别名（乳名、学名等）", "别称", "又名"],
+        aliases: ["别名（乳名、学名等）", "别称"],
         bioSlot: "other",
     },
     {
@@ -110,7 +110,7 @@ function resolvePersonNameLabel(kind, label) {
     return (_a = spec === null || spec === void 0 ? void 0 : spec.label) !== null && _a !== void 0 ? _a : "其他";
 }
 const TEMPLE_LABELS = new Set(["庙号", "尊号"]);
-const COMMON_PREFIX_RE = /^常用名[：:]?/;
+const COMMON_PREFIX_RE = /^(?:又名|常用名)[：:]?/;
 const EXTRA_NAME_PREFIX_RE = /^(?:曾用名|乳名|谱名|别名|又名)[：:]?/;
 const POSTHUMOUS_PREFIX_RE = /^谥号?/;
 /**
@@ -161,7 +161,7 @@ function resolvePersonNameSemantics(item) {
     if (kind === "common") {
         return {
             kind,
-            displayType: displayType || "常用名",
+            displayType: displayType || "又名",
             fullName,
             bioSlot: "header",
             strippedValue: fullName.replace(COMMON_PREFIX_RE, "").trim() || fullName,

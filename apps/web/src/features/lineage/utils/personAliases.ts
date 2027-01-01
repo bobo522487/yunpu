@@ -11,7 +11,7 @@ export const ALIAS_TYPE_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: '', label: '未指定' },
-  { value: '常用名', label: '常用名' },
+  { value: '又名', label: '又名' },
   { value: '别名', label: '别名' },
   { value: '字', label: '字' },
   { value: '号', label: '号' },
@@ -27,14 +27,6 @@ export const CUSTOM_ALIAS_LABEL_PRESETS = [
   '闺名',
   '法号',
 ] as const;
-
-/** 仅名姓完整称谓需要「姓氏」输入框，字/号/头衔/谥号/其他默认单行全宽录入 */
-export const SURNAME_ELIGIBLE_ALIAS_TYPES = new Set<string>([
-  '常用名',
-  '别名',
-  '曾用名',
-  '谱名',
-]);
 
 export function aliasTypeToPersonNameKind(type?: string): PersonNameKind {
   return resolvePersonNameKind(type) as PersonNameKind;

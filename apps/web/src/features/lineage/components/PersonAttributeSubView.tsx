@@ -12,7 +12,7 @@ import type { PersonAliasRecord } from '../types';
 import {
   ALIAS_TYPE_OPTIONS,
   CUSTOM_ALIAS_LABEL_PRESETS,
-  SURNAME_ELIGIBLE_ALIAS_TYPES,
+  formatAliasItemDisplayName,
   type AliasEditContext,
 } from '../utils/personAliases';
 import type { AttributeModalContext } from '../domain/personDetailSubView';
@@ -67,18 +67,33 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
   const attrValueInputRef = useRef<HTMLInputElement>(null);
 
   const aliasCustomTypeInputId = useId();
-  const aliasSurnameInputId = useId();
   const aliasGivenNameInputId = useId();
   const aliasGivenNameInputRef = useRef<HTMLInputElement>(null);
 
-  const [selectedKind, setSelectedKind] = useState<BasicInfoTileValue | ''>('');
-  const [attrLabel, setAttrLabel] = useState('');
-  const [attrValue, setAttrValue] = useState('');
+  const [selectedKind, setSelectedKind] = useState<BasicInfoTileValue | ''>(
+    () =>
+      context.mode === 'edit_attribute'
+        ? context.attribute.kind
+        : context.mode === 'create_alias' || context.mode === 'edit_alias'
+          ? 'alias'
+          : '',
+  );
+  const [attrLabel, setAttrLabel] = useState(() =>
+    context.mode === 'edit_attribute' ? (context.attribute.label ?? '') : '',
+  );
+  const [attrValue, setAttrValue] = useState(() =>
+    context.mode === 'edit_attribute'
+      ? (context.attribute.valuePlain ?? '')
+      : '',
+  );
 
-  const [aliasType, setAliasType] = useState('常用名');
+  const [aliasType, setAliasType] = useState('又名');
   const [aliasCustomType, setAliasCustomType] = useState('');
-  const [aliasSurname, setAliasSurname] = useState('');
-  const [aliasName, setAliasName] = useState('');
+  const [aliasName, setAliasName] = useState(() =>
+    context.mode === 'edit_alias'
+      ? formatAliasItemDisplayName(context.alias)
+      : '',
+  );
 
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -101,9 +116,8 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
     setSelectedKind('');
     setAttrLabel('');
     setAttrValue('');
-    setAliasType('常用名');
+    setAliasType('又名');
     setAliasCustomType('');
-    setAliasSurname('');
     setAliasName('');
 
     if (context.mode === 'edit_attribute') {
@@ -116,13 +130,14 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
       });
     } else if (context.mode === 'create_alias') {
       setSelectedKind('alias');
-      setAliasType('常用名');
+      setAliasType('又名');
       requestAnimationFrame(() => {
         aliasGivenNameInputRef.current?.focus();
       });
     } else if (context.mode === 'edit_alias') {
       const a = context.alias;
-      const rawType = a.type?.trim() || '其他';
+      const trimmedType = a.type?.trim() || '';
+      const rawType = trimmedType === '常用名' ? '又名' : trimmedType || '其他';
       setSelectedKind('alias');
       if (STANDARD_ALIAS_TYPE_SET.has(rawType)) {
         setAliasType(rawType);
@@ -131,8 +146,7 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
         setAliasType('其他');
         setAliasCustomType(rawType);
       }
-      setAliasSurname(a.surname || '');
-      setAliasName(a.name || '');
+      setAliasName(formatAliasItemDisplayName(a));
       requestAnimationFrame(() => {
         aliasGivenNameInputRef.current?.focus();
       });
@@ -157,7 +171,7 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
   const canSubmit = (() => {
     if (saving || !selectedKind) return false;
     if (isAliasSelected) {
-      return Boolean(aliasName.trim() || aliasSurname.trim());
+      return Boolean(aliasName.trim());
     }
     if (!attrKind) return false;
     if (isCustomAttr && !trimmedAttrLabel) return false;
@@ -193,10 +207,6 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
     try {
       if (isAliasSelected) {
         const cleanName = aliasName.trim();
-        const showSurnameField =
-          SURNAME_ELIGIBLE_ALIAS_TYPES.has(aliasType) ||
-          aliasSurname.trim().length > 0;
-        const cleanSurname = showSurnameField ? aliasSurname.trim() : '';
         const cleanType =
           aliasType === '其他'
             ? aliasCustomType.trim() || '其他'
@@ -205,7 +215,7 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
         const initialAlias: PersonAliasRecord =
           context.mode === 'edit_alias'
             ? context.alias
-            : { id: createEntityId('alias'), type: '', surname: '', name: '' };
+            : { id: createEntityId('alias'), type: '', name: '' };
 
         const aliasCtx: AliasEditContext =
           context.mode === 'edit_alias'
@@ -215,8 +225,7 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
         const nextAlias: PersonAliasRecord = {
           id: initialAlias.id,
           ...(cleanType ? { type: cleanType } : {}),
-          ...(cleanSurname ? { surname: cleanSurname } : {}),
-          name: cleanName || cleanSurname,
+          name: cleanName,
         };
 
         const ok = await onSaveAlias(aliasCtx, nextAlias);
@@ -429,23 +438,6 @@ export const PersonAttributeSubView: React.FC<PersonAttributeSubViewProps> = ({
             />
           </div>
 
-          {(SURNAME_ELIGIBLE_ALIAS_TYPES.has(aliasType) ||
-            aliasSurname.trim().length > 0) && (
-            <div>
-              <label htmlFor={aliasSurnameInputId} className={labelClass}>
-                姓氏
-              </label>
-              <input
-                id={aliasSurnameInputId}
-                type="text"
-                autoComplete="off"
-                maxLength={256}
-                value={aliasSurname}
-                onChange={(e) => setAliasSurname(e.target.value)}
-                className={INSPECTOR_INPUT_CLASS}
-              />
-            </div>
-          )}
         </div>
       )}
 

@@ -308,7 +308,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
         <div className='relative flex min-w-0 flex-1 flex-col overflow-hidden'>
           {/* 仅当页面未挂载内嵌 48px 顶栏（WorkspaceFrame / BookWorkspaceTopBar）时，才在左上角降级浮出展开按钮 */}
           {hasBusinessSidebar && !isSidebarOpen && embeddedHeaderCount === 0 && (
-            <div className='absolute top-2.5 left-2.5 z-30 print:hidden'>
+            <div className='absolute top-2.5 left-2.5 z-40 print:hidden'>
               {renderToggleButton(true)}
             </div>
           )}

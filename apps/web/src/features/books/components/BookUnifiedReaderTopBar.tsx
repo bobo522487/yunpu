@@ -15,12 +15,15 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
+import { useEmbeddedSidebarToggle } from '@/components/layout/project-shell-context';
 import type { BookLayoutSpecSummary } from '../domain/bookReaderSearch';
 
 export interface BookUnifiedReaderTopBarProps {
   title: string;
   specSummary: BookLayoutSpecSummary;
   readOnlyViewer?: boolean;
+  /** 嵌入 ProjectShellLayout 主工作区时，在顶栏左侧挂载与左侧「收起业务侧栏」成对的「展开业务侧栏」按钮 */
+  embedded?: boolean;
   /** 嵌入成书工作台右栏时的精简顶栏模式（隐藏与主顶栏重复的下载/打印按钮） */
   compactWorkbench?: boolean;
   /** 分屏工作台下点击「收起预览」图标按钮的回调 */
@@ -68,6 +71,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   title,
   specSummary,
   readOnlyViewer = false,
+  embedded = false,
   compactWorkbench = false,
   onCollapsePreview,
   sidebarOpen,
@@ -98,6 +102,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   onToggleFullscreen,
   onOpenProperties,
 }) => {
+  const sidebarToggle = useEmbeddedSidebarToggle(embedded && !compactWorkbench);
   const [pageDraft, setPageDraft] = useState(String(currentPageNumber));
   const [zoomDraft, setZoomDraft] = useState(`${zoomPct}%`);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -152,11 +157,12 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   return (
     <header
       data-testid="unified-reader-topbar"
-      className={`relative z-30 ${compactWorkbench ? 'h-10 px-2.5' : 'h-14 px-2.5 sm:px-3'} bg-card/95 backdrop-blur-xs text-foreground border-b border-border/80 flex items-center justify-between gap-1.5 shrink-0 select-none`}
+      className={`relative z-30 ${compactWorkbench ? 'h-10 px-2.5' : embedded ? 'h-12 px-3' : 'h-14 px-2.5 sm:px-3'} bg-card/95 backdrop-blur-xs text-foreground border-b border-border/80 flex items-center justify-between gap-1.5 shrink-0 select-none`}
     >
       {/* Left: 独立阅读器显示侧边栏/标题/版式规格；分屏精简态仅保留页码跳页 */}
       {!compactWorkbench && (
-      <div className="flex items-center gap-1 min-w-0 flex-1">
+      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        {sidebarToggle}
 
         <button
           type="button"

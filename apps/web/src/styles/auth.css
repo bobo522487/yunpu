@@ -92,7 +92,7 @@
   box-shadow: oklch(1 0 0 / 0.2) 0 0 0 1px inset;
 }
 
-/* 迷你应用预览窗口 */
+/* 迷你应用预览窗口（承载真实界面截图，ADR-0226） */
 .yp-auth-window {
   box-shadow:
     oklch(0 0 0 / 0.08) 0 0 0 1px,
@@ -104,20 +104,6 @@
   box-shadow:
     oklch(1 0 0 / 0.1) 0 0 0 1px,
     oklch(0 0 0 / 0.6) 0 24px 48px -16px;
-}
-
-/* 预览场景淡入 */
-.yp-auth-scene {
-  animation: yp-auth-scene-in 220ms ease-out both;
-}
-
-@keyframes yp-auth-scene-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 /* 右侧表单侧 */

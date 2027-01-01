@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { needsManualRankReorder } from '@yunpu/shared';
 import {
-  Camera,
-  ZoomIn,
   ChevronRight,
   Lock,
   MoreVertical,
@@ -28,7 +26,6 @@ import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
 import { resolveEventDisplayTitle } from '../utils/personEvents';
 import { ChildrenRankModal } from './ChildrenRankModal';
 import { PersonAttributeSubView } from './PersonAttributeSubView';
-import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import { PersonBasicInfoSection } from './PersonBasicInfoSection';
 import { PersonEventSubView } from './PersonEventSubView';
 import { PersonEventsSection } from './PersonEventsSection';
@@ -206,7 +203,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   if (!person) return null;
 
-  const { gender, avatarUrl, lifespanText, generation } = header;
+  const { avatarUrl, lifespanText, generation } = header;
   const topErrorMessage = mutationError || personDetail.actionError;
   const isSelfBound = Boolean(selfBinding?.isSelfBound);
   const hasMoreMenuActions = !readOnly || Boolean(onAdminBindMember);
@@ -462,148 +459,82 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
         ) : (
           <>
-            {/* 顶部无标题身份摘要块（NocoDB 同款单条 1px 底部分割线） */}
+            {/* 顶部紧凑标签与生卒行（去除重复姓名与圆形头像，ADR-0237） */}
             <div
               data-testid="person-identity-summary"
-              className="p-3 border-b border-[#E7E7E9] dark:border-border"
+              className="px-3 py-2 border-b border-[#E7E7E9] dark:border-border flex items-center justify-between gap-x-2 gap-y-1.5 flex-wrap"
             >
-              <div className="flex items-center gap-3">
-                {avatarUrl ? (
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    data-testid="person-avatar-preview-trigger"
-                    onClick={() => setPortraitLightboxPersonId(person.id)}
-                    aria-label={`放大预览${header.displayName}的头像`}
-                    title="点击放大预览"
-                    className="group relative rounded-full shrink-0 cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                {generation !== null && (
+                  <span
+                    data-testid="header-generation-badge"
+                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F3F4F6] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground leading-none tabular-nums shrink-0"
                   >
-                    <PersonAvatarPortrait
-                      avatarUrl={avatarUrl}
-                      displayName={header.displayName}
-                      gender={gender}
-                      sizeClass="w-12 h-12"
-                      textClass="text-[16px]"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/30 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
-                    >
-                      <ZoomIn size={15} />
-                    </span>
-                  </button>
-                ) : readOnly ? (
-                  <div className="relative rounded-full shrink-0">
-                    <PersonAvatarPortrait
-                      avatarUrl={avatarUrl}
-                      displayName={header.displayName}
-                      gender={gender}
-                      sizeClass="w-12 h-12"
-                      textClass="text-[16px]"
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    data-testid="person-avatar-upload-trigger"
-                    onClick={() => portrait.setOpen(true)}
-                    aria-label="上传头像"
-                    title="上传头像"
-                    className="group relative rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <PersonAvatarPortrait
-                      avatarUrl={avatarUrl}
-                      displayName={header.displayName}
-                      gender={gender}
-                      sizeClass="w-12 h-12"
-                      textClass="text-[16px]"
-                    />
-                    <span className="absolute -bottom-0.5 -right-0.5 w-[18px] h-[18px] rounded-full bg-white dark:bg-card border border-[#E7E7E9] dark:border-border text-[#6A7184] group-hover:text-primary flex items-center justify-center transition-colors">
-                      <Camera size={10} aria-hidden="true" />
-                    </span>
-                  </button>
+                    {generation}世
+                  </span>
                 )}
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span className="text-[14px] font-semibold text-[#1F293A] dark:text-foreground truncate">
-                      {header.displayName}
-                    </span>
-                    {generation !== null && (
-                      <span
-                        data-testid="header-generation-badge"
-                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F3F4F6] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground leading-none tabular-nums shrink-0"
-                      >
-                        {generation}世
-                      </span>
-                    )}
-                    {header.rankBadge && (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F3F4F6] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground leading-none shrink-0">
-                        {header.rankBadge}
-                      </span>
-                    )}
-                    {isSelfBound ? (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
-                        我
-                      </span>
-                    ) : selfBinding?.kinshipTitle ? (
-                      <span
-                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium leading-none shrink-0"
-                        title={`相对于我的亲属称谓：${selfBinding.kinshipTitle}`}
-                      >
-                        {selfBinding.kinshipTitle}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-1 flex items-center gap-2 flex-wrap">
-                    <span className="text-[12px] text-[#6A7184] dark:text-muted-foreground tabular-nums leading-none">
-                      {lifespanText}
-                    </span>
-                    {pendingBindRequest?.isThisPerson ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11.5px] leading-none">
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                          审批中
-                        </span>
-                        {onWithdrawBindRequest && (
-                          <button
-                            type="button"
-                            disabled={bindingBusy}
-                            data-testid="person-drawer-withdraw-bind-btn"
-                            onClick={() =>
-                              onWithdrawBindRequest(pendingBindRequest.id)
-                            }
-                            className="text-[#6A7184] hover:text-destructive underline-offset-2 hover:underline cursor-pointer disabled:opacity-50"
-                          >
-                            撤回
-                          </button>
-                        )}
-                      </span>
-                    ) : canSelfBindDirect && onSelfBind ? (
-                      <button
-                        type="button"
-                        disabled={bindingBusy}
-                        data-testid="person-drawer-self-bind-btn"
-                        onClick={() => onSelfBind(person.id)}
-                        className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
-                      >
-                        绑定为我
-                      </button>
-                    ) : canRequestBind && onRequestBind ? (
-                      <button
-                        type="button"
-                        disabled={bindingBusy}
-                        data-testid="person-drawer-request-bind-btn"
-                        onClick={() => onRequestBind(person.id)}
-                        className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
-                      >
-                        申请绑定
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
+                {header.rankBadge && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#F3F4F6] dark:bg-muted text-[11px] font-medium text-[#4A5268] dark:text-muted-foreground leading-none shrink-0">
+                    {header.rankBadge}
+                  </span>
+                )}
+                {isSelfBound ? (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-none shrink-0">
+                    我
+                  </span>
+                ) : selfBinding?.kinshipTitle ? (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-medium leading-none shrink-0"
+                    title={`相对于我的亲属称谓：${selfBinding.kinshipTitle}`}
+                  >
+                    {selfBinding.kinshipTitle}
+                  </span>
+                ) : null}
+                <span className="text-[12px] text-[#6A7184] dark:text-muted-foreground tabular-nums leading-none">
+                  {lifespanText}
+                </span>
               </div>
+
+              {pendingBindRequest?.isThisPerson ? (
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] leading-none shrink-0">
+                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                    审批中
+                  </span>
+                  {onWithdrawBindRequest && (
+                    <button
+                      type="button"
+                      disabled={bindingBusy}
+                      data-testid="person-drawer-withdraw-bind-btn"
+                      onClick={() =>
+                        onWithdrawBindRequest(pendingBindRequest.id)
+                      }
+                      className="text-[#6A7184] hover:text-destructive underline-offset-2 hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      撤回
+                    </button>
+                  )}
+                </span>
+              ) : canSelfBindDirect && onSelfBind ? (
+                <button
+                  type="button"
+                  disabled={bindingBusy}
+                  data-testid="person-drawer-self-bind-btn"
+                  onClick={() => onSelfBind(person.id)}
+                  className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  绑定为我
+                </button>
+              ) : canRequestBind && onRequestBind ? (
+                <button
+                  type="button"
+                  disabled={bindingBusy}
+                  data-testid="person-drawer-request-bind-btn"
+                  onClick={() => onRequestBind(person.id)}
+                  className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  申请绑定
+                </button>
+              ) : null}
             </div>
 
             {/* 扁平无框分组流（gap-5 = 20px，零组间分割线） */}
@@ -621,12 +552,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 </div>
               )}
 
-              {/* 1. 基本资料（行内直编 + 分段控件） */}
+              {/* 1. 基本资料（左侧 5:7 长方形大肖像 + 右侧行内直编与分段控件） */}
               <PersonVitalsSection
                 readOnly={readOnly}
                 person={person}
                 clanSurname={clanSurname}
                 graphIndex={effectiveGraphIndex}
+                portrait={{
+                  avatarUrl,
+                  displayName: header.displayName,
+                  onPreview: () => setPortraitLightboxPersonId(person.id),
+                  onUpload: () => portrait.setOpen(true),
+                }}
                 onSaveVitalMutation={(mutation) =>
                   onUpdatePersonAggregate(person.id, mutation)
                 }

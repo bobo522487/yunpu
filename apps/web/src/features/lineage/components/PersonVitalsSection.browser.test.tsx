@@ -37,6 +37,12 @@ function makePerson(overrides: Partial<PersonDto> = {}): PersonDto {
   } as PersonDto;
 }
 
+const SAMPLE_PORTRAIT_DATA_URL =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="590" height="826"><rect width="590" height="826" fill="#334155"/></svg>',
+  );
+
 describe('PersonVitalsSection', () => {
   it('默认仅显示合并姓名、隐藏字辈且不包含生卒葬行，点击展开姓氏/名字，框间切换不触发保存，回车保存并收起', async () => {
     const onSave = vi.fn().mockResolvedValue(true);
@@ -189,5 +195,86 @@ describe('PersonVitalsSection', () => {
     );
     await expect.element(screen.getByTestId('vital-segment-gender')).toHaveTextContent('');
     await expect.element(screen.getByTestId('vital-segment-living')).toHaveTextContent('已故');
+  });
+
+  it('左侧 5:7（80×112px）长方形肖像槽位支持有图放大预览、编辑态上传与只读态占位', async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    const onPreview = vi.fn();
+    const onUpload = vi.fn();
+
+    // 1) 已有头像：显示 80×112px 预览触发按钮，点击触发 onPreview
+    const screen = await render(
+      <div className="w-[296px]">
+        <PersonVitalsSection
+          person={makePerson()}
+          clanSurname="陈"
+          portrait={{
+            avatarUrl: SAMPLE_PORTRAIT_DATA_URL,
+            displayName: '陈伯温',
+            onPreview,
+            onUpload,
+          }}
+          onSaveVitalMutation={onSave}
+        />
+      </div>,
+    );
+
+    const previewBtn = screen.getByTestId('person-avatar-preview-trigger');
+    await expect.element(previewBtn).toBeVisible();
+    const rect = previewBtn.element().getBoundingClientRect();
+    expect(Math.round(rect.width)).toBe(80);
+    expect(Math.round(rect.height)).toBe(112);
+
+    await userEvent.click(previewBtn);
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    expect(onUpload).not.toHaveBeenCalled();
+
+    // 2) 无头像 + 编辑态：显示 80×112px 虚线上传框，点击触发 onUpload
+    await screen.rerender(
+      <div className="w-[296px]">
+        <PersonVitalsSection
+          person={makePerson()}
+          clanSurname="陈"
+          portrait={{
+            avatarUrl: undefined,
+            displayName: '陈伯温',
+            onPreview,
+            onUpload,
+          }}
+          onSaveVitalMutation={onSave}
+        />
+      </div>,
+    );
+
+    const uploadBtn = screen.getByTestId('person-avatar-upload-trigger');
+    await expect.element(uploadBtn).toBeVisible();
+    await expect.element(uploadBtn).toHaveTextContent('上传头像');
+    await userEvent.click(uploadBtn);
+    expect(onUpload).toHaveBeenCalledTimes(1);
+
+    // 3) 无头像 + 只读态：显示静态姓氏 5:7 占位框，不出现上传按钮
+    await screen.rerender(
+      <div className="w-[296px]">
+        <PersonVitalsSection
+          readOnly
+          person={makePerson()}
+          clanSurname="陈"
+          portrait={{
+            avatarUrl: undefined,
+            displayName: '陈伯温',
+            onPreview,
+            onUpload,
+          }}
+          onSaveVitalMutation={onSave}
+        />
+      </div>,
+    );
+
+    const placeholder = screen.getByTestId('person-avatar-placeholder');
+    await expect.element(placeholder).toBeVisible();
+    await expect.element(placeholder).toHaveTextContent('陈');
+    await expect
+      .element(screen.getByTestId('person-avatar-upload-trigger'))
+      .not.toBeInTheDocument();
   });
 });

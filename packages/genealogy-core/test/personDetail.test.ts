@@ -15,6 +15,7 @@ import {
   resolveRelationKindFromChineseLabel,
   resolveSiblingLabel,
   resolveSiblingRankMap,
+  resolveSiblingRelativeRoleMap,
   resolveSpouseRowInfo,
 } from "../src/index";
 
@@ -64,15 +65,26 @@ describe("genealogy-core personDetail", () => {
     ];
 
     const groups = buildPersonFamilyGroups("p-me", topology, "张", events, relations);
-    expect(groups.parents[0]?.relationLabel).toBe("出嗣");
-    expect(groups.siblings[0]?.relationLabel).toBe("长子");
+    expect(groups.parents[0]).toMatchObject({
+      roleLabel: "父亲",
+      relationLabel: "出嗣",
+    });
+    expect(groups.siblings[0]).toMatchObject({
+      roleLabel: "大哥",
+      relationLabel: "",
+    });
     expect(groups.spouses[0]).toMatchObject({
       id: "p-wife",
+      roleLabel: "配偶",
       lifespan: "1988 - 1999",
       relationLabel: "离婚",
       relationId: "r3",
     });
-    expect(groups.children[0]?.relationLabel).toBe("之子");
+    expect(groups.children[0]).toMatchObject({
+      roleLabel: "之子",
+      relationLabel: "抱子",
+      kind: "adoptive_parent",
+    });
 
     // Verify custom formatDate adapter seam
     const customGroups = buildPersonFamilyGroups(
@@ -237,17 +249,54 @@ describe("genealogy-core personDetail", () => {
     ];
     const topology = buildTopology({ persons, relations });
     const dadGroups = buildPersonFamilyGroups("p-dad", topology, "陈", [], relations);
-    expect(dadGroups.children.map((c) => [c.id, c.relationLabel])).toEqual([
-      ["p-c2", "长子"],
-      ["p-c1", "次子"],
-      ["p-c3", "之女"],
+    expect(dadGroups.children.map((c) => [c.id, c.roleLabel, c.relationLabel])).toEqual([
+      ["p-c2", "长子", "生子"],
+      ["p-c1", "次子", "生子"],
+      ["p-c3", "之女", "生子"],
     ]);
 
     const c1Groups = buildPersonFamilyGroups("p-c1", topology, "陈", [], relations);
-    expect(c1Groups.siblings.map((c) => [c.id, c.relationLabel])).toEqual([
-      ["p-c2", "长子"],
-      ["p-c3", "之女"],
+    expect(c1Groups.siblings.map((c) => [c.id, c.roleLabel, c.relationLabel])).toEqual([
+      ["p-c2", "大哥", ""],
+      ["p-c3", "妹妹", ""],
     ]);
+  });
+
+  it("derives sibling relative roles across 3-brother, 2-brother, sister, and unknown-order cases", () => {
+    const threeBros = [
+      { id: "b1", sex: "male" as const, birthYear: 1960 },
+      { id: "b2", sex: "male" as const, birthYear: 1962 },
+      { id: "b3", sex: "male" as const, birthYear: 1965 },
+    ];
+    const fromMid = resolveSiblingRelativeRoleMap(threeBros, "b2");
+    expect(fromMid.get("b1")).toBe("大哥");
+    expect(fromMid.get("b3")).toBe("三弟");
+
+    const fromYoungest = resolveSiblingRelativeRoleMap(threeBros, "b3");
+    expect(fromYoungest.get("b1")).toBe("大哥");
+    expect(fromYoungest.get("b2")).toBe("二哥");
+
+    const twoBros = [
+      { id: "b1", sex: "male" as const, birthYear: 1960 },
+      { id: "b2", sex: "male" as const, birthYear: 1962 },
+    ];
+    expect(resolveSiblingRelativeRoleMap(twoBros, "b1").get("b2")).toBe("弟弟");
+    expect(resolveSiblingRelativeRoleMap(twoBros, "b2").get("b1")).toBe("大哥");
+
+    const threeSisters = [
+      { id: "s1", sex: "female" as const, birthYear: 1960 },
+      { id: "s2", sex: "female" as const, birthYear: 1962 },
+      { id: "s3", sex: "female" as const, birthYear: 1965 },
+    ];
+    const fromMidSis = resolveSiblingRelativeRoleMap(threeSisters, "s2");
+    expect(fromMidSis.get("s1")).toBe("大姐");
+    expect(fromMidSis.get("s3")).toBe("三妹");
+
+    const unknownOrder = [
+      { id: "u1", sex: "male" as const },
+      { id: "u2", sex: "male" as const },
+    ];
+    expect(resolveSiblingRelativeRoleMap(unknownOrder, "u1").get("u2")).toBe("同胞");
   });
 
   it("groups core event types into 3 categories with 2-char labels and excludes birth/death from event picker", () => {

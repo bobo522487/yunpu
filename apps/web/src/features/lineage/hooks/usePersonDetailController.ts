@@ -525,7 +525,6 @@ export function usePersonDetailController({
     subView: {
       active: subView,
       title: subViewTitle,
-      openFamily: () => dispatchSubView({ type: 'OPEN_FAMILY' }),
       close: () => dispatchSubView({ type: 'CLOSE' }),
     },
     family: {

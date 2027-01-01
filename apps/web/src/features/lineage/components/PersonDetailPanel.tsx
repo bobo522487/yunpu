@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { needsManualRankReorder } from '@yunpu/shared';
 import {
   Camera,
   ChevronRight,
@@ -33,11 +34,7 @@ import { PersonEventSubView } from './PersonEventSubView';
 import { PersonEventsSection } from './PersonEventsSection';
 import { PersonFamilySection } from './PersonFamilySection';
 import { PersonGallerySection } from './PersonGallerySection';
-import {
-  InspectorDrillButton,
-  InspectorPropertyRow,
-  InspectorSection,
-} from './PersonInspectorPrimitives';
+import { InspectorSection } from './PersonInspectorPrimitives';
 import { PersonPortraitModal } from './PersonPortraitModal';
 import { PersonVitalsSection } from './PersonVitalsSection';
 
@@ -87,8 +84,8 @@ interface PersonDetailPanelProps {
  * - 固定 40px 单行面包屑顶栏（一级人名 / 二级下钻路径 + ⋮ 更多）；
  * - 顶部随内容滚动的无标题身份摘要块（1px 底部分割线，无性别彩条）；
  * - 纯白底面上以 gap-5（20px）平铺 6 个无框无折叠分组：
- *   基本资料 → 详细资料 → 生平事件 → 家庭成员（下钻入口）→ 传记 → 照片；
- * - 详细资料、生平事件（含出生/去世/安葬）、家庭成员均在面板内以面包屑方式下钻编辑。
+ *   基本资料 → 详细资料 → 生平事件 → 家庭成员（默认展开紧凑 4 列列表）→ 传记 → 照片；
+ * - 详细资料、生平事件（含出生/去世/安葬）在面板内以面包屑方式下钻编辑。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -200,9 +197,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
 
   const activeSubViewLabel = subView.title;
 
-  const familyCount = family.model?.totalMemberCount ?? 0;
-  const showFamilySection = Boolean(
-    family.model && (!readOnly || family.model.hasAnyFamily),
+  const showFamilySection = Boolean(family.model && family.model.hasAnyFamily);
+  const canReorderSiblings = Boolean(
+    !readOnly &&
+      onReorderChildren &&
+      family.model?.siblingReorder &&
+      needsManualRankReorder(family.model.siblingReorder.rows),
+  );
+  const canReorderChildren = Boolean(
+    !readOnly &&
+      onReorderChildren &&
+      family.model &&
+      needsManualRankReorder(family.model.children),
   );
 
   return (
@@ -299,9 +305,27 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         添加父母
                       </DropdownMenuItem>
                     )}
-                    {(onAddSpouse || onAddChild || onAddParent) && (
-                      <DropdownMenuSeparator />
+                    {canReorderSiblings && (
+                      <DropdownMenuItem
+                        data-testid="person-drawer-reorder-siblings-item"
+                        onSelect={() => setRankReorderTarget('siblings')}
+                      >
+                        调整兄妹排行
+                      </DropdownMenuItem>
                     )}
+                    {canReorderChildren && (
+                      <DropdownMenuItem
+                        data-testid="person-drawer-reorder-children-item"
+                        onSelect={() => setRankReorderTarget('children')}
+                      >
+                        调整儿女排行
+                      </DropdownMenuItem>
+                    )}
+                    {(onAddSpouse ||
+                      onAddChild ||
+                      onAddParent ||
+                      canReorderSiblings ||
+                      canReorderChildren) && <DropdownMenuSeparator />}
                     <DropdownMenuItem
                       variant="destructive"
                       disabled={header.isRoot}
@@ -407,29 +431,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               onCreateAttribute={attributes.create}
               onUpdateAttribute={attributes.update}
               onDeleteAttribute={attributes.remove}
-            />
-          </div>
-        ) : subView.active.kind === 'family' && family.model ? (
-          <div data-testid="person-family-subview" className="p-3">
-            <PersonFamilySection
-              key={person.id}
-              model={family.model}
-              readOnly={readOnly}
-              onUpdateRelationKind={(relationId, kind, toRoleLabel) =>
-                onUpdatePersonAggregate(person.id, {
-                  relations: { update: [{ id: relationId, kind, toRoleLabel }] },
-                })
-              }
-              onReorderChildren={
-                onReorderChildren
-                  ? () => setRankReorderTarget('children')
-                  : undefined
-              }
-              onReorderSiblings={
-                onReorderChildren
-                  ? () => setRankReorderTarget('siblings')
-                  : undefined
-              }
             />
           </div>
         ) : (
@@ -606,19 +607,21 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 onEditCoupleEvent={events.openEditCouple}
               />
 
-              {/* 4. 家庭成员（一级摘要计数入口，点击下钻） */}
-              {showFamilySection && (
+              {/* 4. 家庭成员（默认展开紧凑 4 列列表，空则隐藏） */}
+              {showFamilySection && family.model && (
                 <InspectorSection testId="section-family" title="家庭成员">
-                  <InspectorPropertyRow label="成员">
-                    <InspectorDrillButton
-                      testId="family-drill-trigger"
-                      value={
-                        familyCount > 0 ? `共 ${familyCount} 位` : '暂无家庭成员'
-                      }
-                      ariaLabel="查看与编辑家庭成员"
-                      onClick={subView.openFamily}
-                    />
-                  </InspectorPropertyRow>
+                  <PersonFamilySection
+                    key={person.id}
+                    model={family.model}
+                    readOnly={readOnly}
+                    onUpdateRelationKind={(relationId, kind, toRoleLabel) =>
+                      onUpdatePersonAggregate(person.id, {
+                        relations: {
+                          update: [{ id: relationId, kind, toRoleLabel }],
+                        },
+                      })
+                    }
+                  />
                 </InspectorSection>
               )}
 

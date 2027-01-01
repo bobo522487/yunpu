@@ -49,17 +49,8 @@ const makeAttribute = (
 
 describe('personDetailSubViewReducer', () => {
   it('starts at none and switches between mutually exclusive sub-views without stale state', () => {
-    const family = personDetailSubViewReducer(INITIAL_PERSON_DETAIL_SUB_VIEW, {
-      type: 'OPEN_FAMILY',
-    });
-    expect(family).toEqual({ kind: 'family' });
-    // Re-opening family keeps referential identity
-    expect(personDetailSubViewReducer(family, { type: 'OPEN_FAMILY' })).toBe(
-      family,
-    );
-
     const eventCtx = makeEventContext();
-    const eventState = personDetailSubViewReducer(family, {
+    const eventState = personDetailSubViewReducer(INITIAL_PERSON_DETAIL_SUB_VIEW, {
       type: 'OPEN_EVENT',
       context: eventCtx,
     });
@@ -73,11 +64,6 @@ describe('personDetailSubViewReducer', () => {
       kind: 'attribute',
       context: { mode: 'create' },
     });
-
-    const backToFamily = personDetailSubViewReducer(attrState, {
-      type: 'OPEN_FAMILY',
-    });
-    expect(backToFamily).toEqual({ kind: 'family' });
   });
 
   it('resets to none on CLOSE and RESET_FOR_PERSON with stable identity when already none', () => {
@@ -107,9 +93,8 @@ describe('personDetailSubViewReducer', () => {
 });
 
 describe('resolvePersonDetailSubViewTitle', () => {
-  it('resolves null for none and fixed label for family', () => {
+  it('resolves null for none', () => {
     expect(resolvePersonDetailSubViewTitle({ kind: 'none' })).toBeNull();
-    expect(resolvePersonDetailSubViewTitle({ kind: 'family' })).toBe('家庭成员');
   });
 
   it('resolves vital, create, and edit titles for event sub-views', () => {

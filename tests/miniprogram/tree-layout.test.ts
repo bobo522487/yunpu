@@ -531,7 +531,8 @@ describe("miniprogram tree-layout", () => {
     expect(groups.spouses.map((p) => p.id)).toEqual(["p4"]);
     expect(groups.children).toEqual([]);
 
-    expect(groups.siblings[0]?.relationLabel).toBe("长子");
+    expect(groups.siblings[0]?.roleLabel).toBe("同胞");
+    expect(groups.siblings[0]?.relationLabel).toBe("");
     const datedLayout = buildTreeLayout(
       samplePersons.map((sp) =>
         sp.id === "p2"
@@ -545,12 +546,12 @@ describe("miniprogram tree-layout", () => {
     );
     expect(
       buildPersonFamilyGroups("p3", datedLayout.topology).siblings[0]
-        ?.relationLabel,
-    ).toBe("长子");
+        ?.roleLabel,
+    ).toBe("大哥");
     expect(
       buildPersonFamilyGroups("p2", datedLayout.topology).siblings[0]
-        ?.relationLabel,
-    ).toBe("次子");
+        ?.roleLabel,
+    ).toBe("弟弟");
     expect(groups.spouses[0]?.lifespan).toBe("");
     expect(groups.spouses[0]?.relationLabel).toBe("结婚");
 
@@ -603,7 +604,8 @@ describe("miniprogram tree-layout", () => {
     const rootGroups = buildPersonFamilyGroups("p1", layout.topology);
     expect(rootGroups.parents).toEqual([]);
     expect(rootGroups.children.map((p) => p.id)).toEqual(["p2", "p3"]);
-    expect(rootGroups.children[0]?.relationLabel).toBe("长子");
+    expect(rootGroups.children[0]?.roleLabel).toBe("长子");
+    expect(rootGroups.children[0]?.relationLabel).toBe("生子");
   });
 
   it("enforces ADR-0077 same-lineage locate-self visibility and orientation view-mode resolution", () => {

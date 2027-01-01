@@ -68,9 +68,11 @@ export interface FamilyTableRow {
   avatarUrl?: string;
   gender: PersonGender;
   genderLabel: string;
-  /** 表格「关系」列文案：父母为 13 项传统世系词，兄妹/儿女为排行（长子/次子/长女…），配偶为「结婚」/「离婚」 */
+  /** 左侧「关系」列称谓：父亲/母亲/父母、大哥/二哥/三弟/弟弟/大姐/妹妹/同胞、配偶、长子/次子/之子… */
+  roleLabel: string;
+  /** 右侧关系词：父母与儿女为 13 项传统世系词（生子/养子/出嗣…），配偶为「结婚」/「离婚」，兄妹为空串 */
   relationLabel: string;
-  /** 仅父母行携带，用于悬停行内编辑关系类型 */
+  /** 父母与儿女行携带，用于悬停行内编辑 13 项亲子关系类型 */
   editableRelation?: {
     relationId: string;
     kind: ParentChildRelationKind;
@@ -115,6 +117,7 @@ function formatGenderSrLabel(gender: PersonGender): string {
 function toTableRow(
   p: PersonDto,
   displayName: string,
+  roleLabel: string,
   relationLabel: string,
   projectId?: string,
   options?: {
@@ -137,6 +140,7 @@ function toTableRow(
     avatarUrl: getPersonAvatarUrl(projectId, p),
     gender,
     genderLabel: formatGenderSrLabel(gender),
+    roleLabel,
     relationLabel,
     ...(editableRelation ? { editableRelation } : {}),
     ...(options?.relationId ? { relationId: options.relationId } : {}),
@@ -259,6 +263,7 @@ export function derivePersonFamilyModel(
   const coupleEvents: CorePersonEvent[] = [];
   const personRelations: CoreRelation[] = [];
   const parentEdgeById = new Map<string, (typeof parentEdges)[number]>();
+  const childEdgeById = new Map<string, (typeof childEdges)[number]>();
   const spouseEdgeById = new Map<string, (typeof spouseEdges)[number]>();
 
   for (const edge of parentEdges) {
@@ -269,6 +274,9 @@ export function derivePersonFamilyModel(
   }
   for (const edge of childEdges) {
     personRelations.push(edge.relation as unknown as CoreRelation);
+    if (!childEdgeById.has(edge.childId)) {
+      childEdgeById.set(edge.childId, edge);
+    }
   }
   for (const edge of spouseEdges) {
     personRelations.push(edge.relation as unknown as CoreRelation);
@@ -317,17 +325,24 @@ export function derivePersonFamilyModel(
         ? edge.kind
         : 'biological_parent');
     parents.push(
-      toTableRow(parentRecord, row.displayName, row.relationLabel, projectId, {
-        ...(relationId
-          ? {
-              editableRelation: {
-                relationId,
-                kind,
-                toRoleLabel: row.relationLabel,
-              },
-            }
-          : {}),
-      }),
+      toTableRow(
+        parentRecord,
+        row.displayName,
+        row.roleLabel,
+        row.relationLabel,
+        projectId,
+        {
+          ...(relationId
+            ? {
+                editableRelation: {
+                  relationId,
+                  kind,
+                  toRoleLabel: row.relationLabel,
+                },
+              }
+            : {}),
+        },
+      ),
     );
   }
 
@@ -336,7 +351,13 @@ export function derivePersonFamilyModel(
     const sibRecord = recordById.get(row.id);
     if (!sibRecord) continue;
     siblings.push(
-      toTableRow(sibRecord, row.displayName, row.relationLabel, projectId),
+      toTableRow(
+        sibRecord,
+        row.displayName,
+        row.roleLabel,
+        row.relationLabel,
+        projectId,
+      ),
     );
   }
 
@@ -347,11 +368,18 @@ export function derivePersonFamilyModel(
     const relationId = row.relationId ?? spouseEdgeById.get(row.id)?.relation.id;
     const lifecycleEvents = lifecycleEventsFromRelation(graphIndex, relationId);
     spouses.push(
-      toTableRow(spRecord, row.displayName, row.relationLabel, projectId, {
-        relationId,
-        lifecycleEvents,
-        lifespanOverride: row.lifespan,
-      }),
+      toTableRow(
+        spRecord,
+        row.displayName,
+        row.roleLabel,
+        row.relationLabel,
+        projectId,
+        {
+          relationId,
+          lifecycleEvents,
+          lifespanOverride: row.lifespan,
+        },
+      ),
     );
   }
 
@@ -359,8 +387,32 @@ export function derivePersonFamilyModel(
   for (const row of coreGroups.children) {
     const childRecord = recordById.get(row.id);
     if (!childRecord) continue;
+    const edge = childEdgeById.get(row.id);
+    const relationId = row.relationId ?? edge?.relation.id;
+    const kind: ParentChildRelationKind =
+      row.kind ??
+      (edge && isParentChildRelationKind(edge.kind)
+        ? edge.kind
+        : 'biological_parent');
     children.push(
-      toTableRow(childRecord, row.displayName, row.relationLabel, projectId),
+      toTableRow(
+        childRecord,
+        row.displayName,
+        row.roleLabel,
+        row.relationLabel,
+        projectId,
+        {
+          ...(relationId
+            ? {
+                editableRelation: {
+                  relationId,
+                  kind,
+                  toRoleLabel: row.relationLabel,
+                },
+              }
+            : {}),
+        },
+      ),
     );
   }
 
@@ -384,7 +436,13 @@ export function derivePersonFamilyModel(
       const childRecord = recordById.get(row.id);
       if (!childRecord) continue;
       anchorRows.push(
-        toTableRow(childRecord, row.displayName, row.relationLabel, projectId),
+        toTableRow(
+          childRecord,
+          row.displayName,
+          row.roleLabel,
+          row.relationLabel,
+          projectId,
+        ),
       );
     }
     if (

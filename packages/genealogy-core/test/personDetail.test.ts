@@ -32,6 +32,9 @@ describe("genealogy-core personDetail", () => {
     expect(resolveRelationKindFromChineseLabel("妻子")).toBe("spouse");
     expect(resolveParentChildRelationLabel("ritual_heir", "出祧")).toBe("出祧");
     expect(resolveParentChildRelationLabel("ritual_heir", "")).toBe("承嗣");
+    expect(resolveParentChildRelationLabel("biological_parent", "长子")).toBe("生子");
+    expect(resolveParentChildRelationLabel("biological_parent", "曲逆侯")).toBe("生子");
+    expect(resolveParentChildRelationLabel("adoptive_parent", "长孙")).toBe("养子");
   });
 
   it("derives 4 family groups with 2-char sibling labels, spouse marriage date/divorce, and custom formatDate adapter", () => {
@@ -127,6 +130,23 @@ describe("genealogy-core personDetail", () => {
     expect(rankMap.get("c3")).toBe("之女");
     expect(rankMap.get("c4")).toBe("三房嗣子");
     expect(rankMap.get("c5")).toBe("第1");
+
+    // ignoreRelationTitle: true ignores honorifics/titles like 曲逆侯 and derives pure rank labels
+    const pureRankMap = resolveSiblingRankMap(
+      [
+        { id: "c1", sex: "male", relationTitle: "曲逆侯" },
+        { id: "c2", sex: "male", relationTitle: "汉武帝" },
+        { id: "c3", sex: "female", relationTitle: "掌上明珠" },
+        { id: "c4", sex: "male", relationTitle: "三房嗣子" },
+        { id: "c5", sex: "unknown", relationTitle: "始祖" },
+      ],
+      { ignoreRelationTitle: true },
+    );
+    expect(pureRankMap.get("c1")).toBe("长子");
+    expect(pureRankMap.get("c2")).toBe("次子");
+    expect(pureRankMap.get("c3")).toBe("之女");
+    expect(pureRankMap.get("c4")).toBe("三子");
+    expect(pureRankMap.get("c5")).toBe("第1");
 
     // Single child of either sex, and a lone son with a lone daughter, are 之子/之女 (ADR-0123)
     const onlyChildRank = resolveSiblingRankMap([

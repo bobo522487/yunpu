@@ -13,13 +13,17 @@ export declare function resolveSiblingLabel(sibling: Pick<CorePerson, "birthYear
  * - 无法判断与焦点人物长幼或性别未知时回退「同胞」。
  */
 export declare function resolveSiblingRelativeRoleMap(orderedAllChildren: ReadonlyArray<Pick<CorePerson, "id" | "sex" | "birthYear">>, focusId: string, orderByPersonId?: ReadonlyMap<string, number | undefined>): Map<string, string>;
+export interface ResolveSiblingRankMapOptions {
+    /** 为 true 时彻底忽略 `person.relationTitle`（尊称/封爵/头衔），仅按排序与性别纯规则派生标准排行称谓。 */
+    ignoreRelationTitle?: boolean;
+}
 /**
  * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
- * - 优先使用显式 `relationTitle`；
- * - 否则按已排好序的子女列表分别按男/女计数生成排行：同性别仅 1 人时为「之子/之女」
- *   （一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
+ * - 默认优先使用显式 `relationTitle`（供人物身份徽标等尊称场景兼容）；
+ * - 传入 `{ ignoreRelationTitle: true }` 时忽略 `relationTitle`，仅按排序与性别纯规则派生（供家庭成员关系列与排行弹窗使用）：
+ *   同性别仅 1 人时为「之子/之女」（一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
  */
-export declare function resolveSiblingRankMap(orderedAllChildren: ReadonlyArray<Pick<CorePerson, "id" | "sex" | "relationTitle">>): Map<string, string>;
+export declare function resolveSiblingRankMap(orderedAllChildren: ReadonlyArray<Pick<CorePerson, "id" | "sex" | "relationTitle">>, options?: ResolveSiblingRankMapOptions): Map<string, string>;
 /**
  * 以主脉父辈的全部子女为一组，派生某人的排行标签（之子/之女/长子/次子…），规则见 ADR-0123。
  * 依附配偶、无主父、未知/其他性别返回空串；显式 relationTitle 优先，由 resolveSiblingRankMap 处理。

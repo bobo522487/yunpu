@@ -72,6 +72,7 @@ export const ChildrenRankForm: React.FC<ChildrenRankFormProps> = ({
                 : 'unknown',
           relationTitle: relationTitlesByPersonId?.get(row.personId) ?? null,
         })),
+        { ignoreRelationTitle: true },
       ),
     [orderedRows, relationTitlesByPersonId],
   );

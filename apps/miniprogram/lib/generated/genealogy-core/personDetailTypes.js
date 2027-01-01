@@ -34,10 +34,10 @@ const LABEL_TO_PARENT_CHILD_KIND = new Map(exports.PARENT_CHILD_RELATION_OPTIONS
 function isParentChildRelationKind(kind) {
     return kind in exports.PARENT_CHILD_RELATION_LABELS;
 }
-/** 解析父母/儿女关系展示词：优先非空 `toRoleLabel`，否则回退 5 类标准 2 字标签。 */
+/** 解析父母/儿女关系展示词：仅接受 13 项标准传统亲子关系词白名单，非标 `toRoleLabel` 按底层 `kind` 回退 5 类标准 2 字标签。 */
 function resolveParentChildRelationLabel(kind, toRoleLabel) {
     const trimmed = typeof toRoleLabel === "string" ? toRoleLabel.trim() : "";
-    if (trimmed)
+    if (trimmed && LABEL_TO_PARENT_CHILD_KIND.has(trimmed))
         return trimmed;
     return isParentChildRelationKind(kind)
         ? exports.PARENT_CHILD_RELATION_LABELS[kind]

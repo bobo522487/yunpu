@@ -340,7 +340,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                     hasRowActions &&
                     (alwaysShowActions || menuOpen
                       ? 'hidden'
-                      : 'group-hover:hidden group-focus-within:hidden'),
+                      : 'group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden'),
                 )}
               >
                 {trailing}
@@ -356,10 +356,10 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                 hideTrailingOnHover && renderTrailing
                   ? alwaysShowActions || menuOpen
                     ? 'flex opacity-100'
-                    : 'hidden group-hover:flex group-focus-within:flex'
+                    : 'hidden group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex'
                   : alwaysShowActions || menuOpen
                     ? 'flex opacity-100'
-                    : 'flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                    : 'flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100',
               )}
               onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}

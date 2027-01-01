@@ -552,6 +552,11 @@ export interface OpenApiComponents {
     appendix: OpenApiComponents["CatalogSectionStateSchema"];
     volumes?: Array<OpenApiComponents["CatalogVolumeSchema"]>;
     enabledFixedPages?: Array<OpenApiComponents["FixedBookPageKeySchema"]>;
+    fixedLabels?: Record<string, string>;
+    fixedInToc?: Record<string, boolean>;
+    disabledFixedSubPages?: Array<OpenApiComponents["FixedBookSubPageKeySchema"]>;
+    topLevelOrder?: Array<string>;
+    freeformCatalog?: boolean;
   };
   BookTextAlignSchema: "left" | "center" | "right";
   BookTocLevelConfigSchema: {
@@ -671,6 +676,7 @@ export interface OpenApiComponents {
   CatalogLineageNodeSchema: {
     id: string;
     nodeType: "lineage";
+    inToc?: boolean;
     totalTitle: string;
     eyebrowTitle: string;
     chartId: string;
@@ -705,6 +711,7 @@ export interface OpenApiComponents {
     id: string;
     title: string;
     collapsed: boolean;
+    inToc?: boolean;
     items: Array<OpenApiComponents["CatalogNodeSchema"]>;
   };
   CensusAnchorRelationSchema: "child" | "grandchild" | "sibling" | "parent" | "self" | "other";
@@ -1379,6 +1386,7 @@ export interface OpenApiComponents {
     lastReadAt?: string | null;
   };
   FixedBookPageKeySchema: "cover" | "title_page" | "toc" | "index" | "back_cover";
+  FixedBookSubPageKeySchema: "cover" | "cover_inside" | "title_page" | "copyright" | "back_cover_inside" | "back_cover";
   FolderIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     folderId: OpenApiComponents["Uuid"];

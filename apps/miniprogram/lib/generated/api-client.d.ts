@@ -417,6 +417,11 @@ export interface ApiComponents {
     appendix: ApiComponents["CatalogSectionStateSchema"];
     volumes?: Array<ApiComponents["CatalogVolumeSchema"]>;
     enabledFixedPages?: Array<ApiComponents["FixedBookPageKeySchema"]>;
+    fixedLabels?: Record<string, string>;
+    fixedInToc?: Record<string, boolean>;
+    disabledFixedSubPages?: Array<ApiComponents["FixedBookSubPageKeySchema"]>;
+    topLevelOrder?: Array<string>;
+    freeformCatalog?: boolean;
   };
   BookTextAlignSchema: "left" | "center" | "right";
   BookTocLevelConfigSchema: {
@@ -536,6 +541,7 @@ export interface ApiComponents {
   CatalogLineageNodeSchema: {
     id: string;
     nodeType: "lineage";
+    inToc?: boolean;
     totalTitle: string;
     eyebrowTitle: string;
     chartId: string;
@@ -570,6 +576,7 @@ export interface ApiComponents {
     id: string;
     title: string;
     collapsed: boolean;
+    inToc?: boolean;
     items: Array<ApiComponents["CatalogNodeSchema"]>;
   };
   CompiledPageSchema: {
@@ -935,6 +942,7 @@ export interface ApiComponents {
     lastReadAt?: string | null;
   };
   FixedBookPageKeySchema: "cover" | "title_page" | "toc" | "index" | "back_cover";
+  FixedBookSubPageKeySchema: "cover" | "cover_inside" | "title_page" | "copyright" | "back_cover_inside" | "back_cover";
   FolderSchema: {
     id: ApiComponents["Uuid"];
     projectId: ApiComponents["Uuid"];

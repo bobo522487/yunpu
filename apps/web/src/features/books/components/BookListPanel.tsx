@@ -36,14 +36,13 @@ import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import { hasEnabledFixedPage } from '../domain/bookCatalog';
-import type { FixedBookPageKey } from '../types';
 import {
   useBookActions,
   useBooksQuery,
   useReorderBooksMutation,
 } from '../queries';
 import { useBookSidebarSlotStore } from '../store/useBookSidebarSlotStore';
-import type { BookMetaInput, BookRecord } from '../types';
+import type { BookMetaInput, BookRecord, FixedBookPageKey } from '../types';
 import { BookBasicInfoModal } from './BookBasicInfoModal';
 
 interface BookModalState {

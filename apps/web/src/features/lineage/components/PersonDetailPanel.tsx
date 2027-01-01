@@ -1,8 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   ChevronRight,
-  Crosshair,
   Lock,
   MoreVertical,
   RefreshCw,
@@ -55,7 +54,6 @@ interface PersonDetailPanelProps {
   graphIndex?: LineageGraphIndex;
   clanSurname?: string;
   onSelectPerson?: (personId: string) => void;
-  onFocusPerson?: (personId: string) => void;
   onUpdatePersonAggregate: (
     id: string,
     mutation: PersonAggregateMutation,
@@ -86,7 +84,7 @@ interface PersonDetailPanelProps {
 
 /**
  * NocoDB 风格扁平人物属性检查器（ADR-0198 / ADR-0233）：
- * - 固定 40px 单行面包屑顶栏（一级人名 / 二级下钻路径 + 定位 / ⋮ 更多 / 关闭）；
+ * - 固定 40px 单行面包屑顶栏（一级人名 / 二级下钻路径 + ⋮ 更多）；
  * - 顶部随内容滚动的无标题身份摘要块（1px 底部分割线，无性别彩条）；
  * - 纯白底面上以 gap-5（20px）平铺 6 个无框无折叠分组：
  *   基本资料 → 详细资料 → 生平事件 → 家庭成员（下钻入口）→ 传记 → 照片；
@@ -100,7 +98,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   graphIndex,
   clanSurname = '',
   onSelectPerson: _onSelectPerson,
-  onFocusPerson,
   onUpdatePersonAggregate,
   onReorderChildren,
   onDeletePerson,
@@ -152,6 +149,47 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     () => new Map(allPersons.map((p) => [p.id, p.relationTitle])),
     [allPersons],
   );
+
+  useEffect(() => {
+    if (!person || !onClose) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (deleteDialog.open || portrait.open || rankReorderTarget !== null) {
+        return;
+      }
+      if (
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [data-state="open"][role="listbox"]',
+        )
+      ) {
+        return;
+      }
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable)
+      ) {
+        return;
+      }
+      if (subView.title) {
+        subView.close();
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    deleteDialog.open,
+    onClose,
+    person,
+    portrait.open,
+    rankReorderTarget,
+    subView,
+  ]);
 
   if (!person) return null;
 
@@ -210,18 +248,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </nav>
 
         <div className="flex items-center gap-0.5 shrink-0">
-          {onFocusPerson && (
-            <button
-              type="button"
-              aria-label="画布定位此人"
-              title="画布定位"
-              onClick={() => onFocusPerson(person.id)}
-              className="w-[26px] h-[26px] rounded-[6px] flex items-center justify-center text-[#6A7184] hover:bg-[#F3F4F6] hover:text-[#1F293A] dark:hover:bg-[var(--surface-hover)] dark:hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Crosshair size={14} aria-hidden="true" />
-            </button>
-          )}
-
           {hasMoreMenuActions && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -290,16 +316,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             </DropdownMenu>
           )}
 
-          {onClose && (
-            <button
-              type="button"
-              aria-label="关闭人物抽屉"
-              onClick={onClose}
-              className="w-[26px] h-[26px] rounded-[6px] flex items-center justify-center text-[#6A7184] hover:bg-[#F3F4F6] hover:text-[#1F293A] dark:hover:bg-[var(--surface-hover)] dark:hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X size={15} strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
         </div>
       </div>
 

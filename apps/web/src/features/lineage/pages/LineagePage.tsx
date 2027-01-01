@@ -732,7 +732,6 @@ const LineagePage: React.FC = () => {
               graphIndex={session.graphIndex}
               clanSurname={effectiveSurname}
               onSelectPerson={handleSelectPerson}
-              onFocusPerson={handleFocusBoundPerson}
               onUpdatePersonAggregate={(id, mutation) =>
                 session.updatePersonAggregate(id, mutation)
               }

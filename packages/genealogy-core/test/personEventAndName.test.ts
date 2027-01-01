@@ -105,10 +105,16 @@ describe("personEventModel & personNameTaxonomy (Candidate 07)", () => {
     });
   });
 
-  it("unifies PersonName kind/label taxonomy including title and custom labels", () => {
+  it("unifies PersonName kind/label taxonomy including common→又名, title and custom labels", () => {
+    expect(SECONDARY_NAME_LABELS.common).toBe("又名");
     expect(SECONDARY_NAME_LABELS.title).toBe("头衔");
+    expect(resolvePersonNameKind("又名")).toBe("common");
+    expect(resolvePersonNameKind("常用名")).toBe("common");
+    expect(resolvePersonNameKind("别名")).toBe("aka");
     expect(resolvePersonNameKind("封爵")).toBe("title");
     expect(resolvePersonNameKind("小字")).toBe("milk");
+    expect(resolvePersonNameLabel("common", null)).toBe("又名");
+    expect(resolvePersonNameLabel("common", "常用名")).toBe("又名");
     expect(resolvePersonNameLabel("title", null)).toBe("头衔");
     expect(resolvePersonNameLabel("title", "封号")).toBe("头衔");
     expect(resolvePersonNameLabel("other", "庙号")).toBe("庙号");

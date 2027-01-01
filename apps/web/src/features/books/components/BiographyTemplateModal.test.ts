@@ -39,7 +39,7 @@ describe('BiographyTemplateModal (ADR-0191)', () => {
       expect(html).toContain('男性配偶');
       expect(html).toContain('女性配偶');
       expect(html).toContain('启用男性族人排行');
-      expect(html).toContain('男性族人常用名前缀');
+      expect(html).toContain('男性族人又名前缀');
       expect(html).toContain('男性族人出生日期后缀');
       expect(html).toContain('上移男性族人排行');
       expect(html).toContain('下移男性族人排行');

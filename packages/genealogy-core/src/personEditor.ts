@@ -53,7 +53,7 @@ export const INLINE_BASIC_INFO_CATEGORIES: ReadonlyArray<InlineBasicInfoCategory
   [
     {
       key: "name:common",
-      label: "常用名（身份证名）",
+      label: "又名（身份证名）",
       group: "name",
       code: "common",
     },

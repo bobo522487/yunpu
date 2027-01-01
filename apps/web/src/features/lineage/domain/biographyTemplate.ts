@@ -82,8 +82,8 @@ export const BIOGRAPHY_ITEM_META: Readonly<
   },
   common_name: {
     key: 'common_name',
-    label: '常用名',
-    description: '身份证名 / 常用名（默认前缀「又名」；仅别名有值且无前缀时自动沿用）',
+    label: '又名',
+    description: '身份证名 / 又名（默认前缀「又名」；仅别名有值且无前缀时自动沿用）',
     prefixable: true,
     memberOnly: false,
   },

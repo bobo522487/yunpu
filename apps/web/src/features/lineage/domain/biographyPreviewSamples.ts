@@ -94,7 +94,7 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
         updatedAt: '2026-01-01T00:00:00.000Z',
         kind: 'common',
         value: '陈安',
-        label: '常用名',
+        label: '又名',
         surname: null,
         isPrimary: false,
         sortOrder: 2,

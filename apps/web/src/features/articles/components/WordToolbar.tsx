@@ -64,8 +64,9 @@ interface WordToolbarProps {
   editor: Editor | null;
   isPreview: boolean;
   defaultLineHeight?: number | string;
+  writingMode?: 'horizontal' | 'vertical';
   writingModeOverride?: 'horizontal' | 'vertical' | null;
-  inheritedWritingMode?: 'horizontal' | 'vertical';
+  allowVerticalWritingMode?: boolean;
   onChangeWritingModeOverride?: (next: 'horizontal' | 'vertical' | null) => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenImageLibrary?: () => void;
@@ -130,8 +131,9 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   editor,
   isPreview,
   defaultLineHeight,
+  writingMode,
   writingModeOverride = null,
-  inheritedWritingMode = 'horizontal',
+  allowVerticalWritingMode = true,
   onChangeWritingModeOverride,
   onConvertScript,
   onOpenImageLibrary,
@@ -980,27 +982,44 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                     <div className="text-[11px] font-semibold text-muted-foreground">
                       谱文排向
                     </div>
-                    <div className="grid grid-cols-3 gap-1 rounded-md bg-[var(--surface-subtle)] p-0.5">
+                    <div className="grid grid-cols-2 gap-1 rounded-md bg-[var(--surface-subtle)] p-0.5">
                       {(
                         [
-                          {
-                            value: null,
-                            label: `随版式(${inheritedWritingMode === 'vertical' ? '竖' : '横'})`,
-                          },
                           { value: 'horizontal', label: '横排' },
                           { value: 'vertical', label: '竖排' },
                         ] as const
                       ).map((opt) => {
-                        const active = writingModeOverride === opt.value;
+                        const effectiveMode: 'horizontal' | 'vertical' =
+                          allowVerticalWritingMode
+                            ? (writingMode ??
+                              (writingModeOverride === 'vertical'
+                                ? 'vertical'
+                                : 'horizontal'))
+                            : 'horizontal';
+                        const active = effectiveMode === opt.value;
+                        const disabled =
+                          opt.value === 'vertical' && !allowVerticalWritingMode;
                         return (
                           <button
-                            key={String(opt.value)}
+                            key={opt.value}
                             type="button"
-                            onClick={() => onChangeWritingModeOverride(opt.value)}
-                            className={`h-7 cursor-pointer rounded text-[11.5px] font-medium transition-colors ${
-                              active
-                                ? 'bg-card text-primary shadow-xs'
-                                : 'text-muted-foreground hover:text-foreground'
+                            disabled={disabled}
+                            data-testid={`article-writing-mode-${opt.value}`}
+                            title={
+                              disabled
+                                ? '仅在页面设置为「分页」时可切换竖排'
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (disabled) return;
+                              onChangeWritingModeOverride(opt.value);
+                            }}
+                            className={`h-7 rounded text-[11.5px] font-medium transition-colors ${
+                              disabled
+                                ? 'cursor-not-allowed text-muted-foreground/45'
+                                : active
+                                  ? 'cursor-pointer bg-card text-primary shadow-xs'
+                                  : 'cursor-pointer text-muted-foreground hover:text-foreground'
                             }`}
                           >
                             {opt.label}
@@ -1008,6 +1027,11 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                         );
                       })}
                     </div>
+                    {!allowVerticalWritingMode && (
+                      <p className="text-[11px] leading-snug text-muted-foreground">
+                        仅页面设置为「分页」时支持竖排
+                      </p>
+                    )}
                   </div>
                 )}
 

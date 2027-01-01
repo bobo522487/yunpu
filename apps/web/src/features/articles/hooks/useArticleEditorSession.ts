@@ -95,8 +95,9 @@ export function useArticleEditorSession({
     useRef<ArticleWritingModeOverride>(writingModeOverride);
   writingModeOverrideRef.current = writingModeOverride;
 
-  const effectiveWritingMode: ArticleWritingMode =
-    writingModeOverride ?? inheritedWritingMode;
+  const effectiveWritingMode: ArticleWritingMode = isPagesMode
+    ? (writingModeOverride ?? inheritedWritingMode)
+    : 'horizontal';
 
   const [zoom, setZoom] = useState(zoomConfig.defaultZoom);
   const [paginatedPageCount, setPaginatedPageCount] = useState(1);
@@ -444,6 +445,7 @@ export function useArticleEditorSession({
 
   const handleChangeWritingModeOverride = useCallback(
     (nextOverride: ArticleWritingModeOverride) => {
+      if (!isPagesMode && nextOverride === 'vertical') return;
       if (nextOverride === writingModeOverrideRef.current) return;
       setWritingModeOverride(nextOverride);
       writingModeOverrideRef.current = nextOverride;
@@ -451,7 +453,7 @@ export function useArticleEditorSession({
         editor.commands.setWritingModeOverride(nextOverride);
       }
     },
-    [editor],
+    [editor, isPagesMode],
   );
 
   const handleConvertScript = useCallback(

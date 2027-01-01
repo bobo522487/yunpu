@@ -485,4 +485,80 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
     printSpy.mockRestore();
     await unmount();
   });
+
+  it('defaults writing direction to horizontal, removes 随版式, and allows vertical mode strictly when pageSetup is pages', async () => {
+    window.localStorage.removeItem('yunpu:article:page-setup-default:v1');
+
+    const { container, unmount } = await render(
+      <div style={{ width: 1200, height: 760, display: 'flex', flexDirection: 'column' }}>
+        <WordArticleEditor
+          article={{ ...SAMPLE_ARTICLE, id: 'art-writing-dir-1' }}
+          bookName="测试族谱"
+          volumeNo="卷一"
+        />
+      </div>,
+    );
+    await waitForPaint();
+
+    // 1. Default pageless mode: opens toolbar More menu -> no 随版式, vertical button disabled
+    const moreBtn = container.querySelector('[data-testid="word-toolbar-more-btn"]') as HTMLElement;
+    await userEvent.click(moreBtn);
+    await waitForPaint(150);
+
+    const popoverText = document.body.textContent ?? '';
+    expect(popoverText).not.toContain('随版式');
+    expect(popoverText).toContain('仅页面设置为「分页」时支持竖排');
+
+    const horizBtn = document.querySelector('[data-testid="article-writing-mode-horizontal"]') as HTMLButtonElement;
+    const vertBtn = document.querySelector('[data-testid="article-writing-mode-vertical"]') as HTMLButtonElement;
+    expect(horizBtn).not.toBeNull();
+    expect(vertBtn).not.toBeNull();
+    expect(horizBtn.disabled).toBe(false);
+    expect(vertBtn.disabled).toBe(true);
+
+    // Close popover
+    await userEvent.keyboard('{Escape}');
+    await waitForPaint(100);
+
+    // 2. Switch pageSetup to 分页 (pages)
+    const pageSetupBtn = container.querySelector('[data-testid="article-page-setup-btn"]') as HTMLElement;
+    await userEvent.click(pageSetupBtn);
+    await waitForPaint(150);
+    await userEvent.click(document.querySelector('[data-testid="page-setup-tab-pages"]') as HTMLElement);
+    await userEvent.click(document.querySelector('[data-testid="page-setup-confirm-btn"]') as HTMLElement);
+    await waitForPaint();
+
+    // Still defaults to horizontal even though bookLayout.articleDirection is vertical
+    const paper = container.querySelector('[data-article-paper="true"]') as HTMLElement;
+    expect(paper).not.toBeNull();
+    expect(paper.getAttribute('data-writing-mode')).toBe('horizontal');
+
+    // Open toolbar More menu -> vertical button is now enabled
+    await userEvent.click(container.querySelector('[data-testid="word-toolbar-more-btn"]') as HTMLElement);
+    await waitForPaint(150);
+    const vertBtnPages = document.querySelector('[data-testid="article-writing-mode-vertical"]') as HTMLButtonElement;
+    expect(vertBtnPages.disabled).toBe(false);
+    await userEvent.click(vertBtnPages);
+    await waitForPaint();
+
+    expect(
+      (container.querySelector('[data-article-paper="true"]') as HTMLElement).getAttribute('data-writing-mode'),
+    ).toBe('vertical');
+
+    // Close popover and switch back to 不分页 (pageless) -> resets to horizontal and disables vertical again
+    await userEvent.keyboard('{Escape}');
+    await waitForPaint(100);
+    await userEvent.click(container.querySelector('[data-testid="article-page-setup-btn"]') as HTMLElement);
+    await waitForPaint(150);
+    await userEvent.click(document.querySelector('[data-testid="page-setup-tab-pageless"]') as HTMLElement);
+    await userEvent.click(document.querySelector('[data-testid="page-setup-confirm-btn"]') as HTMLElement);
+    await waitForPaint();
+
+    await userEvent.click(container.querySelector('[data-testid="word-toolbar-more-btn"]') as HTMLElement);
+    await waitForPaint(150);
+    const vertBtnPageless = document.querySelector('[data-testid="article-writing-mode-vertical"]') as HTMLButtonElement;
+    expect(vertBtnPageless.disabled).toBe(true);
+
+    await unmount();
+  });
 });

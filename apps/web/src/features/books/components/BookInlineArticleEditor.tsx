@@ -156,8 +156,9 @@ export const BookInlineArticleEditor: React.FC<
         editor={editor}
         isPreview={false}
         defaultLineHeight={defaultLineHeight}
+        writingMode={effectiveWritingMode}
         writingModeOverride={writingModeOverride}
-        inheritedWritingMode={inheritedWritingMode}
+        allowVerticalWritingMode
         onChangeWritingModeOverride={handleChangeWritingModeOverride}
         onConvertScript={handleConvertScript}
         onOpenImageLibrary={() => setImageLibraryOpen(true)}

@@ -55,10 +55,6 @@ const SECTION_META: Record<
     title: '申请管理',
     subtitle: '统一处理入族待审批、发起邀请与邀请策略、以及族人身份绑定。',
   },
-  census: {
-    title: '采丁管理',
-    subtitle: '面向族人微信扫码登记家庭成员信息，发起采丁任务并审核申报一键入谱。',
-  },
   announcements: {
     title: '家族公告',
     subtitle: '发布与置顶家族重要通知，同步推送至小程序家族页。',

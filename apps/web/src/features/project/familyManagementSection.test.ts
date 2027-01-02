@@ -113,7 +113,7 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     });
   });
 
-  it('restricts danger to owner while allowing info, style, settings, census, announcements, and stats for editors', () => {
+  it('restricts danger to owner while allowing info, style, settings, requests, announcements, and stats for editors', () => {
     expect(resolveVisibleFamilyManagementSection('danger', false)).toBe('info');
     expect(resolveVisibleFamilyManagementSection('danger', true)).toBe(
       'danger',
@@ -123,16 +123,13 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     expect(resolveVisibleFamilyManagementSection('settings', false)).toBe(
       'settings',
     );
-    expect(resolveVisibleFamilyManagementSection('census', false)).toBe(
-      'census',
-    );
     expect(resolveVisibleFamilyManagementSection('announcements', false)).toBe(
       'announcements',
     );
     expect(resolveVisibleFamilyManagementSection('stats', false)).toBe('stats');
   });
 
-  it('uses wide container for info/style/settings/census/tables/dashboards and narrow container for danger', () => {
+  it('uses wide container for info/style/settings/requests/tables/dashboards and narrow container for danger', () => {
     expect(isWideFamilyManagementSection('info')).toBe(true);
     expect(isWideFamilyManagementSection('style')).toBe(true);
     expect(isWideFamilyManagementSection('settings')).toBe(true);

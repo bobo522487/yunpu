@@ -908,6 +908,14 @@ export interface OpenApiComponents {
     currentPassword?: string;
     newPassword: string;
   };
+  CommitExcelLineageSchema: {
+    fileName: string;
+    contentBase64: string;
+    lineageName?: string;
+    folderId?: OpenApiComponents["Uuid"] | null;
+    mode?: "create" | "merge";
+    targetLineageId?: OpenApiComponents["Uuid"];
+  };
   CompiledPageSchema: {
     pageNo: number;
     sourceNodeId?: string;
@@ -2284,6 +2292,21 @@ export interface OpenApiComponents {
       activity: string | null;
     };
   };
+  PreviewExcelLineagePayloadSchema: {
+    rowCount: number;
+    personCount: number;
+    relationCount: number;
+    diagnostics: Array<OpenApiComponents["TabularRowDiagnosticSchema"]>;
+    hasBlockingErrors: boolean;
+    gedcomPreview: OpenApiComponents["PreviewGedcomPayloadSchema"] | null;
+  };
+  PreviewExcelLineageSchema: {
+    fileName: string;
+    contentBase64: string;
+    lineageName?: string;
+    mode?: "create" | "merge";
+    targetLineageId?: OpenApiComponents["Uuid"];
+  };
   PreviewGedcomPayloadSchema: {
     canImport: boolean;
     meta: {
@@ -2600,6 +2623,13 @@ export interface OpenApiComponents {
     birthYear: number | null;
     deathYear: number | null;
     createdAt: string;
+  };
+  TabularRowDiagnosticSchema: {
+    rowNumber: number;
+    column: string;
+    severity: "error" | "warning";
+    code: "MISSING_HEADER" | "MISSING_NAME" | "DUPLICATE_CODE" | "AMBIGUOUS_REF" | "UNRESOLVED_REF" | "SELF_REFERENCE" | "PARENT_CYCLE" | "INVALID_DATE";
+    message: string;
   };
   TimeBranchSchema: "zi" | "chou" | "yin" | "mao" | "chen" | "si" | "wu" | "wei" | "shen" | "you" | "xu" | "hai";
   TransferOwnerSchema: {
@@ -3828,6 +3858,26 @@ export interface OpenApiOperations {
       };
       query: undefined;
       body: OpenApiComponents["MergeGedcomSchema"];
+      response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/import-excel/preview": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["PreviewExcelLineageSchema"];
+      response: Shared.SchemaOutput<typeof Shared.PreviewExcelLineagePayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/import-excel/commit": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CommitExcelLineageSchema"];
       response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
     };
   };

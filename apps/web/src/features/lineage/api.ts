@@ -9,7 +9,10 @@ import type {
   DerivedPersonAvatar,
   FolderDto,
   FolderKind,
+  CommitExcelLineageInput,
   ImportGedcomInput,
+  PreviewExcelLineageInput,
+  PreviewExcelLineagePayload,
   ImportGedcomPayload,
   MergeGedcomInput,
   PreviewGedcomInput,
@@ -558,6 +561,69 @@ export async function exportLineageGedcomRequest(
   const blob = await response.blob();
   return { blob, fileName };
 }
+
+
+// ---- Excel / CSV 批量导入 (ADR-0243) ----
+
+export async function downloadExcelImportTemplateRequest(
+  projectId: string,
+): Promise<{ blob: Blob; fileName: string }> {
+  const response = await fetch(
+    `/api/v1/projects/${projectId}/lineages/import-excel/template`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!response.ok) {
+    throw new ApiError(
+      `模板下载失败（HTTP ${response.status}）`,
+      'INTERNAL',
+      response.status,
+    );
+  }
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  let fileName = '天天族谱-人员批量导入模板.xlsx';
+  if (utf8Match?.[1]) {
+    try {
+      fileName = decodeURIComponent(utf8Match[1]);
+    } catch {
+      // fallback
+    }
+  }
+  const blob = await response.blob();
+  return { blob, fileName };
+}
+
+export const previewExcelLineageRequest = (
+  projectId: string,
+  payload: PreviewExcelLineageInput,
+): Promise<PreviewExcelLineagePayload> =>
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/lineages/import-excel/preview',
+    {
+      params: { projectId },
+      body: payload,
+      timeoutMs: 30_000,
+    },
+  );
+
+export const commitExcelLineageRequest = (
+  projectId: string,
+  payload: CommitExcelLineageInput,
+): Promise<ImportGedcomPayload> =>
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/lineages/import-excel/commit',
+    {
+      params: { projectId },
+      body: payload,
+      timeoutMs: 60_000,
+    },
+  );
 
 // ---- 人物图片资产挂载 ----
 

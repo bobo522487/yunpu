@@ -3075,6 +3075,90 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/lineages/import-excel/template": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_lineages_import_excel_template",
+        "summary": "下载标准 Excel 人员批量导入模板（.xlsx）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "下载标准 Excel 人员批量导入模板（.xlsx）",
+            "content": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":{"schema":{"type":"string"}}}
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/lineages/import-excel/preview": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_lineages_import_excel_preview",
+        "summary": "预检 Excel/CSV 表格并返回行级诊断与世系预览",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "预检 Excel/CSV 表格并返回行级诊断与世系预览",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/PreviewExcelLineagePayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/PreviewExcelLineageSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/lineages/import-excel/commit": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_lineages_import_excel_commit",
+        "summary": "提交 Excel/CSV 批量导入（新建世系或追加合并至指定世系）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "提交 Excel/CSV 批量导入（新建世系或追加合并至指定世系）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ImportGedcomPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CommitExcelLineageSchema"}}}
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/persons": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_persons",
@@ -6953,6 +7037,18 @@
         },
         "required": ["newPassword"]
       },
+      "CommitExcelLineageSchema": {
+        "type": "object",
+        "properties": {
+          "fileName": {"type":"string","minLength":1,"maxLength":255},
+          "contentBase64": {"type":"string","minLength":1,"maxLength":8388608},
+          "lineageName": {"type":"string","minLength":1,"maxLength":120},
+          "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "mode": {"default":"create","type":"string","enum":["create","merge"]},
+          "targetLineageId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["fileName","contentBase64"]
+      },
       "CompiledPageSchema": {
         "type": "object",
         "properties": {
@@ -8921,6 +9017,29 @@
         },
         "required": ["items","wechatConfigured","wechatNeedsAuth","templates"]
       },
+      "PreviewExcelLineagePayloadSchema": {
+        "type": "object",
+        "properties": {
+          "rowCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "diagnostics": {"type":"array","items":{"$ref":"#/components/schemas/TabularRowDiagnosticSchema"}},
+          "hasBlockingErrors": {"type":"boolean"},
+          "gedcomPreview": {"anyOf":[{"$ref":"#/components/schemas/PreviewGedcomPayloadSchema"},{"type":"null"}]}
+        },
+        "required": ["rowCount","personCount","relationCount","diagnostics","hasBlockingErrors","gedcomPreview"]
+      },
+      "PreviewExcelLineageSchema": {
+        "type": "object",
+        "properties": {
+          "fileName": {"type":"string","minLength":1,"maxLength":255},
+          "contentBase64": {"type":"string","minLength":1,"maxLength":8388608},
+          "lineageName": {"type":"string","minLength":1,"maxLength":120},
+          "mode": {"type":"string","enum":["create","merge"]},
+          "targetLineageId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["fileName","contentBase64"]
+      },
       "PreviewGedcomPayloadSchema": {
         "type": "object",
         "properties": {
@@ -9445,6 +9564,17 @@
           "createdAt": {"type":"string"}
         },
         "required": ["personId","lineageId","displayName","generation","isLiving","birthYear","deathYear","createdAt"]
+      },
+      "TabularRowDiagnosticSchema": {
+        "type": "object",
+        "properties": {
+          "rowNumber": {"type":"integer","minimum":1,"maximum":9007199254740991},
+          "column": {"type":"string"},
+          "severity": {"type":"string","enum":["error","warning"]},
+          "code": {"type":"string","enum":["MISSING_HEADER","MISSING_NAME","DUPLICATE_CODE","AMBIGUOUS_REF","UNRESOLVED_REF","SELF_REFERENCE","PARENT_CYCLE","INVALID_DATE"]},
+          "message": {"type":"string"}
+        },
+        "required": ["rowNumber","column","severity","code","message"]
       },
       "TimeBranchSchema": {"type":"string","enum":["zi","chou","yin","mao","chen","si","wu","wei","shen","you","xu","hai"]},
       "TransferOwnerSchema": {

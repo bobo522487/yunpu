@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,6 +57,7 @@ import {
 import { parsePlaceText } from '../../place-input';
 import { LineageEditorModal } from './LineageEditorModal';
 import { LineageGedcomImportModal, type GedcomTargetMode } from './LineageGedcomImportModal';
+import { LineageExcelImportModal } from './LineageExcelImportModal';
 import {
   FolderMoreMenuContent,
   LeafMoreMenuContent,
@@ -121,6 +122,7 @@ export const LineageTreePanel: React.FC = () => {
   const { data: books = [] } = useBooksQuery(canWrite ? activeProjectId : '');
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [gedcomModalOpen, setGedcomModalOpen] = useState(false);
+  const [excelModalOpen, setExcelModalOpen] = useState(false);
 
   useEffect(() => {
     if (!actionNotice) return;
@@ -548,6 +550,13 @@ export const LineageTreePanel: React.FC = () => {
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
+                  onClick={() => setExcelModalOpen(true)}
+                  className="cursor-pointer gap-2 text-[13px]"
+                >
+                  <FileSpreadsheet size={14} className="text-emerald-600" />
+                  <span>Excel 批量导入</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   onClick={() => setGedcomModalOpen(true)}
                   className="cursor-pointer gap-2 text-[13px]"
                 >
@@ -594,6 +603,15 @@ export const LineageTreePanel: React.FC = () => {
                     className="w-full h-7 rounded-md bg-primary text-primary-foreground text-[12px] font-medium hover:bg-primary/90 transition-colors cursor-pointer"
                   >
                     新建世系图
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExcelModalOpen(true);
+                    }}
+                    className="w-full h-7 rounded-md border border-border bg-card text-foreground text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                  >
+                    Excel 批量导入
                   </button>
                   <button
                     type="button"
@@ -697,6 +715,25 @@ export const LineageTreePanel: React.FC = () => {
           onImportSuccess={handleGedcomImportSuccess}
           onFinishAndView={handleGedcomFinishAndView}
           onClose={() => setGedcomModalOpen(false)}
+        />
+      )}
+
+      {excelModalOpen && activeProjectId && (
+        <LineageExcelImportModal
+          open
+          projectId={activeProjectId}
+          availableLineages={lineages}
+          defaultTargetLineageId={
+            lineageById.has(activeNodeId) ? activeNodeId : lineages[0]?.id
+          }
+          onImportSuccess={(result, mode) =>
+            handleGedcomImportSuccess(result, mode)
+          }
+          onFinishAndView={(result) => {
+            handleGedcomFinishAndView(result);
+            setExcelModalOpen(false);
+          }}
+          onClose={() => setExcelModalOpen(false)}
         />
       )}
 

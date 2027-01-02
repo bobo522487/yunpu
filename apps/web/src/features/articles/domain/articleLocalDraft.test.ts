@@ -91,4 +91,48 @@ describe('articleLocalDraft (ADR-0247)', () => {
     expect(result).not.toBeNull();
     expect(result?.isVersionBehind).toBe(true);
   });
+
+  it('ignores PostgreSQL jsonb key-order differences when comparing draft and server content', () => {
+    const clientDoc: JSONContent = {
+      type: 'doc',
+      attrs: { writingMode: 'horizontal', pageSetup: { mode: 'pageless', pagelessWidth: 'standard' } },
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { textAlign: 'left' },
+          content: [{ type: 'text', text: '宗谱正文' }],
+        },
+      ],
+    };
+    const pgReorderedDoc: JSONContent = {
+      attrs: { pageSetup: { pagelessWidth: 'standard', mode: 'pageless' }, writingMode: 'horizontal' },
+      content: [
+        {
+          attrs: { textAlign: 'left' },
+          content: [{ text: '宗谱正文', type: 'text' }],
+          type: 'paragraph',
+        },
+      ],
+      type: 'doc',
+    };
+
+    expect(buildArticleContentFingerprint(clientDoc)).toBe(
+      buildArticleContentFingerprint(pgReorderedDoc),
+    );
+
+    const draft = buildLocalDraftRecord({
+      projectId: 'p1',
+      articleId: 'a1',
+      baseVersion: 3,
+      title: '谱序',
+      contentJson: clientDoc,
+    });
+    expect(
+      evaluateRecoverableLocalDraft(draft, {
+        id: 'a1',
+        version: 4,
+        contentJson: pgReorderedDoc,
+      }),
+    ).toBeNull();
+  });
 });

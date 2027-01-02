@@ -526,25 +526,43 @@ export function useArticleEditorSession({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [readOnly, isPreview, hasFailedArticleSave, retryArticleSave]);
 
-  // 崩溃/断网本地草稿检测（ADR-0247）：打开或切换谱文时检测 IndexedDB 残留草稿
+  const latestArticleDraftCheckRef = useRef({
+    id: article.id,
+    version: article.version ?? 1,
+    contentJson: article.contentJson,
+  });
+  latestArticleDraftCheckRef.current = {
+    id: article.id,
+    version: article.version ?? 1,
+    contentJson: article.contentJson,
+  };
+
+  // 崩溃/断网本地草稿检测（ADR-0247）：仅在打开或切换谱文时检测 IndexedDB 残留草稿，
+  // 绝不在当前会话自动保存更新 version / contentJson 时重跑，避免恢复横幅闪现引起页面跳动
   useEffect(() => {
     if (readOnly || !projectId || !article.id) {
       setRecoverableDraft(null);
       return;
     }
     let cancelled = false;
-    const key = makeArticleStorageKey(projectId, article.id);
+    const targetArticleId = article.id;
+    const key = makeArticleStorageKey(projectId, targetArticleId);
     void defaultArticleLocalDraftStore.get(key).then((draft) => {
       if (cancelled) return;
+      // 若检测期间用户已开始编辑当前谱文，跳过旧草稿提示以免打断或闪现横幅
+      if (
+        hasPendingSaveRef.current ||
+        hasPendingArticleEditRef.current(targetArticleId)
+      ) {
+        return;
+      }
       if (!draft) {
         setRecoverableDraft(null);
         return;
       }
-      const evaluated = evaluateRecoverableLocalDraft(draft, {
-        id: article.id,
-        version: article.version ?? 1,
-        contentJson: article.contentJson,
-      });
+      const latestArticle = latestArticleDraftCheckRef.current;
+      if (latestArticle.id !== targetArticleId) return;
+      const evaluated = evaluateRecoverableLocalDraft(draft, latestArticle);
       if (!evaluated) {
         // 与云端内容完全一致的旧草稿，静默清理
         void defaultArticleLocalDraftStore.delete(key);
@@ -556,7 +574,7 @@ export function useArticleEditorSession({
     return () => {
       cancelled = true;
     };
-  }, [readOnly, projectId, article.id, article.version, article.contentJson]);
+  }, [readOnly, projectId, article.id]);
 
   const handleRestoreLocalDraft = useCallback(
     (fullServerArticle?: ArticleDocument) => {

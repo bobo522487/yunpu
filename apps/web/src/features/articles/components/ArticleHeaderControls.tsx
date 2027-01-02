@@ -183,7 +183,7 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
             <span
               data-testid="article-header-saving-status"
               data-save-status="saving"
-              className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-muted-foreground"
+              className="inline-flex h-7 items-center gap-1 px-1.5 text-[11.5px] text-muted-foreground whitespace-nowrap"
             >
               <Loader2 size={12} className="animate-spin text-primary" />
               <span className="hidden sm:inline">保存中…</span>
@@ -226,7 +226,7 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
               data-testid="article-header-saving-status"
               data-save-status="conflict"
               title="检测到云端版本冲突，请在弹窗中处理"
-              className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-amber-600 dark:text-amber-400 whitespace-nowrap"
+              className="inline-flex h-7 items-center gap-1 px-1.5 text-[11.5px] text-amber-600 dark:text-amber-400 whitespace-nowrap"
             >
               <AlertCircle size={13} />
               <span className="hidden sm:inline">存在冲突</span>

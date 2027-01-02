@@ -51,7 +51,7 @@ type CanonicalColumnKey =
   | "educationLevel"
   | "school"
   | "major"
-  | "organization"
+  | "employer"
   | "position"
   | "title"
   | "father"
@@ -84,15 +84,7 @@ const HEADER_ALIASES: Record<CanonicalColumnKey, readonly string[]> = {
   educationLevel: ["学历", "学位", "文化程度", "education"],
   school: ["学校", "毕业院校", "院校", "毕业学校", "school"],
   major: ["专业", "所学专业", "major"],
-  organization: [
-    "单位",
-    "工作单位",
-    "任职单位",
-    "公司",
-    "机构",
-    "organization",
-    "company",
-  ],
+  employer: ["单位", "工作单位", "任职单位", "公司", "机构", "company"],
   position: ["职务", "职位", "职业", "岗位", "position", "occupation"],
   title: ["头衔", "职称", "荣誉头衔", "社会职务", "title"],
   father: ["父亲", "父亲(编号或姓名)", "父", "father"],
@@ -250,7 +242,7 @@ interface ParsedRowRecord {
   educationLevel: string | null;
   school: string | null;
   major: string | null;
-  organization: string | null;
+  employer: string | null;
   position: string | null;
   title: string | null;
   fatherRef: string;
@@ -402,7 +394,7 @@ export function compileTabularRowsToGedcom(
       educationLevel: readCell(cells, "educationLevel") || null,
       school: readCell(cells, "school") || null,
       major: readCell(cells, "major") || null,
-      organization: readCell(cells, "organization") || null,
+      employer: readCell(cells, "employer") || null,
       position: readCell(cells, "position") || null,
       title: readCell(cells, "title") || null,
       fatherRef: readCell(cells, "father"),
@@ -617,11 +609,11 @@ export function compileTabularRowsToGedcom(
         sortOrder: eventOrder++,
       });
     }
-    if (rec.organization || rec.position) {
+    if (rec.employer || rec.position) {
       events.push({
         type: "career",
         personId: rec.id,
-        agency: rec.organization,
+        agency: rec.employer,
         subType: rec.position,
         sortOrder: eventOrder++,
       });

@@ -37,7 +37,11 @@ export type BookPreflightIssueCode =
   | 'parent_child_birth_inversion'
   | 'birth_after_death'
   | 'living_with_death_year'
+  | 'implausible_parent_age'
+  | 'implausible_lifespan'
+  | 'likely_deceased_living'
   | 'isolated_person'
+  | 'disconnected_branch'
   | 'sibling_duplicate_name'
   | 'missing_gender'
   | 'missing_lifespan'
@@ -87,9 +91,15 @@ export interface BookPreflightAuditInput {
   lineageTree: readonly TreeItem[];
   personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart?: Record<string, LineageGraphIndex>;
+  /** 用于判断“在世超高龄”的基准年份，默认当前年份（测试可注入固定值）。 */
+  nowYear?: number;
 }
 
 const MAX_AGGREGATED_SUB_ITEMS = 30;
+const MIN_PLAUSIBLE_PARENT_AGE = 12;
+const MAX_PLAUSIBLE_PARENT_AGE = 75;
+const MAX_PLAUSIBLE_LIFESPAN = 120;
+const MAX_PLAUSIBLE_LIVING_AGE = 115;
 
 function extractArticlePlainText(doc: ArticleDocument): string {
   const json = doc.contentJson;
@@ -168,6 +178,7 @@ export function runBookPreflightAudit(
     lineageTree,
     personsByChart,
     graphIndexByChart,
+    nowYear = new Date().getFullYear(),
   } = input;
 
   const issues: BookPreflightIssue[] = [];
@@ -299,6 +310,7 @@ export function runBookPreflightAudit(
     };
 
     const reportedInversionPairs = new Set<string>();
+    const reportedParentAgePairs = new Set<string>();
     const reportedSiblingDuplicateKeys = new Set<string>();
 
     for (const person of persons) {
@@ -326,7 +338,7 @@ export function runBookPreflightAudit(
         });
       }
 
-      // 2.2 出生晚于去世
+      // 2.2 出生晚于去世 & 超常寿命 / 疑似漏标已故（ADR-0240）
       if (birthYear !== null && deathYear !== null && birthYear > deathYear) {
         issues.push({
           id: `lineage:birth_after_death:${chartId}:${person.id}`,
@@ -337,17 +349,49 @@ export function runBookPreflightAudit(
           detail: `生年（${birthYear}）晚于卒年（${deathYear}），请核对生平事件日期。`,
           action: personAction,
         });
+      } else if (
+        birthYear !== null &&
+        deathYear !== null &&
+        deathYear - birthYear > MAX_PLAUSIBLE_LIFESPAN
+      ) {
+        const span = deathYear - birthYear;
+        issues.push({
+          id: `lineage:implausible_lifespan:${chartId}:${person.id}`,
+          severity: 'warning',
+          category: 'lineage',
+          code: 'implausible_lifespan',
+          title: `「${displayName}」享年 ${span} 岁疑似录入笔误`,
+          detail: `生年（${birthYear}）至卒年（${deathYear}）跨度超过 ${MAX_PLAUSIBLE_LIFESPAN} 年，请核对生卒年份。`,
+          action: personAction,
+        });
+      } else if (
+        person.isLiving &&
+        deathYear === null &&
+        birthYear !== null &&
+        nowYear - birthYear > MAX_PLAUSIBLE_LIVING_AGE
+      ) {
+        const age = nowYear - birthYear;
+        issues.push({
+          id: `lineage:likely_deceased_living:${chartId}:${person.id}`,
+          severity: 'warning',
+          category: 'lineage',
+          code: 'likely_deceased_living',
+          title: `「${displayName}」标为在世但已 ${age} 岁`,
+          detail: `生于 ${birthYear} 年且仍标为「在世」，请确认是否遗漏更新为已故或生年录入有误。`,
+          action: personAction,
+        });
       }
 
-      // 2.3 父子生年倒挂
+      // 2.3 父子生年倒挂 & 代际年龄差异常（ADR-0240）
       if (birthYear !== null) {
         const parentEdges = getParents(graphIndex, person.id);
         for (const edge of parentEdges) {
           const parent = personById.get(edge.parentId);
           if (!parent) continue;
           const parentBirth = resolveBirthYear(parent);
-          if (parentBirth !== null && parentBirth >= birthYear) {
-            const pairKey = `${chartId}:${parent.id}->${person.id}`;
+          if (parentBirth === null) continue;
+          const pairKey = `${chartId}:${parent.id}->${person.id}`;
+          if (parentBirth >= birthYear) {
             if (!reportedInversionPairs.has(pairKey)) {
               reportedInversionPairs.add(pairKey);
               issues.push({
@@ -357,6 +401,24 @@ export function runBookPreflightAudit(
                 code: 'parent_child_birth_inversion',
                 title: `父子生年倒挂：${getName(parent)} → ${displayName}`,
                 detail: `父母「${getName(parent)}（${parentBirth}）」出生不早于子女「${displayName}（${birthYear}）」。`,
+                action: personAction,
+              });
+            }
+          } else {
+            const ageGap = birthYear - parentBirth;
+            if (
+              (ageGap < MIN_PLAUSIBLE_PARENT_AGE ||
+                ageGap > MAX_PLAUSIBLE_PARENT_AGE) &&
+              !reportedParentAgePairs.has(pairKey)
+            ) {
+              reportedParentAgePairs.add(pairKey);
+              issues.push({
+                id: `lineage:implausible_parent_age:${pairKey}`,
+                severity: 'warning',
+                category: 'lineage',
+                code: 'implausible_parent_age',
+                title: `代际年龄差异常：${getName(parent)} → ${displayName}（相差 ${ageGap} 岁）`,
+                detail: `父母「${getName(parent)}（${parentBirth}）」与子女「${displayName}（${birthYear}）」相差 ${ageGap} 岁，超出常规范围（${MIN_PLAUSIBLE_PARENT_AGE}–${MAX_PLAUSIBLE_PARENT_AGE} 岁），请核对出生年份或亲子连线。`,
                 action: personAction,
               });
             }
@@ -458,6 +520,74 @@ export function runBookPreflightAudit(
         });
       }
     }
+
+    // 2.6 多人断链分支检测（ADR-0240：按父母/子女/配偶无向图查找非主连通分量，单人已由 isolated_person 覆盖）
+    if (persons.length >= 4) {
+      const visited = new Set<string>();
+      const components: PersonDto[][] = [];
+      for (const seed of persons) {
+        if (visited.has(seed.id)) continue;
+        const queue: PersonDto[] = [seed];
+        visited.add(seed.id);
+        const component: PersonDto[] = [];
+        while (queue.length > 0) {
+          const current = queue.shift()!;
+          component.push(current);
+          const neighborIds: string[] = [];
+          for (const e of getParents(graphIndex, current.id)) {
+            neighborIds.push(e.parentId);
+          }
+          for (const e of getChildren(graphIndex, current.id)) {
+            neighborIds.push(e.childId);
+          }
+          for (const e of getSpouses(graphIndex, current.id)) {
+            neighborIds.push(e.spouseId);
+          }
+          for (const nid of neighborIds) {
+            if (visited.has(nid)) continue;
+            const neighbor = personById.get(nid);
+            if (!neighbor) continue;
+            visited.add(nid);
+            queue.push(neighbor);
+          }
+        }
+        components.push(component);
+      }
+
+      const multiPersonComponents = components
+        .filter((comp) => comp.length >= 2)
+        .sort((a, b) => b.length - a.length);
+
+      if (multiPersonComponents.length >= 2) {
+        for (let idx = 1; idx < multiPersonComponents.length; idx += 1) {
+          const branch = multiPersonComponents[idx]!;
+          const previewNames = branch
+            .slice(0, 3)
+            .map((p) => getName(p))
+            .join('、');
+          const suffix = branch.length > 3 ? `等 ${branch.length} 人` : `共 ${branch.length} 人`;
+          issues.push({
+            id: `lineage:disconnected_branch:${chartId}:${branch[0]!.id}`,
+            severity: 'warning',
+            category: 'lineage',
+            code: 'disconnected_branch',
+            title: `世系断链分支：${previewNames}（${suffix}）`,
+            detail: `该 ${branch.length} 人彼此相连，但未挂接到本支系主世系树中，印谱时可能漏印或独立成段，请核对与主支的父母/配偶关系。`,
+            totalAffectedCount: branch.length,
+            items: branch.slice(0, MAX_AGGREGATED_SUB_ITEMS).map((p) => ({
+              id: `${chartId}:${p.id}:disconnected`,
+              label: getName(p),
+              action: {
+                kind: 'open_person',
+                chartId,
+                personId: p.id,
+                label: '去挂接',
+              },
+            })),
+          });
+        }
+      }
+    }
   }
 
   if (missingGenderItems.length > 0) {
@@ -526,4 +656,60 @@ export function runBookPreflightAudit(
     scannedPersonCount,
     issues,
   };
+}
+
+/**
+ * 将印前体检结果格式化为便于微信群/文档分发校对的 Markdown 清单（ADR-0240）。
+ */
+export function formatBookPreflightReportMarkdown(
+  bookName: string,
+  report: BookPreflightReport,
+  exportedAt: Date = new Date(),
+): string {
+  const dateStr = exportedAt.toISOString().slice(0, 10);
+  const safeBookName = bookName.trim() || '未命名谱书';
+  const lines: string[] = [
+    `# 《${safeBookName}》印前体检校对清单`,
+    '',
+    `- 导出日期：${dateStr}`,
+    `- 扫描人物：${report.scannedPersonCount} 人`,
+    `- 体检结果：${report.errorCount} 项严重问题 · ${report.warningCount} 项建议完善`,
+    '',
+  ];
+
+  const errors = report.issues.filter((i) => i.severity === 'error');
+  const warnings = report.issues.filter((i) => i.severity === 'warning');
+
+  if (errors.length > 0) {
+    lines.push('## 一、严重问题（建议印前务必修复）', '');
+    errors.forEach((issue, idx) => {
+      lines.push(`${idx + 1}. **${issue.title}**`);
+      lines.push(`   - ${issue.detail}`);
+    });
+    lines.push('');
+  }
+
+  if (warnings.length > 0) {
+    lines.push('## 二、建议完善项', '');
+    warnings.forEach((issue, idx) => {
+      lines.push(`${idx + 1}. **${issue.title}**`);
+      lines.push(`   - ${issue.detail}`);
+      if (issue.items && issue.items.length > 0) {
+        const names = issue.items.map((item) => item.label).join('、');
+        const extra =
+          typeof issue.totalAffectedCount === 'number' &&
+          issue.totalAffectedCount > issue.items.length
+            ? `（等共 ${issue.totalAffectedCount} 人）`
+            : '';
+        lines.push(`   - 涉及名单：${names}${extra}`);
+      }
+    });
+    lines.push('');
+  }
+
+  if (report.passed) {
+    lines.push('所有印前体检项均已通过，可放心生成高清印刷版。', '');
+  }
+
+  return lines.join('\n');
 }

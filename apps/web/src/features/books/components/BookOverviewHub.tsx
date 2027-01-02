@@ -648,6 +648,7 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
         {/* 印前体检中心（ADR-0238） */}
         {preflightReport && (
           <BookPreflightCard
+            bookName={book.bookName}
             report={preflightReport}
             expanded={preflightExpanded}
             onExpandedChange={setPreflightExpandedOverride}

@@ -34,6 +34,25 @@ const IDB_DB_VERSION = 1;
 const IDB_STORE_NAME = 'drafts';
 const LS_PREFIX = 'yunpu:article:local-draft:v1:';
 
+/**
+ * 键序无关的规范 JSON 序列化（跳过 undefined 字段）。
+ * 防止 PostgreSQL jsonb 回包重排对象键序后导致内容指纹失配、
+ * 误触发本地草稿恢复横幅或破坏无修改去重。
+ */
+export function stableStringifyJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => (item === undefined ? 'null' : stableStringifyJson(item))).join(',')}]`;
+  }
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record)
+    .filter((k) => record[k] !== undefined)
+    .sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringifyJson(record[k])}`).join(',')}}`;
+}
+
 export function buildArticleContentFingerprint(
   contentJson: JSONContent | undefined,
   meta?: {
@@ -50,9 +69,9 @@ export function buildArticleContentFingerprint(
     ? persistableContentJson(contentJson)
     : null;
   if (!meta) {
-    return JSON.stringify(normalizedContent);
+    return stableStringifyJson(normalizedContent);
   }
-  return JSON.stringify({
+  return stableStringifyJson({
     title: meta.title ?? '',
     subtitle: meta.subtitle ?? '',
     author: meta.author ?? '',

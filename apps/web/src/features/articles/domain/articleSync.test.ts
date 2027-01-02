@@ -741,3 +741,159 @@ test('ADR-0247: 本地草稿在编辑后落盘，云端保存成功后自动清�
   assert.equal(keepaliveSent.length, 1);
   assert.ok(await draftStore.get(key));
 });
+
+test('ADR-0247 回归: PostgreSQL jsonb 重排键序回包后仍能正确命中内容指纹去重', async () => {
+  const clientDoc = {
+    type: 'doc',
+    attrs: { writingMode: 'horizontal' },
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: '同文不同键序' }] }],
+  };
+  const pgReorderedDoc = {
+    attrs: { writingMode: 'horizontal' },
+    content: [{ content: [{ text: '同文不同键序', type: 'text' }], type: 'paragraph' }],
+    type: 'doc',
+  };
+  let current: ArticleDocument = { ...existing, contentJson: makeDoc('旧文') };
+  let saveCalls = 0;
+  let noopCalls = 0;
+
+  const sync = createArticleSync(async (request) => {
+    saveCalls += 1;
+    return {
+      ok: true,
+      article: {
+        ...request.article,
+        contentJson: pgReorderedDoc,
+        version: request.expectedVersion + 1,
+      },
+    };
+  });
+
+  const handlers = {
+    onOptimistic: (doc: ArticleDocument) => {
+      current = doc;
+    },
+    onSuccess: (article: ArticleDocument) => {
+      current = article;
+    },
+    onNoopSaved: () => {
+      noopCalls += 1;
+    },
+    onConflict: () => assert.fail('不应冲突'),
+  };
+
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => clientDoc,
+    readCurrent: () => current,
+    handlers,
+  });
+  sync.flush('p1', 'a1');
+  await sync.whenIdle('p1', 'a1');
+  assert.equal(saveCalls, 1);
+
+  // 再次提交语义相同但键序为 ProseMirror 原序的文档，应命中去重不再发 PATCH
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => clientDoc,
+    readCurrent: () => current,
+    handlers,
+  });
+  sync.flush('p1', 'a1');
+  await sync.whenIdle('p1', 'a1');
+  assert.equal(saveCalls, 1);
+  assert.equal(noopCalls, 1);
+});
+
+test('ADR-0247 回归: PATCH 在途期间有新编辑排队时，前一次保存成功不得误删新本地草稿', async () => {
+  let nextHandle = 1;
+  const timers = new Map<number, { fn: () => void; ms: number }>();
+  const draftStore = createMemoryLocalDraftStore();
+  let current: ArticleDocument = { ...existing, contentJson: makeDoc('初始') };
+  const firstSaveGate: {
+    resolve?: (res: { ok: true; article: ArticleDocument }) => void;
+  } = {};
+  let saveCalls = 0;
+
+  const sync = createArticleSync(
+    async (request) => {
+      saveCalls += 1;
+      if (saveCalls === 1) {
+        return new Promise((resolve) => {
+          firstSaveGate.resolve = resolve;
+        });
+      }
+      return {
+        ok: true,
+        article: { ...request.article, version: request.expectedVersion + 1 },
+      };
+    },
+    {
+      delayMs: 1500,
+      maxWaitMs: 10_000,
+      localDraftDelayMs: 300,
+      localDraftStore: draftStore,
+      schedule: (fn, ms) => {
+        const handle = nextHandle++;
+        timers.set(handle, { fn, ms });
+        return handle;
+      },
+      cancel: (handle) => {
+        timers.delete(handle);
+      },
+    },
+  );
+
+  const handlers = {
+    onOptimistic: (doc: ArticleDocument) => {
+      current = doc;
+    },
+    onSuccess: (article: ArticleDocument) => {
+      current = article;
+    },
+    onConflict: () => assert.fail('不应冲突'),
+  };
+
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => makeDoc('第一段'),
+    readCurrent: () => current,
+    handlers,
+  });
+  sync.flush('p1', 'a1');
+
+  // 第一次 PATCH 在途期间，用户继续输入并触发 300ms 本地草稿落盘
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => makeDoc('第一段加新字'),
+    readCurrent: () => current,
+    handlers,
+  });
+  const draftTimer = [...timers.entries()].find(([, t]) => t.ms === 300);
+  assert.ok(draftTimer);
+  timers.delete(draftTimer[0]);
+  draftTimer[1].fn();
+
+  const key = makeArticleStorageKey('p1', 'a1');
+  assert.ok(await draftStore.get(key), '新本地草稿应已写入');
+
+  // 第一次 PATCH 完成：因为仍有新编辑在 pending 队列中，本地草稿应保留
+  assert.ok(firstSaveGate.resolve);
+  firstSaveGate.resolve({
+    ok: true,
+    article: { ...current, contentJson: makeDoc('第一段'), version: current.version + 1 },
+  });
+  await sync.whenIdle('p1', 'a1');
+  const draftAfterFirstSave = await draftStore.get(key);
+  assert.ok(draftAfterFirstSave, '存在待发送新编辑时不应误删本地草稿');
+  assert.equal(draftAfterFirstSave?.wordCount, 6);
+
+  // 第二次保存完成后再清理本地草稿
+  sync.flush('p1', 'a1');
+  await sync.whenIdle('p1', 'a1');
+  assert.equal(await draftStore.get(key), null);
+});

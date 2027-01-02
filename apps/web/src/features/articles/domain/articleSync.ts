@@ -330,7 +330,9 @@ export function createArticleSync(
         if (result.ok) {
           failedKeys.delete(key);
           recordSavedFingerprint(key, result.article);
-          clearLocalDraftAsync(key);
+          if (!pendingByKey.has(key)) {
+            clearLocalDraftAsync(key);
+          }
           latest.handlers.onSuccess(result.article);
           return;
         }

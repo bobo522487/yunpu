@@ -1,6 +1,7 @@
 import {
   ARTICLE_DOC_TYPES,
   ARTICLE_PRIVACIES,
+  ARTICLE_REVISION_KINDS,
   ARTICLE_STATUSES,
   type ArticleCitationInput,
   type ArticleContentJson,
@@ -123,6 +124,9 @@ export const articleRevision = pgTable(
     id: uuid("id").notNull().default(sql`uuidv7()`),
     articleId: uuid("article_id").notNull(),
     version: integer("version").notNull(),
+    kind: text("kind", { enum: ARTICLE_REVISION_KINDS })
+      .notNull()
+      .default("manual"),
     title: text("title").notNull(),
     status: text("status", { enum: ARTICLE_STATUSES }).notNull(),
     contentJson: jsonb("content_json").$type<ArticleContentJson>().notNull(),

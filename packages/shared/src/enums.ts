@@ -265,6 +265,9 @@ export type ArticleDocType = (typeof ARTICLE_DOC_TYPES)[number];
 export const ARTICLE_STATUSES = ["draft", "review", "approved"] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 
+export const ARTICLE_REVISION_KINDS = ["manual", "auto"] as const;
+export type ArticleRevisionKind = (typeof ARTICLE_REVISION_KINDS)[number];
+
 export const ARTICLE_PRIVACIES = ["public", "clan", "editors"] as const;
 export type ArticlePrivacy = (typeof ARTICLE_PRIVACIES)[number];
 

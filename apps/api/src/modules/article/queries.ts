@@ -10,12 +10,13 @@ import type {
   ArticleContentJson,
   ArticleDto,
   ArticleRevisionDto,
+  ArticleRevisionKind,
   ArticleStatus,
   CreateArticleInput,
   ListArticlesQuery,
   UpdateArticleInput,
 } from "@yunpu/shared";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 
@@ -49,6 +50,7 @@ const revisionColumns = {
   projectId: articleRevision.projectId,
   articleId: articleRevision.articleId,
   version: articleRevision.version,
+  kind: articleRevision.kind,
   title: articleRevision.title,
   status: articleRevision.status,
   contentJson: articleRevision.contentJson,
@@ -120,28 +122,47 @@ async function hydrateArticleRefs(
   }));
 }
 
+function sameSortedStringList(
+  a: readonly string[],
+  b: readonly string[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 export async function syncArticleRefs(
   db: TxDatabase,
   projectId: string,
   articleId: string,
   refs: { personIds: string[]; lineageIds: string[] },
 ): Promise<{ linkedPersonIds: string[]; linkedChartIds: string[] }> {
-  await db
-    .delete(articlePersonRef)
-    .where(
-      and(
-        eq(articlePersonRef.projectId, projectId),
-        eq(articlePersonRef.articleId, articleId),
-      ),
-    );
-  await db
-    .delete(articleLineageRef)
-    .where(
-      and(
-        eq(articleLineageRef.projectId, projectId),
-        eq(articleLineageRef.articleId, articleId),
-      ),
-    );
+  const [currentPersonRows, currentLineageRows] = await Promise.all([
+    db
+      .select({ personId: articlePersonRef.personId })
+      .from(articlePersonRef)
+      .where(
+        and(
+          eq(articlePersonRef.projectId, projectId),
+          eq(articlePersonRef.articleId, articleId),
+        ),
+      )
+      .orderBy(asc(articlePersonRef.personId)),
+    db
+      .select({ lineageId: articleLineageRef.lineageId })
+      .from(articleLineageRef)
+      .where(
+        and(
+          eq(articleLineageRef.projectId, projectId),
+          eq(articleLineageRef.articleId, articleId),
+        ),
+      )
+      .orderBy(asc(articleLineageRef.lineageId)),
+  ]);
+  const currentPersonIds = currentPersonRows.map((row) => row.personId);
+  const currentLineageIds = currentLineageRows.map((row) => row.lineageId);
 
   let validPersonIds: string[] = [];
   if (refs.personIds.length > 0) {
@@ -156,18 +177,6 @@ export async function syncArticleRefs(
       )
       .orderBy(asc(person.id));
     validPersonIds = existingPersons.map((row) => row.id);
-    if (validPersonIds.length > 0) {
-      await db
-        .insert(articlePersonRef)
-        .values(
-          validPersonIds.map((personId) => ({
-            projectId,
-            articleId,
-            personId,
-          })),
-        )
-        .onConflictDoNothing();
-    }
   }
 
   let validLineageIds: string[] = [];
@@ -183,6 +192,41 @@ export async function syncArticleRefs(
       )
       .orderBy(asc(lineage.id));
     validLineageIds = existingLineages.map((row) => row.id);
+  }
+
+  // ADR-0247: 人物/世系引用集合未变更时跳过 DELETE + INSERT，降低 2C2G PG 索引写放大
+  if (!sameSortedStringList(currentPersonIds, validPersonIds)) {
+    await db
+      .delete(articlePersonRef)
+      .where(
+        and(
+          eq(articlePersonRef.projectId, projectId),
+          eq(articlePersonRef.articleId, articleId),
+        ),
+      );
+    if (validPersonIds.length > 0) {
+      await db
+        .insert(articlePersonRef)
+        .values(
+          validPersonIds.map((personId) => ({
+            projectId,
+            articleId,
+            personId,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+  }
+
+  if (!sameSortedStringList(currentLineageIds, validLineageIds)) {
+    await db
+      .delete(articleLineageRef)
+      .where(
+        and(
+          eq(articleLineageRef.projectId, projectId),
+          eq(articleLineageRef.articleId, articleId),
+        ),
+      );
     if (validLineageIds.length > 0) {
       await db
         .insert(articleLineageRef)
@@ -380,6 +424,60 @@ export async function getArticleRevision(
   return rows[0] ?? null;
 }
 
+export async function getLatestArticleRevision(
+  db: TxDatabase,
+  projectId: string,
+  articleId: string,
+): Promise<ArticleRevisionRecord | null> {
+  const rows = await db
+    .select(revisionColumns)
+    .from(articleRevision)
+    .where(
+      and(
+        eq(articleRevision.projectId, projectId),
+        eq(articleRevision.articleId, articleId),
+      ),
+    )
+    .orderBy(desc(articleRevision.createdAt), desc(articleRevision.id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function pruneOldAutoArticleRevisions(
+  db: TxDatabase,
+  projectId: string,
+  articleId: string,
+  maxAutoRevisions: number,
+): Promise<number> {
+  if (maxAutoRevisions < 0) return 0;
+  const overflow = await db
+    .select({ id: articleRevision.id })
+    .from(articleRevision)
+    .where(
+      and(
+        eq(articleRevision.projectId, projectId),
+        eq(articleRevision.articleId, articleId),
+        eq(articleRevision.kind, "auto"),
+      ),
+    )
+    .orderBy(desc(articleRevision.createdAt), desc(articleRevision.id))
+    .offset(maxAutoRevisions);
+  if (overflow.length === 0) return 0;
+  const overflowIds = overflow.map((row) => row.id);
+  const deleted = await db
+    .delete(articleRevision)
+    .where(
+      and(
+        eq(articleRevision.projectId, projectId),
+        eq(articleRevision.articleId, articleId),
+        eq(articleRevision.kind, "auto"),
+        inArray(articleRevision.id, overflowIds),
+      ),
+    )
+    .returning({ id: articleRevision.id });
+  return deleted.length;
+}
+
 export async function insertArticleRevision(
   db: TxDatabase,
   projectId: string,
@@ -387,6 +485,7 @@ export async function insertArticleRevision(
   userId: string,
   values: {
     version: number;
+    kind?: ArticleRevisionKind;
     title: string;
     status: ArticleStatus;
     contentJson: ArticleContentJson;
@@ -401,6 +500,7 @@ export async function insertArticleRevision(
       projectId,
       articleId,
       version: values.version,
+      kind: values.kind ?? "manual",
       title: values.title,
       status: values.status,
       contentJson: values.contentJson,

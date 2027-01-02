@@ -34,15 +34,13 @@ export function articleAssetUrl(projectId: string, assetId: string): string {
   return `/api/v1/projects/${projectId}/article-assets/${encodeURIComponent(clean)}`;
 }
 
-export async function saveArticleRemote(
-  projectId: string,
+const KEEPALIVE_MAX_BYTES = 60 * 1024;
+
+export function buildArticleWriteBody(
   request: ArticleWriteRequest,
-): Promise<
-  | { ok: true; article: ArticleDocument }
-  | { ok: false; status: 409; server: ArticleDocument }
-> {
+): UpdateArticleInput {
   const doc = request.article;
-  const body: UpdateArticleInput = {
+  return {
     version: request.expectedVersion,
     title: doc.title?.trim() || '未命名谱文',
     subtitle: doc.subtitle ?? '',
@@ -56,6 +54,51 @@ export async function saveArticleRemote(
     citations: doc.citations ?? [],
     wordCount: Math.max(0, doc.wordCount ?? 0),
   };
+}
+
+/**
+ * 页面切后台或关闭前（visibilitychange / pagehide）使用的保活写回（ADR-0247）。
+ * 浏览器对 keepalive 请求存在 64 KB 上限，超过 60 KB 时返回 false，由调用方降级为普通 flush + 本地草稿兜底。
+ */
+export function saveArticleKeepalive(
+  projectId: string,
+  request: ArticleWriteRequest,
+): boolean {
+  if (!projectId || typeof fetch !== 'function') return false;
+  const body = buildArticleWriteBody(request);
+  const serialized = JSON.stringify(body);
+  const byteLength =
+    typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(serialized).byteLength
+      : serialized.length;
+  if (byteLength > KEEPALIVE_MAX_BYTES) {
+    return false;
+  }
+  const url = `/api/v1/projects/${encodeURIComponent(projectId)}/articles/${encodeURIComponent(request.articleId)}`;
+  try {
+    void fetch(url, {
+      method: 'PATCH',
+      credentials: 'include',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: serialized,
+    }).catch(() => undefined);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveArticleRemote(
+  projectId: string,
+  request: ArticleWriteRequest,
+): Promise<
+  | { ok: true; article: ArticleDocument }
+  | { ok: false; status: 409; server: ArticleDocument }
+> {
+  const body = buildArticleWriteBody(request);
 
   try {
     const data = await contractRequest(

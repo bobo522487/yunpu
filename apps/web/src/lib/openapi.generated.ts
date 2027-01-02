@@ -113,6 +113,7 @@ export interface OpenApiComponents {
     projectId: OpenApiComponents["Uuid"];
     articleId: OpenApiComponents["Uuid"];
     version: number;
+    kind: "manual" | "auto";
     title: string;
     status: "draft" | "review" | "approved";
     contentJson: OpenApiComponents["ArticleContentJsonSchema"];

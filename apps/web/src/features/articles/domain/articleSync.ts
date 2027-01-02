@@ -1,11 +1,20 @@
 import type { JSONContent } from '@tiptap/core';
-import { type ArticleWriteRequest, saveArticleRemote } from '../api';
+import {
+  type ArticleWriteRequest,
+  saveArticleKeepalive,
+  saveArticleRemote,
+} from '../api';
 import { formatNowTimestamp, makeArticleStorageKey } from '../articleData';
 import type { ArticleDocument, ArticleMetaInput } from '../types';
 import {
   extractArticleMetrics,
   persistableContentJson,
 } from './articleContentCodec';
+import {
+  type ArticleLocalDraftStore,
+  buildArticleContentFingerprint,
+  buildLocalDraftRecord,
+} from './articleLocalDraft';
 
 export type ArticleSaveResult =
   | { ok: true; article: ArticleDocument }
@@ -15,6 +24,10 @@ export type ArticleSavePort = (
   request: ArticleWriteRequest,
 ) => Promise<ArticleSaveResult>;
 
+export type ArticleKeepaliveSavePort = (
+  request: ArticleWriteRequest,
+) => boolean;
+
 export const httpArticleSaveAdapter: ArticleSavePort = (request) => {
   if (!request.projectId) {
     return Promise.reject(new Error('缺少 projectId'));
@@ -22,8 +35,28 @@ export const httpArticleSaveAdapter: ArticleSavePort = (request) => {
   return saveArticleRemote(request.projectId, request);
 };
 
+export const httpArticleKeepaliveAdapter: ArticleKeepaliveSavePort = (
+  request,
+) => {
+  if (!request.projectId) return false;
+  return saveArticleKeepalive(request.projectId, request);
+};
+
+export const DEFAULT_ARTICLE_CLOUD_DEBOUNCE_MS = 1500;
+export const DEFAULT_ARTICLE_CLOUD_MAX_WAIT_MS = 10_000;
+export const DEFAULT_ARTICLE_LOCAL_DRAFT_DEBOUNCE_MS = 300;
+
 export interface ArticleSyncOptions {
+  /** 云端自动保存防抖间隔，默认 1500ms（ADR-0247） */
   delayMs?: number;
+  /** 连续编辑时的云端最大等待上限，默认 10000ms（ADR-0247） */
+  maxWaitMs?: number;
+  /** 浏览器本地草稿防抖落盘间隔，默认 300ms（ADR-0247） */
+  localDraftDelayMs?: number;
+  /** 可选本地草稿存储适配器（IndexedDB / 内存测试桩） */
+  localDraftStore?: ArticleLocalDraftStore;
+  /** 可选离页 keepalive 写回适配器 */
+  saveKeepalive?: ArticleKeepaliveSavePort;
   schedule?: (fn: () => void, ms: number) => number;
   cancel?: (handle: number) => void;
 }
@@ -34,6 +67,8 @@ export type ArticleSyncHandlers = {
   onConflict: (server: ArticleDocument, local: ArticleDocument) => void;
   onSupersededSuccess?: (article: ArticleDocument) => void;
   onError?: (expectedVersion: number, error?: unknown) => void;
+  /** 内容与上次已保存快照一致、跳过网络请求时触发 */
+  onNoopSaved?: () => void;
 };
 
 export type ContentUpdates = Partial<ArticleMetaInput> & {
@@ -95,9 +130,8 @@ function buildNextDocument(
   const contentJson = hasNewContent
     ? persistableContentJson(updates.contentJson!)
     : existing?.contentJson;
-  const metrics = hasNewContent && contentJson
-    ? extractArticleMetrics(contentJson)
-    : null;
+  const metrics =
+    hasNewContent && contentJson ? extractArticleMetrics(contentJson) : null;
 
   return {
     ...(existing ?? {}),
@@ -139,7 +173,15 @@ export function createArticleSync(
   save: ArticleSavePort,
   options?: ArticleSyncOptions,
 ) {
-  const delayMs = options?.delayMs ?? 800;
+  const delayMs = options?.delayMs ?? DEFAULT_ARTICLE_CLOUD_DEBOUNCE_MS;
+  const useMaxWait =
+    options?.maxWaitMs !== undefined || options?.schedule === undefined;
+  const maxWaitMs = options?.maxWaitMs ?? DEFAULT_ARTICLE_CLOUD_MAX_WAIT_MS;
+  const localDraftDelayMs =
+    options?.localDraftDelayMs ?? DEFAULT_ARTICLE_LOCAL_DRAFT_DEBOUNCE_MS;
+  const localDraftStore = options?.localDraftStore;
+  const saveKeepalive = options?.saveKeepalive;
+
   const schedule =
     options?.schedule ??
     ((fn: () => void, ms: number) =>
@@ -164,6 +206,9 @@ export function createArticleSync(
   >();
   const pendingByKey = new Map<string, NoteEditInput>();
   const timerByKey = new Map<string, number>();
+  const maxWaitTimerByKey = new Map<string, number>();
+  const localDraftTimerByKey = new Map<string, number>();
+  const lastSavedContentFpByKey = new Map<string, string>();
   const failedKeys = new Set<string>();
 
   function bump(key: string): number {
@@ -180,9 +225,62 @@ export function createArticleSync(
     }
   }
 
-  function cancelPending(key: string) {
+  function clearMaxWaitTimer(key: string) {
+    const handle = maxWaitTimerByKey.get(key);
+    if (handle !== undefined) {
+      cancel(handle);
+      maxWaitTimerByKey.delete(key);
+    }
+  }
+
+  function clearLocalDraftTimer(key: string) {
+    const handle = localDraftTimerByKey.get(key);
+    if (handle !== undefined) {
+      cancel(handle);
+      localDraftTimerByKey.delete(key);
+    }
+  }
+
+  function clearAllTimers(key: string) {
     clearPendingTimer(key);
+    clearMaxWaitTimer(key);
+    clearLocalDraftTimer(key);
+  }
+
+  function cancelPending(key: string) {
+    clearAllTimers(key);
     pendingByKey.delete(key);
+  }
+
+  function persistLocalDraftNow(input: NoteEditInput) {
+    if (!localDraftStore) return;
+    try {
+      const current = input.readCurrent();
+      const record = buildLocalDraftRecord({
+        projectId: input.projectId,
+        articleId: input.articleId,
+        baseVersion: current?.version ?? 1,
+        title: current?.title ?? '未命名谱文',
+        contentJson: input.readJson(),
+      });
+      void localDraftStore.put(record).catch(() => undefined);
+    } catch {
+      // ignore local draft read/write errors
+    }
+  }
+
+  function clearLocalDraftAsync(key: string) {
+    if (!localDraftStore) return;
+    void localDraftStore.delete(key).catch(() => undefined);
+  }
+
+  function recordSavedFingerprint(key: string, doc: ArticleDocument) {
+    if (doc.contentJson) {
+      lastSavedContentFpByKey.set(
+        key,
+        buildArticleContentFingerprint(doc.contentJson),
+      );
+    }
   }
 
   function enqueue(
@@ -223,6 +321,7 @@ export function createArticleSync(
         if (!stillCurrent) {
           if (result.ok) {
             failedKeys.delete(key);
+            recordSavedFingerprint(key, result.article);
             const newest = latestByKey.get(key);
             newest?.handlers.onSupersededSuccess?.(result.article);
           }
@@ -230,6 +329,8 @@ export function createArticleSync(
         }
         if (result.ok) {
           failedKeys.delete(key);
+          recordSavedFingerprint(key, result.article);
+          clearLocalDraftAsync(key);
           latest.handlers.onSuccess(result.article);
           return;
         }
@@ -259,20 +360,45 @@ export function createArticleSync(
     const attemptId = bump(key);
     const resolveRequest = () =>
       buildWriteRequest(input.projectId, input.articleId, doc, input.readCurrent);
-    enqueue(key, attemptId, doc, input.readCurrent, input.handlers, resolveRequest);
+    enqueue(
+      key,
+      attemptId,
+      doc,
+      input.readCurrent,
+      input.handlers,
+      resolveRequest,
+    );
     return doc;
   }
 
   function flushKey(key: string): ArticleDocument | null {
-    clearPendingTimer(key);
+    clearAllTimers(key);
     const pending = pendingByKey.get(key);
     if (!pending) return null;
     pendingByKey.delete(key);
     const contentJson = pending.readJson();
+    const existing = pending.readCurrent();
+
+    // 内容指纹去重（ADR-0247）：正文与上次已确认版本完全一致且无失败重发时，跳过无效网络请求
+    const nextFp = buildArticleContentFingerprint(contentJson);
+    const knownSavedFp =
+      lastSavedContentFpByKey.get(key) ??
+      (existing?.contentJson
+        ? buildArticleContentFingerprint(existing.contentJson)
+        : undefined);
+    if (knownSavedFp && nextFp === knownSavedFp && !failedKeys.has(key)) {
+      clearLocalDraftAsync(key);
+      if (existing) {
+        pending.onDispatched?.(existing);
+      }
+      pending.handlers.onNoopSaved?.();
+      return existing ?? null;
+    }
+
     const doc = commitContentInternal({
       projectId: pending.projectId,
       articleId: pending.articleId,
-      existing: pending.readCurrent(),
+      existing,
       updates: { contentJson },
       updatedAt: pending.now ? pending.now() : formatNowTimestamp(),
       readCurrent: pending.readCurrent,
@@ -282,9 +408,75 @@ export function createArticleSync(
     return doc;
   }
 
+  function flushKeyKeepalive(key: string): boolean {
+    const pending = pendingByKey.get(key);
+    if (!pending) return false;
+
+    // 无论 keepalive 是否发出，先尽最大努力写入本地草稿防崩
+    persistLocalDraftNow(pending);
+
+    if (!saveKeepalive) {
+      return flushKey(key) !== null;
+    }
+
+    clearAllTimers(key);
+    pendingByKey.delete(key);
+    const contentJson = pending.readJson();
+    const existing = pending.readCurrent();
+    const nextFp = buildArticleContentFingerprint(contentJson);
+    const knownSavedFp =
+      lastSavedContentFpByKey.get(key) ??
+      (existing?.contentJson
+        ? buildArticleContentFingerprint(existing.contentJson)
+        : undefined);
+    if (knownSavedFp && nextFp === knownSavedFp && !failedKeys.has(key)) {
+      clearLocalDraftAsync(key);
+      return false;
+    }
+
+    const doc = buildNextDocument(
+      existing,
+      pending.articleId,
+      { contentJson },
+      pending.now ? pending.now() : formatNowTimestamp(),
+    );
+    const request: ArticleWriteRequest = {
+      projectId: pending.projectId,
+      articleId: pending.articleId,
+      expectedVersion: doc.version,
+      article: doc,
+    };
+    const dispatched = saveKeepalive(request);
+    if (!dispatched) {
+      // Payload 超过 60KB keepalive 限制时，降级走普通异步队列（本地草稿已落盘兜底）
+      const attemptId = bump(key);
+      enqueue(
+        key,
+        attemptId,
+        doc,
+        pending.readCurrent,
+        pending.handlers,
+        () =>
+          buildWriteRequest(
+            pending.projectId,
+            pending.articleId,
+            doc,
+            pending.readCurrent,
+          ),
+      );
+    }
+    pending.onDispatched?.(doc);
+    return true;
+  }
+
   return {
     noteEdit(input: NoteEditInput) {
       const key = makeArticleStorageKey(input.projectId, input.articleId);
+      const existing = input.readCurrent();
+      if (!lastSavedContentFpByKey.has(key) && existing?.contentJson) {
+        recordSavedFingerprint(key, existing);
+      }
+
       pendingByKey.set(key, input);
       clearPendingTimer(key);
       const handle = schedule(() => {
@@ -292,6 +484,26 @@ export function createArticleSync(
         flushKey(key);
       }, delayMs);
       timerByKey.set(key, handle);
+
+      if (useMaxWait && maxWaitMs > delayMs && !maxWaitTimerByKey.has(key)) {
+        const maxHandle = schedule(() => {
+          maxWaitTimerByKey.delete(key);
+          flushKey(key);
+        }, maxWaitMs);
+        maxWaitTimerByKey.set(key, maxHandle);
+      }
+
+      if (localDraftStore) {
+        clearLocalDraftTimer(key);
+        const draftHandle = schedule(() => {
+          localDraftTimerByKey.delete(key);
+          const latestPending = pendingByKey.get(key);
+          if (latestPending) {
+            persistLocalDraftNow(latestPending);
+          }
+        }, localDraftDelayMs);
+        localDraftTimerByKey.set(key, draftHandle);
+      }
     },
 
     commitContent(input: CommitContentInput): ArticleDocument {
@@ -319,8 +531,20 @@ export function createArticleSync(
       input.handlers.onOptimistic?.(doc);
       const attemptId = bump(key);
       const resolveRequest = () =>
-        buildWriteRequest(input.projectId, input.articleId, doc, input.readCurrent);
-      enqueue(key, attemptId, doc, input.readCurrent, input.handlers, resolveRequest);
+        buildWriteRequest(
+          input.projectId,
+          input.articleId,
+          doc,
+          input.readCurrent,
+        );
+      enqueue(
+        key,
+        attemptId,
+        doc,
+        input.readCurrent,
+        input.handlers,
+        resolveRequest,
+      );
       return doc;
     },
 
@@ -336,6 +560,17 @@ export function createArticleSync(
       return last;
     },
 
+    flushKeepalive(projectId?: string, articleId?: string): boolean {
+      if (projectId !== undefined && articleId !== undefined) {
+        return flushKeyKeepalive(makeArticleStorageKey(projectId, articleId));
+      }
+      let any = false;
+      for (const key of Array.from(pendingByKey.keys())) {
+        if (flushKeyKeepalive(key)) any = true;
+      }
+      return any;
+    },
+
     hasPending(projectId?: string, articleId?: string): boolean {
       if (projectId !== undefined && articleId !== undefined) {
         return pendingByKey.has(makeArticleStorageKey(projectId, articleId));
@@ -343,11 +578,32 @@ export function createArticleSync(
       return pendingByKey.size > 0;
     },
 
+    seedSavedFingerprint(
+      projectId: string,
+      articleId: string,
+      doc: Pick<ArticleDocument, 'contentJson'>,
+    ) {
+      const key = makeArticleStorageKey(projectId, articleId);
+      if (doc.contentJson) {
+        lastSavedContentFpByKey.set(
+          key,
+          buildArticleContentFingerprint(doc.contentJson),
+        );
+      }
+    },
+
+    clearLocalDraft(projectId: string, articleId: string) {
+      const key = makeArticleStorageKey(projectId, articleId);
+      clearLocalDraftAsync(key);
+    },
+
     resolveConflict(input: ResolveConflictInput): ArticleDocument {
       const key = makeArticleStorageKey(input.projectId, input.articleId);
       cancelPending(key);
       if (input.choice === 'take-server') {
         bump(key);
+        recordSavedFingerprint(key, input.server);
+        clearLocalDraftAsync(key);
         input.handlers.onOptimistic?.(input.server);
         return input.server;
       }
@@ -414,6 +670,8 @@ export function createArticleSync(
       const key = makeArticleStorageKey(projectId, articleId);
       cancelPending(key);
       failedKeys.delete(key);
+      lastSavedContentFpByKey.delete(key);
+      clearLocalDraftAsync(key);
       bump(key);
     },
 
@@ -430,6 +688,12 @@ export function createArticleSync(
     dispose() {
       for (const key of Array.from(timerByKey.keys())) {
         clearPendingTimer(key);
+      }
+      for (const key of Array.from(maxWaitTimerByKey.keys())) {
+        clearMaxWaitTimer(key);
+      }
+      for (const key of Array.from(localDraftTimerByKey.keys())) {
+        clearLocalDraftTimer(key);
       }
       pendingByKey.clear();
     },

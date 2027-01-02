@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
+  Cloud,
+  CloudOff,
   Copy,
   Download,
   Eye,
   FileCode2,
   FileText,
+  History,
   Loader2,
   Maximize2,
   MoreVertical,
@@ -15,6 +19,7 @@ import {
   SquarePen,
   Trash2,
 } from 'lucide-react';
+import type { ArticleSaveStatus } from '@/store/useArticleStore';
 import { toast } from 'sonner';
 import {
   DropdownMenu,
@@ -61,6 +66,9 @@ export interface ArticleHeaderControlsProps {
   wordCount: number;
   updatedAt?: string;
   isSaving?: boolean;
+  saveStatus?: ArticleSaveStatus;
+  onRetrySave?: () => void;
+  onOpenRevisions?: () => void;
   readOnly: boolean;
   isPreview?: boolean;
   fontPreset: FlowEditorFontPreset;
@@ -84,6 +92,9 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
   wordCount,
   updatedAt,
   isSaving = false,
+  saveStatus = 'idle',
+  onRetrySave,
+  onOpenRevisions,
   readOnly,
   isPreview = false,
   fontPreset,
@@ -163,15 +174,82 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
     >
       {trailingSlot}
 
-      {isSaving && (
-        <span
-          data-testid="article-header-saving-status"
-          className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-muted-foreground"
-        >
-          <Loader2 size={12} className="animate-spin text-primary" />
-          <span className="hidden sm:inline">保存中…</span>
-        </span>
-      )}
+      {!readOnly && (() => {
+        const effectiveStatus: ArticleSaveStatus = isSaving
+          ? 'saving'
+          : saveStatus;
+        if (effectiveStatus === 'saving') {
+          return (
+            <span
+              data-testid="article-header-saving-status"
+              data-save-status="saving"
+              className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-muted-foreground"
+            >
+              <Loader2 size={12} className="animate-spin text-primary" />
+              <span className="hidden sm:inline">保存中…</span>
+            </span>
+          );
+        }
+        if (effectiveStatus === 'offline-local') {
+          return (
+            <button
+              type="button"
+              data-testid="article-header-saving-status"
+              data-save-status="offline-local"
+              title="当前处于离线状态，更改已暂存此设备；恢复网络后将自动同步"
+              onClick={onRetrySave}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11.5px] text-amber-600 dark:text-amber-400 transition-colors hover:bg-amber-500/10 whitespace-nowrap"
+            >
+              <CloudOff size={13} />
+              <span className="hidden sm:inline">已暂存本地</span>
+            </button>
+          );
+        }
+        if (effectiveStatus === 'error') {
+          return (
+            <button
+              type="button"
+              data-testid="article-header-saving-status"
+              data-save-status="error"
+              title="云端保存失败，点击立即重试（本地草稿已保留）"
+              onClick={onRetrySave}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11.5px] text-destructive transition-colors hover:bg-destructive/10 whitespace-nowrap"
+            >
+              <AlertCircle size={13} />
+              <span className="hidden sm:inline">保存失败 · 重试</span>
+            </button>
+          );
+        }
+        if (effectiveStatus === 'conflict') {
+          return (
+            <span
+              data-testid="article-header-saving-status"
+              data-save-status="conflict"
+              title="检测到云端版本冲突，请在弹窗中处理"
+              className="inline-flex items-center gap-1 px-1.5 text-[11.5px] text-amber-600 dark:text-amber-400 whitespace-nowrap"
+            >
+              <AlertCircle size={13} />
+              <span className="hidden sm:inline">存在冲突</span>
+            </span>
+          );
+        }
+        const savedTitle = updatedAt
+          ? `已保存到云端（${updatedAt}）${onOpenRevisions ? ' · 点击查看修订历史' : ''}`
+          : `已保存到云端${onOpenRevisions ? ' · 点击查看修订历史' : ''}`;
+        return (
+          <button
+            type="button"
+            data-testid="article-header-saving-status"
+            data-save-status="saved"
+            title={savedTitle}
+            onClick={onOpenRevisions}
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11.5px] text-muted-foreground transition-colors hover:bg-[var(--surface-hover)] hover:text-foreground whitespace-nowrap"
+          >
+            <Cloud size={13} className="text-emerald-600 dark:text-emerald-400" />
+            <span className="hidden sm:inline">已保存</span>
+          </button>
+        );
+      })()}
 
       {/* 页面设置（打开双页签模态框：页面 / 不分页，ADR-0220） */}
       <button
@@ -255,6 +333,16 @@ export const ArticleHeaderControls: React.FC<ArticleHeaderControlsProps> = ({
           </div>
 
           <DropdownMenuSeparator />
+
+          {onOpenRevisions && (
+            <DropdownMenuItem
+              onClick={onOpenRevisions}
+              className="cursor-pointer gap-2 text-[13px]"
+            >
+              <History size={14} className="text-muted-foreground" />
+              <span>修订历史</span>
+            </DropdownMenuItem>
+          )}
 
           <DropdownMenuItem
             onClick={onOpenPageSetup}

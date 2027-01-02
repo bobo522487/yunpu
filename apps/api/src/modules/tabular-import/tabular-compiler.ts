@@ -44,7 +44,16 @@ type CanonicalColumnKey =
   | "generationWord"
   | "courtesyName"
   | "birthDate"
+  | "birthPlace"
+  | "residence"
   | "deathOrLiving"
+  | "burialPlace"
+  | "educationLevel"
+  | "school"
+  | "major"
+  | "employer"
+  | "position"
+  | "title"
   | "father"
   | "mother"
   | "spouse"
@@ -58,11 +67,30 @@ const HEADER_ALIASES: Record<CanonicalColumnKey, readonly string[]> = {
   generationWord: ["字辈", "派语", "行辈", "generationword"],
   courtesyName: ["字/号", "字号", "字", "号", "别名", "courtesy"],
   birthDate: ["出生日期", "生年", "出生年份", "生日", "birth"],
-  deathOrLiving: ["卒年/在世", "逝世日期", "卒年", "在世", "在世状态", "death"],
-  father: ["父亲(编号或姓名)", "父亲", "父", "father"],
-  mother: ["母亲(编号或姓名)", "母亲", "母", "mother"],
-  spouse: ["配偶(编号或姓名)", "配偶", "妻", "夫", "spouse"],
-  biography: ["生平/备注", "生平", "传记", "备注", "biography", "notes"],
+  birthPlace: ["生地", "出生地", "出生地点", "祖籍", "birthplace"],
+  residence: ["现居地", "居住地", "常住地", "住址", "residence"],
+  deathOrLiving: [
+    "逝世年份(在世留空)",
+    "逝世日期(在世留空)",
+    "逝世年份",
+    "逝世日期",
+    "卒年/在世",
+    "卒年",
+    "在世",
+    "在世状态",
+    "death",
+  ],
+  burialPlace: ["葬地", "安葬地", "安葬地点", "墓地", "burial", "burialplace"],
+  educationLevel: ["学历", "学位", "文化程度", "education"],
+  school: ["学校", "毕业院校", "院校", "毕业学校", "school"],
+  major: ["专业", "所学专业", "major"],
+  employer: ["单位", "工作单位", "任职单位", "公司", "机构", "company"],
+  position: ["职务", "职位", "职业", "岗位", "position", "occupation"],
+  title: ["头衔", "职称", "荣誉头衔", "社会职务", "title"],
+  father: ["父亲", "父亲(编号或姓名)", "父", "father"],
+  mother: ["母亲", "母亲(编号或姓名)", "母", "mother"],
+  spouse: ["配偶", "配偶(编号或姓名)", "妻", "夫", "spouse"],
+  biography: ["备注", "生平/备注", "生平", "传记", "biography", "notes"],
 };
 
 function normalizeHeader(raw: string): string {
@@ -204,10 +232,19 @@ interface ParsedRowRecord {
   birthYear: number | null;
   birthSortDate: string | null;
   birthRaw: string | null;
+  birthPlace: string | null;
+  residence: string | null;
   isLiving: boolean;
   deathYear: number | null;
   deathSortDate: string | null;
   deathRaw: string | null;
+  burialPlace: string | null;
+  educationLevel: string | null;
+  school: string | null;
+  major: string | null;
+  employer: string | null;
+  position: string | null;
+  title: string | null;
   fatherRef: string;
   motherRef: string;
   spouseRef: string;
@@ -325,7 +362,17 @@ export function compileTabularRowsToGedcom(
       });
     }
 
-    const deathInfo = inferLivingAndDeath(readCell(cells, "deathOrLiving"));
+    const deathRawCell = readCell(cells, "deathOrLiving");
+    const deathInfo = inferLivingAndDeath(deathRawCell);
+    const burialPlace = readCell(cells, "burialPlace") || null;
+    // 若填写了葬地且未显式写“在世”，自动判定为已故，避免逻辑冲突
+    const explicitLiving =
+      deathRawCell === "在世" ||
+      deathRawCell === "健在" ||
+      deathRawCell === "是";
+    const isLiving =
+      burialPlace && !explicitLiving ? false : deathInfo.isLiving;
+
     const rec: ParsedRowRecord = {
       rowNumber,
       id: `P${i + 1}`,
@@ -337,10 +384,19 @@ export function compileTabularRowsToGedcom(
       birthYear,
       birthSortDate,
       birthRaw,
-      isLiving: deathInfo.isLiving,
+      birthPlace: readCell(cells, "birthPlace") || null,
+      residence: readCell(cells, "residence") || null,
+      isLiving,
       deathYear: deathInfo.deathYear,
       deathSortDate: deathInfo.deathSortDate,
       deathRaw: deathInfo.deathRaw,
+      burialPlace,
+      educationLevel: readCell(cells, "educationLevel") || null,
+      school: readCell(cells, "school") || null,
+      major: readCell(cells, "major") || null,
+      employer: readCell(cells, "employer") || null,
+      position: readCell(cells, "position") || null,
+      title: readCell(cells, "title") || null,
       fatherRef: readCell(cells, "father"),
       motherRef: readCell(cells, "mother"),
       spouseRef: readCell(cells, "spouse"),
@@ -397,7 +453,7 @@ export function compileTabularRowsToGedcom(
         column: columnLabel,
         severity: "error",
         code: "AMBIGUOUS_REF",
-        message: `第 ${source.rowNumber} 行「${columnLabel}」存在 ${nameHits.length} 位同名「${ref}」，请改填唯一「编号」消除歧义`,
+        message: `第 ${source.rowNumber} 行「${columnLabel}」存在 ${nameHits.length} 位同名「${ref}」，请在表格中新增一列「编号」区分同名族人，并在引用处改填编号`,
       });
       return null;
     }
@@ -520,7 +576,8 @@ export function compileTabularRowsToGedcom(
       });
     }
     const events: GedcomExportEvent[] = [];
-    if (rec.birthSortDate || rec.birthRaw) {
+    let eventOrder = 0;
+    if (rec.birthSortDate || rec.birthRaw || rec.birthPlace) {
       events.push({
         type: "birth",
         personId: rec.id,
@@ -530,7 +587,35 @@ export function compileTabularRowsToGedcom(
           rec.birthSortDate,
           rec.birthRaw,
         ),
-        sortOrder: 0,
+        place: rec.birthPlace,
+        sortOrder: eventOrder++,
+      });
+    }
+    if (rec.residence) {
+      events.push({
+        type: "residence",
+        personId: rec.id,
+        place: rec.residence,
+        sortOrder: eventOrder++,
+      });
+    }
+    if (rec.educationLevel || rec.school || rec.major) {
+      events.push({
+        type: "education",
+        personId: rec.id,
+        subType: rec.educationLevel,
+        agency: rec.school,
+        description: rec.major ? `专业：${rec.major}` : null,
+        sortOrder: eventOrder++,
+      });
+    }
+    if (rec.employer || rec.position) {
+      events.push({
+        type: "career",
+        personId: rec.id,
+        agency: rec.employer,
+        subType: rec.position,
+        sortOrder: eventOrder++,
       });
     }
     if (!rec.isLiving && (rec.deathSortDate || rec.deathRaw)) {
@@ -543,7 +628,15 @@ export function compileTabularRowsToGedcom(
           rec.deathSortDate,
           rec.deathRaw,
         ),
-        sortOrder: 1,
+        sortOrder: eventOrder++,
+      });
+    }
+    if (rec.burialPlace) {
+      events.push({
+        type: "burial",
+        personId: rec.id,
+        place: rec.burialPlace,
+        sortOrder: eventOrder++,
       });
     }
 
@@ -554,6 +647,7 @@ export function compileTabularRowsToGedcom(
       sex: rec.sex,
       isLiving: rec.isLiving,
       generationWord: rec.generationWord,
+      relationTitle: rec.title,
       biography: rec.biography,
       birthYear: rec.birthYear,
       deathYear: rec.deathYear,

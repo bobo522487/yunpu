@@ -138,7 +138,32 @@ function parseSex(raw: string): PersonSex {
   return "unknown";
 }
 
+/**
+ * 兼容用户从旧 Excel 粘贴过来的序列号日期（如 20729 -> 1956-10-01）。
+ * 仅对 (2500, 100000) 区间的纯数字生效（对应 1906-11-05 ~ 2173-10-14），
+ * 避免与四位年份（1..2500）冲突。
+ */
+function parseExcelSerialDate(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!/^\d{4,5}(?:\.0+)?$/.test(trimmed)) return null;
+  const serial = Math.floor(Number(trimmed));
+  if (!Number.isFinite(serial) || serial <= 2500 || serial >= 100000) {
+    return null;
+  }
+  // Excel 1900 日期系统基准（含 1900 闰年偏移）：1899-12-30 + serial 天
+  const utcMs = Date.UTC(1899, 11, 30) + serial * 86_400_000;
+  const d = new Date(utcMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function extractYear(raw: string): number | null {
+  const serialIso = parseExcelSerialDate(raw);
+  if (serialIso) {
+    return Number.parseInt(serialIso.slice(0, 4), 10);
+  }
   const m = /(\d{4})/.exec(raw.trim());
   if (!m?.[1]) return null;
   const year = Number.parseInt(m[1], 10);
@@ -168,13 +193,30 @@ function buildGregorianStructuredDate(
 function parseIsoOrYearSortDate(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  const serialIso = parseExcelSerialDate(trimmed);
+  if (serialIso) return serialIso;
   const full = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/.exec(trimmed);
   if (full?.[1] && full[2] && full[3]) {
     return `${full[1]}-${full[2].padStart(2, "0")}-${full[3].padStart(2, "0")}`;
   }
+  const compactYmd = /^(\d{4})(\d{2})(\d{2})$/.exec(trimmed);
+  if (compactYmd?.[1] && compactYmd[2] && compactYmd[3]) {
+    const mm = Number.parseInt(compactYmd[2], 10);
+    const dd = Number.parseInt(compactYmd[3], 10);
+    if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+      return `${compactYmd[1]}-${compactYmd[2]}-${compactYmd[3]}`;
+    }
+  }
   const ym = /^(\d{4})[-/.年](\d{1,2})月?$/.exec(trimmed);
   if (ym?.[1] && ym[2]) {
     return `${ym[1]}-${ym[2].padStart(2, "0")}-01`;
+  }
+  const compactYm = /^(\d{4})(\d{2})$/.exec(trimmed);
+  if (compactYm?.[1] && compactYm[2]) {
+    const mm = Number.parseInt(compactYm[2], 10);
+    if (mm >= 1 && mm <= 12) {
+      return `${compactYm[1]}-${compactYm[2]}-01`;
+    }
   }
   const y = /^(\d{4})年?$/.exec(trimmed);
   if (y?.[1]) {
@@ -388,7 +430,13 @@ export function compileTabularRowsToGedcom(
     const isLiving =
       burialPlace && !explicitLiving ? false : deathInfo.isLiving;
 
-    const phoneRaw = readCell(cells, "phone");
+    const phoneRawCell = readCell(cells, "phone");
+    // 兼容旧 Excel 将 11 位手机号存成科学计数法或浮点数（如 1.3800138E+10 / 13800138000.0）
+    const phoneRaw = /^\d+(?:\.\d+)?[eE][+-]?\d+$/.test(phoneRawCell)
+      ? Math.round(Number(phoneRawCell)).toString()
+      : /^\d{7,15}\.0+$/.test(phoneRawCell)
+        ? (phoneRawCell.split(".")[0] ?? phoneRawCell)
+        : phoneRawCell;
     let phone: string | null = null;
     if (phoneRaw) {
       const normalizedPhone = normalizePhoneForMatch(phoneRaw);

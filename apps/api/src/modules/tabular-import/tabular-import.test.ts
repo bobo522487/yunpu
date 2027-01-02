@@ -35,10 +35,19 @@ describe("ooxml-xlsx", () => {
     expect(bytes[2]).toBe(0x03);
     expect(bytes[3]).toBe(0x04);
 
-    // 验证包含第二张「填写说明」工作表
+    // 验证包含第二张「填写说明」工作表、首行冻结、性别/学历下拉（可自由输入）及文本列格式
     const rawAscii = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
     expect(rawAscii).toContain("xl/worksheets/sheet2.xml");
     expect(rawAscii).toContain("填写说明");
+    expect(rawAscii).toContain('state="frozen"');
+    expect(rawAscii).toContain('sqref="B2:B2000"');
+    expect(rawAscii).toContain('"男,女"');
+    expect(rawAscii).toContain('sqref="L2:L2000"');
+    expect(rawAscii).toContain(
+      '"博士,硕士,本科,大专,高中,中专,初中,小学,其他"',
+    );
+    expect(rawAscii).toContain('errorStyle="information"');
+    expect(rawAscii).toContain('numFmtId="49"');
 
     const rows = parseXlsxBuffer(bytes);
     expect(rows).toHaveLength(4);
@@ -242,6 +251,37 @@ describe("tabular-compiler -> GEDCOM 7.0 round-trip", () => {
     expect(compiled.diagnostics.some((d) => d.code === "PARENT_CYCLE")).toBe(
       true,
     );
+  });
+
+  it("recovers Excel serial dates, 8-digit compact dates, and scientific-notation phone numbers", () => {
+    const rows = [
+      ["姓名", "手机", "出生日期", "逝世年份(在世留空)"],
+      ["陈旧表", "1.3800138E+10", "20729", "38534"],
+      ["陈紧凑", "13900139000.0", "19850615", ""],
+    ];
+    const compiled = compileTabularRowsToGedcom(rows);
+    expect(compiled.hasBlockingErrors).toBe(false);
+    const parsed = parseGedcomV7(compiled.gedcomText as string);
+
+    const p1 = parsed.persons[0];
+    expect(p1?.birthYear).toBe(1956);
+    expect(p1?.events.find((e) => e.type === "birth")?.sortDate).toBe(
+      "1956-10-01",
+    );
+    expect(p1?.isLiving).toBe(false);
+    expect(p1?.deathYear).toBe(2005);
+    expect(p1?.attributes).toEqual([
+      { kind: "phone", label: "手机", value: "13800138000" },
+    ]);
+
+    const p2 = parsed.persons[1];
+    expect(p2?.birthYear).toBe(1985);
+    expect(p2?.events.find((e) => e.type === "birth")?.sortDate).toBe(
+      "1985-06-15",
+    );
+    expect(p2?.attributes).toEqual([
+      { kind: "phone", label: "手机", value: "13900139000" },
+    ]);
   });
 
   it("emits non-blocking warning for unresolved parent/spouse reference while still producing GEDCOM", () => {

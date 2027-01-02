@@ -473,51 +473,114 @@ const EXCEL_TEMPLATE_GUIDE_ROWS: ReadonlyArray<readonly string[]> = [
     "导入后世系图会根据父子连线自动推算世代，并结合家族字辈表展示，无需人工逐行填写。",
   ],
   [
-    "6. 学业与履历按需填写",
+    "6. 下拉选择与自由输入",
+    "「性别」「学历」列支持下拉选择，也可直接手动输入；「手机」「出生日期」「逝世年份」列已预设文本格式，避免自动变成科学计数法或乱码日期。",
+  ],
+  [
+    "7. 学业与履历按需填写",
     "「学历 / 学校 / 专业」「单位 / 职务 / 头衔」均选填，填写后自动归入人物学业、履历与头衔档案。",
   ],
   [
-    "7. 遇到家族内重名怎么办",
+    "8. 遇到家族内重名怎么办",
     "绝大多数情况无需编号；若家族中确有重名且需作为父母或配偶引用，可在表格最左或最右侧自行增加一列「编号」（如 1、2、3），并在引用处改填编号即可。",
   ],
 ];
+
+export interface XlsxDataValidationRule {
+  sqref: string;
+  /** 下拉选项列表；省略时仅展示输入提示，不限制输入 */
+  listOptions?: readonly string[];
+  /** 是否允许自由输入（true 时使用 information 样式且不弹阻断错误框） */
+  allowFreeInput?: boolean;
+  promptTitle?: string;
+  prompt?: string;
+}
 
 export interface XlsxSheetSpec {
   name: string;
   rows: ReadonlyArray<readonly string[]>;
   colWidths?: readonly number[];
   headerStyles?: readonly number[];
+  /** 0-based 列索引集合：为这些列预设文本格式（@），防止手机号变科学计数法或日期变序列号 */
+  textColumns?: readonly number[];
+  /** 是否冻结首行表头 */
+  freezeTopRow?: boolean;
+  /** 数据验证（下拉选择 / 输入提示） */
+  dataValidations?: readonly XlsxDataValidationRule[];
 }
 
-function renderSheetXml(spec: XlsxSheetSpec): string {
+function renderDataValidationsXml(
+  rules: readonly XlsxDataValidationRule[] | undefined,
+): string {
+  if (!rules?.length) return "";
+  const items = rules
+    .map((rule) => {
+      const promptAttrs =
+        rule.promptTitle || rule.prompt
+          ? ` showInputMessage="1"${rule.promptTitle ? ` promptTitle="${escapeXml(rule.promptTitle)}"` : ""}${rule.prompt ? ` prompt="${escapeXml(rule.prompt)}"` : ""}`
+          : "";
+      if (rule.listOptions?.length) {
+        const allowFree = rule.allowFreeInput !== false;
+        const errAttrs = allowFree
+          ? ` errorStyle="information" showErrorMessage="0"`
+          : ` errorStyle="stop" showErrorMessage="1"`;
+        // OOXML 规范：list 公式由英文逗号拼接并包裹在英文双引号内
+        const formulaText = `"${rule.listOptions.map((o) => escapeXml(o)).join(",")}"`;
+        return `<dataValidation type="list" allowBlank="1"${promptAttrs}${errAttrs} sqref="${escapeXml(rule.sqref)}"><formula1>${formulaText}</formula1></dataValidation>`;
+      }
+      return `<dataValidation type="none" allowBlank="1"${promptAttrs} sqref="${escapeXml(rule.sqref)}"/>`;
+    })
+    .join("");
+  return `<dataValidations count="${rules.length}">${items}</dataValidations>`;
+}
+
+function renderSheetXml(spec: XlsxSheetSpec, isFirstSheet: boolean): string {
+  const sheetViewsXml = spec.freezeTopRow
+    ? `<sheetViews><sheetView${isFirstSheet ? ' tabSelected="1"' : ""} workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+    : "";
+
+  const textColSet = new Set(spec.textColumns ?? []);
   const colsXml = spec.colWidths?.length
     ? `<cols>${spec.colWidths
-        .map(
-          (w, idx) =>
-            `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`,
-        )
+        .map((w, idx) => {
+          const styleAttr = textColSet.has(idx) ? ' style="4"' : "";
+          return `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"${styleAttr}/>`;
+        })
         .join("")}</cols>`
     : "";
 
   const sheetRowsXml = spec.rows
     .map((cells, rIdx) => {
       const rowNum = rIdx + 1;
+      const rowAttrs =
+        rIdx === 0
+          ? ` r="${rowNum}" ht="26" customHeight="1"`
+          : ` r="${rowNum}"`;
       const cellsXml = cells
         .map((cell, cIdx) => {
           const ref = `${indexToColumnLetters(cIdx)}${rowNum}`;
-          const styleId = rIdx === 0 ? (spec.headerStyles?.[cIdx] ?? 1) : 0;
+          const styleId =
+            rIdx === 0
+              ? (spec.headerStyles?.[cIdx] ?? 1)
+              : textColSet.has(cIdx)
+                ? 4
+                : 0;
           const styleAttr = styleId > 0 ? ` s="${styleId}"` : "";
           return `<c r="${ref}" t="inlineStr"${styleAttr}><is><t>${escapeXml(cell)}</t></is></c>`;
         })
         .join("");
-      return `<row r="${rowNum}">${cellsXml}</row>`;
+      return `<row${rowAttrs}>${cellsXml}</row>`;
     })
     .join("");
 
+  const dataValidationsXml = renderDataValidationsXml(spec.dataValidations);
+
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  ${sheetViewsXml}
   ${colsXml}
   <sheetData>${sheetRowsXml}</sheetData>
+  ${dataValidationsXml}
 </worksheet>`;
 }
 
@@ -596,11 +659,12 @@ ${sheetRels}
   </fills>
   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="4">
+  <cellXfs count="5">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
-    <xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
-    <xf numFmtId="0" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
+    <xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
   </cellXfs>
 </styleSheet>`;
 
@@ -615,7 +679,7 @@ ${sheetRels}
   safeSheets.forEach((sheet, idx) => {
     zipEntries.push({
       path: `xl/worksheets/sheet${idx + 1}.xml`,
-      content: encoder.encode(renderSheetXml(sheet)),
+      content: encoder.encode(renderSheetXml(sheet, idx === 0)),
     });
   });
 
@@ -635,6 +699,51 @@ export function buildXlsxFromRows(
 /**
  * 构建标准双 Sheet 人员导入模板（Sheet 1「人员信息表」+ Sheet 2「填写说明」）。
  */
+export const EXCEL_SEX_OPTIONS = ["男", "女"] as const;
+export const EXCEL_EDUCATION_OPTIONS = [
+  "博士",
+  "硕士",
+  "本科",
+  "大专",
+  "高中",
+  "中专",
+  "初中",
+  "小学",
+  "其他",
+] as const;
+
+const EXCEL_TEMPLATE_DATA_VALIDATIONS: readonly XlsxDataValidationRule[] = [
+  {
+    sqref: "B2:B2000",
+    listOptions: EXCEL_SEX_OPTIONS,
+    allowFreeInput: true,
+    promptTitle: "性别（可下拉或直填）",
+    prompt: "下拉选择「男 / 女」，也可直接输入",
+  },
+  {
+    sqref: "F2:F2000",
+    promptTitle: "手机（选填）",
+    prompt: "填写11位手机号，仅管理员可见；方便联络及后续扫码自动审批绑定",
+  },
+  {
+    sqref: "G2:G2000",
+    promptTitle: "出生日期（选填）",
+    prompt: "支持 1985、1985-06、1985-06-15 或 19850615",
+  },
+  {
+    sqref: "J2:J2000",
+    promptTitle: "逝世年份（在世留空）",
+    prompt: "在世族人请留空；已故可填年份（如 2005）、完整日期或「已故」",
+  },
+  {
+    sqref: "L2:L2000",
+    listOptions: EXCEL_EDUCATION_OPTIONS,
+    allowFreeInput: true,
+    promptTitle: "学历（可下拉或直填）",
+    prompt: "下拉选择常见学历，也可直接手动输入其他学历",
+  },
+];
+
 export function buildExcelTemplateBuffer(): Uint8Array {
   return buildXlsxWorkbook([
     {
@@ -642,12 +751,17 @@ export function buildExcelTemplateBuffer(): Uint8Array {
       rows: [EXCEL_TEMPLATE_HEADERS, ...EXCEL_TEMPLATE_SAMPLE_ROWS],
       colWidths: EXCEL_TEMPLATE_COL_WIDTHS,
       headerStyles: EXCEL_TEMPLATE_HEADER_STYLES,
+      // 手机(5)、出生日期(6)、逝世年份(9) 预设文本格式（@）
+      textColumns: [5, 6, 9],
+      freezeTopRow: true,
+      dataValidations: EXCEL_TEMPLATE_DATA_VALIDATIONS,
     },
     {
       name: "填写说明",
       rows: EXCEL_TEMPLATE_GUIDE_ROWS,
-      colWidths: [24, 72],
+      colWidths: [24, 76],
       headerStyles: [1, 1],
+      freezeTopRow: true,
     },
   ]);
 }

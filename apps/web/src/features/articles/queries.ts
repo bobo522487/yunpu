@@ -28,9 +28,11 @@ import {
 } from './api';
 import { formatNowTimestamp, makeArticleStorageKey } from './articleData';
 import { htmlToContentJson } from './domain/articleContentCodec';
+import { defaultArticleLocalDraftStore } from './domain/articleLocalDraft';
 import {
   type ArticleSyncHandlers,
   createArticleSync,
+  httpArticleKeepaliveAdapter,
   httpArticleSaveAdapter,
 } from './domain/articleSync';
 import type {
@@ -49,7 +51,10 @@ export const articlesKeys = {
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
-const articleSync = createArticleSync(httpArticleSaveAdapter);
+const articleSync = createArticleSync(httpArticleSaveAdapter, {
+  localDraftStore: defaultArticleLocalDraftStore,
+  saveKeepalive: httpArticleKeepaliveAdapter,
+});
 
 export function useArticlesDirectoryQuery(projectId: string) {
   return useQuery<ArticlesDirectoryPayload>({
@@ -201,16 +206,26 @@ export function useArticleActions(projectId: string) {
   const selectNode = useArticleStore((s) => s.selectNode);
   const setArticleConflict = useArticleStore((s) => s.setArticleConflict);
   const setSaveError = useArticleStore((s) => s.setSaveError);
+  const setSaveStatus = useArticleStore((s) => s.setSaveStatus);
+  const setLastSavedAt = useArticleStore((s) => s.setLastSavedAt);
 
   const buildSyncHandlers = useCallback(
     (targetProjectId: string, articleId: string): ArticleSyncHandlers => ({
       onOptimistic: (article) => {
         patchArticleInCache(queryClient, targetProjectId, article);
+        setSaveStatus('saving');
       },
       onSuccess: (article) => {
         patchArticleInCache(queryClient, targetProjectId, article);
         setArticleConflict(null);
         setSaveError(null);
+        setSaveStatus('saved');
+        setLastSavedAt(article.updatedAt || new Date().toISOString());
+        void invalidateArticleRevisions(queryClient, targetProjectId, articleId);
+      },
+      onNoopSaved: () => {
+        setSaveError(null);
+        setSaveStatus('saved');
       },
       onSupersededSuccess: (article) => {
         patchArticleInCache(queryClient, targetProjectId, article, true);
@@ -223,12 +238,16 @@ export function useArticleActions(projectId: string) {
           server,
         });
         setSaveError(null);
+        setSaveStatus('conflict');
       },
       onError: (_expectedVersion, error) => {
+        const offline =
+          typeof navigator !== 'undefined' && navigator.onLine === false;
+        setSaveStatus(offline ? 'offline-local' : 'error');
         setSaveError(errorMessage(error));
       },
     }),
-    [queryClient, setArticleConflict, setSaveError],
+    [queryClient, setArticleConflict, setSaveError, setSaveStatus, setLastSavedAt],
   );
 
   const addFolder = useCallback(
@@ -312,6 +331,24 @@ export function useArticleActions(projectId: string) {
         return;
       }
       articleSync.flush();
+    },
+    [projectId],
+  );
+
+  const flushArticleEditKeepalive = useCallback(
+    (articleId?: string) => {
+      if (projectId && articleId) {
+        return articleSync.flushKeepalive(projectId, articleId);
+      }
+      return articleSync.flushKeepalive();
+    },
+    [projectId],
+  );
+
+  const clearArticleLocalDraft = useCallback(
+    (articleId: string) => {
+      if (!projectId) return;
+      articleSync.clearLocalDraft(projectId, articleId);
     },
     [projectId],
   );
@@ -557,6 +594,8 @@ export function useArticleActions(projectId: string) {
     addArticle,
     noteArticleEdit,
     flushArticleEdit,
+    flushArticleEditKeepalive,
+    clearArticleLocalDraft,
     hasPendingArticleEdit,
     retryArticleSave,
     hasFailedArticleSave,

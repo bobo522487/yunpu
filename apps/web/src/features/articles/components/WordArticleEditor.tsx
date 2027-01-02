@@ -18,6 +18,8 @@ import { FlowArticleStage } from './FlowArticleStage';
 import { WordEditorStage } from './WordEditorStage';
 import { ArticleOutlineSidebar } from './ArticleOutlineSidebar';
 import { ArticlePageSetupDialog } from './ArticlePageSetupDialog';
+import { ArticleRevisionModal } from './ArticleRevisionModal';
+import { useArticleActions } from '../queries';
 import {
   buildArticlePrintPageCss,
   resolveEffectiveArticlePageSetup,
@@ -89,8 +91,12 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const viewMode = useArticleStore((s) => s.viewMode);
   const setViewMode = useArticleStore((s) => s.setViewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
-  const isPreview = readOnly || viewMode === 'preview';
   const activeProjectId = useProjectId();
+  const saveStatus = useArticleStore((s) => s.saveStatus);
+  const lastSavedAt = useArticleStore((s) => s.lastSavedAt);
+  const { retryArticleSave } = useArticleActions(activeProjectId ?? '');
+  const [revisionModalOpen, setRevisionModalOpen] = useState(false);
+  const isPreview = readOnly || viewMode === 'preview';
 
   const inheritedWritingMode: ArticleWritingMode = 'horizontal';
 
@@ -185,6 +191,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     currentPage,
     selectionTick,
     isSaving,
+    recoverableDraft,
+    handleRestoreLocalDraft,
+    handleDiscardLocalDraft,
     contextMenu,
     setContextMenu,
     imageLibraryOpen,
@@ -309,8 +318,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   }, [editor, article.wordCount, selectionTick]);
 
   const formattedUpdatedAt = useMemo(
-    () => formatReadableTimestamp(article.updatedAt),
-    [article.updatedAt],
+    () => formatReadableTimestamp(lastSavedAt ?? article.updatedAt),
+    [lastSavedAt, article.updatedAt],
   );
 
   const handleExportMarkdown = useCallback(() => {
@@ -370,6 +379,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       onDuplicate={onDuplicateArticle}
       onDelete={onDeleteArticle}
       isSaving={isSaving}
+      saveStatus={saveStatus}
+      onRetrySave={() => retryArticleSave(article.id)}
+      onOpenRevisions={() => setRevisionModalOpen(true)}
       trailingSlot={toolbarTrailingSlot}
     />
   );
@@ -409,6 +421,39 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           outlineOpen={outlineOpen}
           onToggleOutline={handleToggleOutline}
         />
+      )}
+
+      {/* 非阻塞本地未同步草稿恢复横幅（ADR-0247） */}
+      {!readOnly && !isPreview && recoverableDraft && (
+        <div
+          data-no-print="true"
+          data-testid="article-local-draft-banner"
+          className="flex items-center justify-between gap-3 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-[12px] text-amber-900 dark:text-amber-200 shrink-0"
+        >
+          <span className="min-w-0 truncate">
+            {recoverableDraft.isVersionBehind
+              ? `检测到本地未同步草稿（${formatReadableTimestamp(recoverableDraft.draft.savedAt)} · ${recoverableDraft.draft.wordCount} 字），但云端已有更新版本`
+              : `检测到上次未同步的本地草稿（${formatReadableTimestamp(recoverableDraft.draft.savedAt)} · ${recoverableDraft.draft.wordCount} 字）`}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="article-local-draft-restore-btn"
+              onClick={() => handleRestoreLocalDraft(article)}
+              className="rounded-md bg-amber-600 px-2.5 py-1 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90 cursor-pointer"
+            >
+              {recoverableDraft.isVersionBehind ? '对比处理' : '恢复并同步'}
+            </button>
+            <button
+              type="button"
+              data-testid="article-local-draft-discard-btn"
+              onClick={handleDiscardLocalDraft}
+              className="rounded-md border border-amber-600/30 px-2 py-1 text-[11.5px] text-amber-900 dark:text-amber-200 transition-colors hover:bg-amber-500/15 cursor-pointer"
+            >
+              丢弃
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Main Editor Body: Pages/Pageless stage + optional right drawer Document Outline */}
@@ -488,6 +533,17 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onConfirm={handleConfirmPageSetup}
         onSetDefault={handleSetDefaultPageSetup}
       />
+
+      {activeProjectId && revisionModalOpen && (
+        <ArticleRevisionModal
+          open={revisionModalOpen}
+          onClose={() => setRevisionModalOpen(false)}
+          projectId={activeProjectId}
+          article={article}
+          readOnly={readOnly}
+          onFlushPendingSave={flushPendingEdits}
+        />
+      )}
 
       {!readOnly && (
         <>

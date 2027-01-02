@@ -89,6 +89,7 @@ const ArticlesPage: React.FC = () => {
     addArticle,
     hasPendingArticleEdit,
     flushArticleEdit,
+    flushArticleEditKeepalive,
     retryArticleSave,
     hasFailedArticleSave,
     updateArticleMeta,
@@ -103,6 +104,7 @@ const ArticlesPage: React.FC = () => {
     hasFailedArticleSave,
     retryArticleSave,
     flushArticleEdit,
+    flushArticleEditKeepalive,
   });
 
   useEffect(() => {

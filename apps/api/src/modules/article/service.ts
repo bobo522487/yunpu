@@ -17,16 +17,23 @@ import {
 } from "../folder/service";
 import { recordArticlePublishedActivity } from "../project/family-reminders";
 import {
+  AUTO_REVISION_INTERVAL_MS,
+  MAX_AUTO_REVISIONS_PER_ARTICLE,
+  shouldCreateAutoRevision,
+} from "./auto-revision";
+import {
   type ArticleRecord,
   type ArticleRevisionRecord,
   casUpdateArticle,
   deleteArticle,
   getArticle,
   getArticleRevision,
+  getLatestArticleRevision,
   insertArticle,
   insertArticleRevision,
   listArticleRevisions,
   listArticles,
+  pruneOldAutoArticleRevisions,
 } from "./queries";
 
 export type { ArticleRecord, ArticleRevisionRecord };
@@ -66,6 +73,46 @@ function extractArticleRefIds(contentJson: ArticleContentJson | undefined): {
     personIds: [...personSet],
     lineageIds: [...lineageSet],
   };
+}
+
+export {
+  AUTO_REVISION_INTERVAL_MS,
+  MAX_AUTO_REVISIONS_PER_ARTICLE,
+  shouldCreateAutoRevision,
+};
+
+async function maybeRecordAutoRevisionInTx(
+  db: TxDatabase,
+  projectId: string,
+  articleId: string,
+  userId: string,
+  updated: ArticleRecord,
+): Promise<void> {
+  const latest = await getLatestArticleRevision(db, projectId, articleId);
+  if (
+    !shouldCreateAutoRevision({
+      latest,
+      nextContentJson: updated.contentJson,
+    })
+  ) {
+    return;
+  }
+  await insertArticleRevision(db, projectId, articleId, userId, {
+    version: updated.version,
+    kind: "auto",
+    title: updated.title,
+    status: updated.status,
+    contentJson: updated.contentJson,
+    wordCount: updated.wordCount,
+    summary: "自动快照",
+    authorName: "自动保存",
+  });
+  await pruneOldAutoArticleRevisions(
+    db,
+    projectId,
+    articleId,
+    MAX_AUTO_REVISIONS_PER_ARTICLE,
+  );
 }
 
 function articleVersionConflict(current: ArticleRecord): AppError {
@@ -172,7 +219,18 @@ export async function updateArticleForProject(
       values,
       refs,
     );
-    if (updated) return updated;
+    if (updated) {
+      if (values.contentJson !== undefined) {
+        await maybeRecordAutoRevisionInTx(
+          db,
+          projectId,
+          articleId,
+          userId,
+          updated,
+        );
+      }
+      return updated;
+    }
 
     const existing = await getArticle(db, projectId, articleId);
     if (existing) {
@@ -249,6 +307,7 @@ export async function createArticleRevisionForProject(
 
     return insertArticleRevision(db, projectId, articleId, userId, {
       version: current.version,
+      kind: "manual",
       title: current.title,
       status: current.status,
       contentJson: current.contentJson,
@@ -302,6 +361,7 @@ export async function restoreArticleRevisionForProject(
       userId,
       {
         version: restored.version,
+        kind: "manual",
         title: restored.title,
         status: restored.status,
         contentJson: restored.contentJson,

@@ -40,7 +40,15 @@ import {
   createEmptyArticleDoc,
   flattenMentionCandidates,
 } from '../domain/articleEditorSessionHelpers';
+import { toast } from 'sonner';
+import { useArticleStore } from '@/store/useArticleStore';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
+import { makeArticleStorageKey } from '../articleData';
+import {
+  defaultArticleLocalDraftStore,
+  evaluateRecoverableLocalDraft,
+  type RecoverableLocalDraft,
+} from '../domain/articleLocalDraft';
 import { useArticleActions } from '../queries';
 
 export interface ArticleEditorZoomConfig {
@@ -52,7 +60,7 @@ export interface ArticleEditorZoomConfig {
 
 export interface UseArticleEditorSessionOptions {
   projectId: string | undefined;
-  article: Pick<ArticleDocument, 'id' | 'contentJson'>;
+  article: Pick<ArticleDocument, 'id' | 'contentJson'> & Partial<Pick<ArticleDocument, 'version' | 'title'>>;
   isPagesMode: boolean;
   sheetSpec: ArticleSheetSpec;
   sheetSpecKey: string;
@@ -107,6 +115,8 @@ export function useArticleEditorSession({
   const [contextMenu, setContextMenu] =
     useState<ArticleContextMenuState | null>(null);
   const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
+  const [recoverableDraft, setRecoverableDraft] =
+    useState<RecoverableLocalDraft | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -139,8 +149,15 @@ export function useArticleEditorSession({
   const { personsByChart, graphIndexByChart } = useProjectLineageSnapshot(
     projectId ?? '',
   );
-  const { noteArticleEdit, flushArticleEdit, hasPendingArticleEdit } =
-    useArticleActions(projectId ?? '');
+  const {
+    noteArticleEdit,
+    flushArticleEdit,
+    hasPendingArticleEdit,
+    retryArticleSave,
+    hasFailedArticleSave,
+    updateArticleContent,
+    clearArticleLocalDraft,
+  } = useArticleActions(projectId ?? '');
   const noteArticleEditRef = useRef(noteArticleEdit);
   noteArticleEditRef.current = noteArticleEdit;
   const flushArticleEditRef = useRef(flushArticleEdit);
@@ -486,6 +503,102 @@ export function useArticleEditorSession({
     [projectId, editor, isPreview],
   );
 
+
+  // Ctrl+S / Cmd+S 接管（ADR-0247）：屏蔽浏览器另存弹窗，立即刷盘或轻提示已保存
+  useEffect(() => {
+    if (readOnly || isPreview) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.key.toLowerCase() !== 's') return;
+      event.preventDefault();
+      const targetId = activeArticleIdRef.current;
+      if (hasPendingSaveRef.current || hasPendingArticleEditRef.current(targetId)) {
+        flushArticleEditRef.current(targetId);
+        toast.success('正在同步至云端…');
+      } else if (hasFailedArticleSave(targetId)) {
+        retryArticleSave(targetId);
+        toast.info('正在重试保存…');
+      } else {
+        toast.success('已保存到云端');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [readOnly, isPreview, hasFailedArticleSave, retryArticleSave]);
+
+  // 崩溃/断网本地草稿检测（ADR-0247）：打开或切换谱文时检测 IndexedDB 残留草稿
+  useEffect(() => {
+    if (readOnly || !projectId || !article.id) {
+      setRecoverableDraft(null);
+      return;
+    }
+    let cancelled = false;
+    const key = makeArticleStorageKey(projectId, article.id);
+    void defaultArticleLocalDraftStore.get(key).then((draft) => {
+      if (cancelled) return;
+      if (!draft) {
+        setRecoverableDraft(null);
+        return;
+      }
+      const evaluated = evaluateRecoverableLocalDraft(draft, {
+        id: article.id,
+        version: article.version ?? 1,
+        contentJson: article.contentJson,
+      });
+      if (!evaluated) {
+        // 与云端内容完全一致的旧草稿，静默清理
+        void defaultArticleLocalDraftStore.delete(key);
+        setRecoverableDraft(null);
+        return;
+      }
+      setRecoverableDraft(evaluated);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [readOnly, projectId, article.id, article.version, article.contentJson]);
+
+  const handleRestoreLocalDraft = useCallback(
+    (fullServerArticle?: ArticleDocument) => {
+      if (!recoverableDraft || !projectId) return;
+      const { draft, isVersionBehind } = recoverableDraft;
+      if (isVersionBehind && fullServerArticle) {
+        useArticleStore.getState().setArticleConflict({
+          projectId,
+          articleId: draft.articleId,
+          local: {
+            ...fullServerArticle,
+            contentJson: draft.contentJson,
+            wordCount: draft.wordCount,
+            updatedAt: draft.savedAt,
+          },
+          server: fullServerArticle,
+        });
+        setRecoverableDraft(null);
+        return;
+      }
+      const ed = editorInstanceRef.current;
+      if (ed && !ed.isDestroyed) {
+        isSyncingContentRef.current = true;
+        ed.commands.setContent(draft.contentJson, false);
+        isSyncingContentRef.current = false;
+      }
+      updateArticleContent(draft.articleId, {
+        contentJson: draft.contentJson,
+      });
+      setRecoverableDraft(null);
+      toast.success('已恢复本地草稿并同步至云端');
+    },
+    [recoverableDraft, projectId, updateArticleContent],
+  );
+
+  const handleDiscardLocalDraft = useCallback(() => {
+    if (!recoverableDraft) return;
+    clearArticleLocalDraft(recoverableDraft.draft.articleId);
+    setRecoverableDraft(null);
+    toast.info('已丢弃本地未同步草稿');
+  }, [recoverableDraft, clearArticleLocalDraft]);
+
   return {
     editor,
     scrollContainerRef,
@@ -498,6 +611,9 @@ export function useArticleEditorSession({
     currentPage,
     selectionTick,
     isSaving,
+    recoverableDraft,
+    handleRestoreLocalDraft,
+    handleDiscardLocalDraft,
     contextMenu,
     setContextMenu,
     imageLibraryOpen,

@@ -3,6 +3,8 @@ import { test } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
 import type { ArticleWriteRequest } from '../api';
 import type { ArticleDocument } from '../types';
+import { makeArticleStorageKey } from '../articleData';
+import { createMemoryLocalDraftStore } from './articleLocalDraft';
 import { createArticleSync } from './articleSync.ts';
 
 const existing: ArticleDocument = {
@@ -555,4 +557,187 @@ test('保存失败后记录 hasFailed，调用 retry 可重新提交并恢复成
   assert.equal(calls, 2);
   assert.equal(sync.hasFailed('p1', 'a1'), false);
   assert.equal((saved as ArticleDocument | null)?.version, 4);
+});
+
+test('ADR-0247: 持续编辑时 maxWaitMs 到期强制落盘，避免防抖饥饿', async () => {
+  let nextHandle = 1;
+  const timers = new Map<number, { fn: () => void; ms: number }>();
+  let current: ArticleDocument = { ...existing, contentJson: makeDoc('初始') };
+  const requests: ArticleWriteRequest[] = [];
+
+  const sync = createArticleSync(
+    async (request) => {
+      requests.push(request);
+      return {
+        ok: true,
+        article: { ...request.article, version: request.expectedVersion + 1 },
+      };
+    },
+    {
+      delayMs: 1500,
+      maxWaitMs: 10_000,
+      schedule: (fn, ms) => {
+        const handle = nextHandle++;
+        timers.set(handle, { fn, ms });
+        return handle;
+      },
+      cancel: (handle) => {
+        timers.delete(handle);
+      },
+    },
+  );
+
+  const handlers = {
+    onOptimistic: (doc: ArticleDocument) => {
+      current = doc;
+    },
+    onSuccess: (article: ArticleDocument) => {
+      current = article;
+    },
+    onConflict: () => assert.fail('不应冲突'),
+  };
+
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => makeDoc('第一次输入'),
+    readCurrent: () => current,
+    handlers,
+  });
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => makeDoc('第二次连续输入'),
+    readCurrent: () => current,
+    handlers,
+  });
+
+  // 应存在 1 个 1500ms 防抖定时器与 1 个 10000ms maxWait 定时器
+  const maxWaitEntry = [...timers.entries()].find(([, t]) => t.ms === 10_000);
+  assert.ok(maxWaitEntry, '应注册 maxWait 定时器');
+  timers.delete(maxWaitEntry[0]);
+  maxWaitEntry[1].fn();
+  await sync.whenIdle('p1', 'a1');
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.article.wordCount, '第二次连续输入'.length);
+});
+
+test('ADR-0247: 正文与上次已保存快照一致时跳过无效 PATCH 并触发 onNoopSaved', async () => {
+  const current: ArticleDocument = { ...existing, contentJson: makeDoc('原文') };
+  const requests: ArticleWriteRequest[] = [];
+  let noopCount = 0;
+
+  const sync = createArticleSync(
+    async (request) => {
+      requests.push(request);
+      return {
+        ok: true,
+        article: { ...request.article, version: request.expectedVersion + 1 },
+      };
+    },
+    {
+      delayMs: 1500,
+      schedule: () => 1,
+      cancel: () => undefined,
+    },
+  );
+
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => makeDoc('原文'),
+    readCurrent: () => current,
+    handlers: {
+      onSuccess: () => assert.fail('无变更不应发请求'),
+      onConflict: () => assert.fail('不应冲突'),
+      onNoopSaved: () => {
+        noopCount += 1;
+      },
+    },
+  });
+
+  sync.flush('p1', 'a1');
+  await sync.whenIdle('p1', 'a1');
+
+  assert.equal(requests.length, 0);
+  assert.equal(noopCount, 1);
+});
+
+test('ADR-0247: 本地草稿在编辑后落盘，云端保存成功后自动清理；离页 flushKeepalive 同时保活与落盘', async () => {
+  let nextHandle = 1;
+  const timers = new Map<number, { fn: () => void; ms: number }>();
+  const draftStore = createMemoryLocalDraftStore();
+  let current: ArticleDocument = { ...existing, contentJson: makeDoc('初始') };
+  const keepaliveSent: ArticleWriteRequest[] = [];
+
+  const sync = createArticleSync(
+    async (request) => ({
+      ok: true,
+      article: { ...request.article, version: request.expectedVersion + 1 },
+    }),
+    {
+      delayMs: 1500,
+      maxWaitMs: 10_000,
+      localDraftDelayMs: 300,
+      localDraftStore: draftStore,
+      saveKeepalive: (req) => {
+        keepaliveSent.push(req);
+        return true;
+      },
+      schedule: (fn, ms) => {
+        const handle = nextHandle++;
+        timers.set(handle, { fn, ms });
+        return handle;
+      },
+      cancel: (handle) => {
+        timers.delete(handle);
+      },
+    },
+  );
+
+  const handlers = {
+    onOptimistic: (doc: ArticleDocument) => {
+      current = doc;
+    },
+    onSuccess: (article: ArticleDocument) => {
+      current = article;
+    },
+    onConflict: () => assert.fail('不应冲突'),
+  };
+
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => makeDoc('新草稿内容'),
+    readCurrent: () => current,
+    handlers,
+  });
+
+  const draftTimer = [...timers.entries()].find(([, t]) => t.ms === 300);
+  assert.ok(draftTimer);
+  timers.delete(draftTimer[0]);
+  draftTimer[1].fn();
+
+  const key = makeArticleStorageKey('p1', 'a1');
+  const savedDraft = await draftStore.get(key);
+  assert.ok(savedDraft);
+  assert.equal(savedDraft?.wordCount, 5);
+
+  // 云端保存成功后清理本地草稿
+  sync.flush('p1', 'a1');
+  await sync.whenIdle('p1', 'a1');
+  assert.equal(await draftStore.get(key), null);
+
+  // 再次编辑后触发离页 keepalive
+  sync.noteEdit({
+    projectId: 'p1',
+    articleId: 'a1',
+    readJson: () => makeDoc('离页前最后一句'),
+    readCurrent: () => current,
+    handlers,
+  });
+  assert.equal(sync.flushKeepalive('p1', 'a1'), true);
+  assert.equal(keepaliveSent.length, 1);
+  assert.ok(await draftStore.get(key));
 });

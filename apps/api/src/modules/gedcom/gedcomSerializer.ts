@@ -437,6 +437,14 @@ function writePersonRecord(
     );
   }
 
+  if (includePrivate && person.attributes?.length) {
+    for (const attr of person.attributes) {
+      if (attr.kind === "phone" && attr.value.trim()) {
+        pushLine(lines, 1, "PHON", escapeGedcomPayload(attr.value.trim()));
+      }
+    }
+  }
+
   let hasDeathEvent = false;
   for (const ev of sortExportEvents(person.events)) {
     if (COUPLE_EVENT_SET.has(ev.type)) continue;

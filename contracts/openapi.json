@@ -9571,7 +9571,7 @@
           "rowNumber": {"type":"integer","minimum":1,"maximum":9007199254740991},
           "column": {"type":"string"},
           "severity": {"type":"string","enum":["error","warning"]},
-          "code": {"type":"string","enum":["MISSING_HEADER","MISSING_NAME","DUPLICATE_CODE","AMBIGUOUS_REF","UNRESOLVED_REF","SELF_REFERENCE","PARENT_CYCLE","INVALID_DATE"]},
+          "code": {"type":"string","enum":["MISSING_HEADER","MISSING_NAME","DUPLICATE_CODE","AMBIGUOUS_REF","UNRESOLVED_REF","SELF_REFERENCE","PARENT_CYCLE","INVALID_DATE","INVALID_PHONE"]},
           "message": {"type":"string"}
         },
         "required": ["rowNumber","column","severity","code","message"]

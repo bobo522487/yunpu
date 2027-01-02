@@ -6,6 +6,7 @@ import type {
   GedcomExportPerson,
   GedcomExportRelation,
 } from "../gedcom/gedcomTypes";
+import { normalizePhoneForMatch } from "../person-binding/helpers";
 import { parseCsvText } from "./csv-parser";
 import { parseXlsxBuffer } from "./ooxml-xlsx";
 
@@ -23,7 +24,8 @@ export interface TabularRowDiagnostic {
     | "UNRESOLVED_REF"
     | "SELF_REFERENCE"
     | "PARENT_CYCLE"
-    | "INVALID_DATE";
+    | "INVALID_DATE"
+    | "INVALID_PHONE";
   message: string;
 }
 
@@ -54,6 +56,7 @@ type CanonicalColumnKey =
   | "employer"
   | "position"
   | "title"
+  | "phone"
   | "father"
   | "mother"
   | "spouse"
@@ -87,6 +90,17 @@ const HEADER_ALIASES: Record<CanonicalColumnKey, readonly string[]> = {
   employer: ["单位", "工作单位", "任职单位", "公司", "机构", "company"],
   position: ["职务", "职位", "职业", "岗位", "position", "occupation"],
   title: ["头衔", "职称", "荣誉头衔", "社会职务", "title"],
+  phone: [
+    "手机",
+    "手机号",
+    "手机号码",
+    "联系电话",
+    "电话",
+    "联系方式",
+    "phone",
+    "mobile",
+    "tel",
+  ],
   father: ["父亲", "父亲(编号或姓名)", "父", "father"],
   mother: ["母亲", "母亲(编号或姓名)", "母", "mother"],
   spouse: ["配偶", "配偶(编号或姓名)", "妻", "夫", "spouse"],
@@ -245,6 +259,7 @@ interface ParsedRowRecord {
   employer: string | null;
   position: string | null;
   title: string | null;
+  phone: string | null;
   fatherRef: string;
   motherRef: string;
   spouseRef: string;
@@ -373,6 +388,24 @@ export function compileTabularRowsToGedcom(
     const isLiving =
       burialPlace && !explicitLiving ? false : deathInfo.isLiving;
 
+    const phoneRaw = readCell(cells, "phone");
+    let phone: string | null = null;
+    if (phoneRaw) {
+      const normalizedPhone = normalizePhoneForMatch(phoneRaw);
+      if (normalizedPhone) {
+        phone = normalizedPhone;
+      } else {
+        phone = phoneRaw;
+        diagnostics.push({
+          rowNumber,
+          column: "手机",
+          severity: "warning",
+          code: "INVALID_PHONE",
+          message: `第 ${rowNumber} 行「手机」格式不够规范（${phoneRaw}），已原样保留，可能无法用于自动审批绑定`,
+        });
+      }
+    }
+
     const rec: ParsedRowRecord = {
       rowNumber,
       id: `P${i + 1}`,
@@ -397,6 +430,7 @@ export function compileTabularRowsToGedcom(
       employer: readCell(cells, "employer") || null,
       position: readCell(cells, "position") || null,
       title: readCell(cells, "title") || null,
+      phone,
       fatherRef: readCell(cells, "father"),
       motherRef: readCell(cells, "mother"),
       spouseRef: readCell(cells, "spouse"),
@@ -653,6 +687,18 @@ export function compileTabularRowsToGedcom(
       deathYear: rec.deathYear,
       names,
       events,
+      ...(rec.phone
+        ? {
+            attributes: [
+              {
+                kind: "phone" as const,
+                label: "手机",
+                value: rec.phone,
+                visibility: "editors_only" as const,
+              },
+            ],
+          }
+        : {}),
     };
   });
 
@@ -665,6 +711,7 @@ export function compileTabularRowsToGedcom(
     relations,
     coupleEvents: [],
     exportedAt: new Date(),
+    includePrivate: true,
   };
 
   const gedcomText = serializeGedcomV7(bundle);

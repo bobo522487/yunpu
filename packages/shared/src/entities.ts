@@ -1081,6 +1081,7 @@ export const TabularRowDiagnosticSchema = z.object({
     "SELF_REFERENCE",
     "PARENT_CYCLE",
     "INVALID_DATE",
+    "INVALID_PHONE",
   ]),
   message: z.string(),
 });

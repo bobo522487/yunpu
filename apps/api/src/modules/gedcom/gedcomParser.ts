@@ -60,6 +60,7 @@ const KNOWN_INDI_CHILD_TAGS = new Set([
   "TITL",
   "NATI",
   "RELI",
+  "PHON",
   "NOTE",
   "FAMC",
   "FAMS",
@@ -875,9 +876,17 @@ function parseIndiRecords(
 }
 
 function extractIndiAttributes(node: GedcomNode): {
-  attributes?: Array<{ kind: "custom"; label: string; value: string }>;
+  attributes?: Array<{
+    kind: "custom" | "phone";
+    label: string;
+    value: string;
+  }>;
 } {
-  const attrs: Array<{ kind: "custom"; label: string; value: string }> = [];
+  const attrs: Array<{
+    kind: "custom" | "phone";
+    label: string;
+    value: string;
+  }> = [];
   for (const nati of findChildren(node, "NATI")) {
     const val = nati.value.trim();
     if (val) attrs.push({ kind: "custom", label: "国籍", value: val });
@@ -885,6 +894,10 @@ function extractIndiAttributes(node: GedcomNode): {
   for (const reli of findChildren(node, "RELI")) {
     const val = reli.value.trim();
     if (val) attrs.push({ kind: "custom", label: "宗教信仰", value: val });
+  }
+  for (const phon of findChildren(node, "PHON")) {
+    const val = phon.value.trim();
+    if (val) attrs.push({ kind: "phone", label: "手机", value: val });
   }
   return attrs.length > 0 ? { attributes: attrs } : {};
 }

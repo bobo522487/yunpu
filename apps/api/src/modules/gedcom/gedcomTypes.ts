@@ -69,6 +69,12 @@ export interface GedcomExportPerson {
   deathYear?: number | null;
   names: GedcomExportPersonName[];
   events: GedcomExportEvent[];
+  attributes?: Array<{
+    kind: "custom" | "phone";
+    label?: string | null;
+    value: string;
+    visibility?: VisibilityLevel | null;
+  }>;
   extras?: Record<string, unknown> | null;
 }
 
@@ -129,7 +135,7 @@ export interface GedcomImportPerson {
     sortOrder: number;
   }>;
   attributes?: Array<{
-    kind: "custom";
+    kind: "custom" | "phone";
     label: string;
     value: string;
   }>;

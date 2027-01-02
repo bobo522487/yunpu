@@ -201,10 +201,10 @@ export function LineageExcelImportModal({
             <FileSpreadsheet className="h-5 w-5 shrink-0 text-emerald-600" />
             <div className="min-w-0">
               <div className="text-[13px] font-medium text-foreground">
-                标准单表模板（含 3 行示例数据）
+                标准人员信息模板（含 3 行示例与填写说明页）
               </div>
               <div className="text-[12px] text-muted-foreground">
-                支持编号或姓名引用父母与配偶，兼容 Excel（.xlsx）与 UTF-8 CSV
+                仅「姓名」必填，亲属直接填姓名，在世留空逝世/葬地；含生地、葬地与学业/履历选填列
               </div>
             </div>
           </div>

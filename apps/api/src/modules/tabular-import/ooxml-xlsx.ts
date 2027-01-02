@@ -358,81 +358,147 @@ function buildSyncStoreZip(
 }
 
 export const EXCEL_TEMPLATE_HEADERS = [
-  "编号",
   "姓名",
   "性别",
-  "世代",
-  "字辈",
-  "字/号",
+  "父亲",
+  "母亲",
+  "配偶",
   "出生日期",
-  "卒年/在世",
-  "父亲(编号或姓名)",
-  "母亲(编号或姓名)",
-  "配偶(编号或姓名)",
-  "生平/备注",
+  "生地",
+  "现居地",
+  "逝世年份(在世留空)",
+  "葬地",
+  "学历",
+  "学校",
+  "专业",
+  "单位",
+  "职务",
+  "头衔",
+  "备注",
+] as const;
+
+const EXCEL_TEMPLATE_COL_WIDTHS = [
+  12, 8, 12, 12, 12, 14, 16, 16, 18, 16, 10, 18, 16, 20, 14, 14, 28,
+] as const;
+
+// 表头分区样式：1=核心与关系(暖米) 2=地理与生卒(浅青) 3=学业履历与备注(浅绿灰)
+const EXCEL_TEMPLATE_HEADER_STYLES = [
+  1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3,
 ] as const;
 
 export const EXCEL_TEMPLATE_SAMPLE_ROWS: ReadonlyArray<readonly string[]> = [
   [
-    "1",
     "陈文祥",
     "男",
-    "1",
-    "文",
-    "字景明",
+    "",
+    "",
+    "林秀英",
     "1928-03-12",
+    "贵州桐梓",
+    "贵州桐梓",
     "2005",
+    "贵州桐梓毛台山",
     "",
     "",
-    "2",
-    "始迁祖长房，示例行（导入前可删改）",
+    "",
+    "",
+    "",
+    "",
+    "示例行（导入前可删改）",
   ],
   [
-    "2",
     "林秀英",
     "女",
-    "1",
+    "",
     "",
     "",
     "1930-07-08",
+    "贵州桐梓",
+    "贵州桐梓",
     "2012",
+    "贵州桐梓毛台山",
     "",
     "",
-    "1",
-    "陈文祥配室",
+    "",
+    "",
+    "",
+    "",
+    "配偶栏已由陈文祥单向关联，无需重复填写",
   ],
   [
-    "3",
     "陈大明",
     "男",
-    "2",
-    "大",
+    "陈文祥",
+    "林秀英",
     "",
     "1956-10-01",
-    "在世",
-    "1",
-    "2",
+    "贵州桐梓",
+    "贵州遵义",
     "",
-    "长子，现居贵州遵义",
+    "",
+    "本科",
+    "贵州大学",
+    "汉语言文学",
+    "遵义市第一中学",
+    "高级教师",
+    "特级教师",
+    "在世族人逝世年份与葬地留空即可",
   ],
 ];
 
-/**
- * 构建包含标准中文表头与 3 行示例数据的单 Sheet `.xlsx` 工作簿。
- */
-export function buildXlsxFromRows(
-  rows: ReadonlyArray<readonly string[]>,
-  sheetName = "人物表",
-): Uint8Array {
-  const encoder = new TextEncoder();
+const EXCEL_TEMPLATE_GUIDE_ROWS: ReadonlyArray<readonly string[]> = [
+  ["填写要点", "说明"],
+  [
+    "1. 仅「姓名」必填",
+    "其余所有列均为选填，不知道或暂未收集到的信息留空即可，绝不阻断导入。",
+  ],
+  [
+    "2. 亲属直接填姓名",
+    "「父亲」「母亲」「配偶」直接填写对应族人的姓名；夫妻只需在任意一方填一次「配偶」，系统会自动双向关联。",
+  ],
+  [
+    "3. 在世族人少填两格",
+    "默认按在世处理，在世族人请将「逝世年份(在世留空)」和「葬地」留空；仅已故族人填写逝世年份（如 2005 或 2005-09-01）或填“已故”。",
+  ],
+  [
+    "4. 无需手算世代与字辈",
+    "导入后世系图会根据父子连线自动推算世代，并结合家族字辈表展示，无需人工逐行填写。",
+  ],
+  [
+    "5. 学业与履历按需填写",
+    "「学历 / 学校 / 专业」「单位 / 职务 / 头衔」均选填，填写后自动归入人物学业、履历与头衔档案。",
+  ],
+  [
+    "6. 遇到家族内重名怎么办",
+    "绝大多数情况无需编号；若家族中确有重名且需作为父母或配偶引用，可在表格最左或最右侧自行增加一列「编号」（如 1、2、3），并在引用处改填编号即可。",
+  ],
+];
 
-  const sheetRowsXml = rows
+export interface XlsxSheetSpec {
+  name: string;
+  rows: ReadonlyArray<readonly string[]>;
+  colWidths?: readonly number[];
+  headerStyles?: readonly number[];
+}
+
+function renderSheetXml(spec: XlsxSheetSpec): string {
+  const colsXml = spec.colWidths?.length
+    ? `<cols>${spec.colWidths
+        .map(
+          (w, idx) =>
+            `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`,
+        )
+        .join("")}</cols>`
+    : "";
+
+  const sheetRowsXml = spec.rows
     .map((cells, rIdx) => {
       const rowNum = rIdx + 1;
       const cellsXml = cells
         .map((cell, cIdx) => {
           const ref = `${indexToColumnLetters(cIdx)}${rowNum}`;
-          const styleAttr = rIdx === 0 ? ' s="1"' : "";
+          const styleId = rIdx === 0 ? (spec.headerStyles?.[cIdx] ?? 1) : 0;
+          const styleAttr = styleId > 0 ? ` s="${styleId}"` : "";
           return `<c r="${ref}" t="inlineStr"${styleAttr}><is><t>${escapeXml(cell)}</t></is></c>`;
         })
         .join("");
@@ -440,12 +506,36 @@ export function buildXlsxFromRows(
     })
     .join("");
 
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  ${colsXml}
+  <sheetData>${sheetRowsXml}</sheetData>
+</worksheet>`;
+}
+
+/**
+ * 构建支持多工作表、分区表头底色与列宽的标准 `.xlsx` 工作簿（纯同步 STORE ZIP，零第三方依赖）。
+ */
+export function buildXlsxWorkbook(
+  sheets: readonly XlsxSheetSpec[],
+): Uint8Array {
+  const encoder = new TextEncoder();
+  const safeSheets: readonly XlsxSheetSpec[] =
+    sheets.length > 0 ? sheets : [{ name: "人员信息表", rows: [] }];
+
+  const sheetOverrides = safeSheets
+    .map(
+      (_s, idx) =>
+        `  <Override PartName="/xl/worksheets/sheet${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+    )
+    .join("\n");
+
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+${sheetOverrides}
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>`;
 
@@ -454,55 +544,102 @@ export function buildXlsxFromRows(
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
 
+  const sheetsDecl = safeSheets
+    .map(
+      (s, idx) =>
+        `    <sheet name="${escapeXml(s.name)}" sheetId="${idx + 1}" r:id="rId${idx + 1}"/>`,
+    )
+    .join("\n");
+
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/>
+${sheetsDecl}
   </sheets>
 </workbook>`;
 
+  const sheetRels = safeSheets
+    .map(
+      (_s, idx) =>
+        `  <Relationship Id="rId${idx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${idx + 1}.xml"/>`,
+    )
+    .join("\n");
+  const stylesRelId = `rId${safeSheets.length + 1}`;
+
   const wbRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+${sheetRels}
+  <Relationship Id="${stylesRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
+  // OOXML 规范要求 fillId 0=none, 1=gray125，自定义纯色填充从 fillId=2 开始
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="2">
     <font><sz val="11"/><name val="Microsoft YaHei"/></font>
     <font><b/><sz val="11"/><name val="Microsoft YaHei"/></font>
   </fonts>
-  <fills count="2">
+  <fills count="5">
     <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFF5EFE6"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEAF2F8"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEEF5EE"/></patternFill></fill>
   </fills>
   <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="2">
+  <cellXfs count="4">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="1" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="1" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
   </cellXfs>
 </styleSheet>`;
 
-  const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <sheetData>${sheetRowsXml}</sheetData>
-</worksheet>`;
-
-  return buildSyncStoreZip([
+  const zipEntries: Array<{ path: string; content: Uint8Array }> = [
     { path: "[Content_Types].xml", content: encoder.encode(contentTypesXml) },
     { path: "_rels/.rels", content: encoder.encode(rootRelsXml) },
     { path: "xl/workbook.xml", content: encoder.encode(workbookXml) },
     { path: "xl/_rels/workbook.xml.rels", content: encoder.encode(wbRelsXml) },
     { path: "xl/styles.xml", content: encoder.encode(stylesXml) },
-    { path: "xl/worksheets/sheet1.xml", content: encoder.encode(sheetXml) },
-  ]);
+  ];
+
+  safeSheets.forEach((sheet, idx) => {
+    zipEntries.push({
+      path: `xl/worksheets/sheet${idx + 1}.xml`,
+      content: encoder.encode(renderSheetXml(sheet)),
+    });
+  });
+
+  return buildSyncStoreZip(zipEntries);
 }
 
+/**
+ * 构建单工作表 `.xlsx`（便于单测与自定义导出）。
+ */
+export function buildXlsxFromRows(
+  rows: ReadonlyArray<readonly string[]>,
+  sheetName = "人员信息表",
+): Uint8Array {
+  return buildXlsxWorkbook([{ name: sheetName, rows }]);
+}
+
+/**
+ * 构建标准双 Sheet 人员导入模板（Sheet 1「人员信息表」+ Sheet 2「填写说明」）。
+ */
 export function buildExcelTemplateBuffer(): Uint8Array {
-  return buildXlsxFromRows([
-    EXCEL_TEMPLATE_HEADERS,
-    ...EXCEL_TEMPLATE_SAMPLE_ROWS,
+  return buildXlsxWorkbook([
+    {
+      name: "人员信息表",
+      rows: [EXCEL_TEMPLATE_HEADERS, ...EXCEL_TEMPLATE_SAMPLE_ROWS],
+      colWidths: EXCEL_TEMPLATE_COL_WIDTHS,
+      headerStyles: EXCEL_TEMPLATE_HEADER_STYLES,
+    },
+    {
+      name: "填写说明",
+      rows: EXCEL_TEMPLATE_GUIDE_ROWS,
+      colWidths: [24, 72],
+      headerStyles: [1, 1],
+    },
   ]);
 }

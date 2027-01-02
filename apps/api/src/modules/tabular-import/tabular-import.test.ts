@@ -4,6 +4,7 @@ import { parseCsvText } from "./csv-parser";
 import {
   buildExcelTemplateBuffer,
   buildXlsxFromRows,
+  EXCEL_TEMPLATE_HEADERS,
   parseXlsxBuffer,
 } from "./ooxml-xlsx";
 import {
@@ -14,18 +15,18 @@ import {
 describe("csv-parser", () => {
   it("parses UTF-8 BOM, quoted commas, escaped quotes, and multiline cells", () => {
     const csv =
-      '\uFEFF编号,姓名,性别,生平/备注\r\n1,陈大明,男,"字明远，号""青松""，\n居桐梓"\r\n2,李氏,女,配陈大明\r\n';
+      '\uFEFF姓名,性别,备注\r\n陈大明,男,"字明远，号""青松""，\n居桐梓"\r\n李氏,女,配陈大明\r\n';
     const rows = parseCsvText(csv);
     expect(rows).toEqual([
-      ["编号", "姓名", "性别", "生平/备注"],
-      ["1", "陈大明", "男", '字明远，号"青松"，\n居桐梓'],
-      ["2", "李氏", "女", "配陈大明"],
+      ["姓名", "性别", "备注"],
+      ["陈大明", "男", '字明远，号"青松"，\n居桐梓'],
+      ["李氏", "女", "配陈大明"],
     ]);
   });
 });
 
 describe("ooxml-xlsx", () => {
-  it("builds the default template and round-trips all headers and sample rows", () => {
+  it("builds the redesigned 17-column two-sheet template and round-trips Sheet 1 cleanly", () => {
     const bytes = buildExcelTemplateBuffer();
     // ZIP magic bytes: PK\x03\x04
     expect(bytes[0]).toBe(0x50);
@@ -33,34 +34,39 @@ describe("ooxml-xlsx", () => {
     expect(bytes[2]).toBe(0x03);
     expect(bytes[3]).toBe(0x04);
 
+    // 验证包含第二张「填写说明」工作表
+    const rawAscii = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    expect(rawAscii).toContain("xl/worksheets/sheet2.xml");
+    expect(rawAscii).toContain("填写说明");
+
     const rows = parseXlsxBuffer(bytes);
-    expect(rows.length).toBeGreaterThanOrEqual(4);
-    expect(rows[0]).toEqual([
-      "编号",
-      "姓名",
-      "性别",
-      "世代",
-      "字辈",
-      "字/号",
-      "出生日期",
-      "卒年/在世",
-      "父亲(编号或姓名)",
-      "母亲(编号或姓名)",
-      "配偶(编号或姓名)",
-      "生平/备注",
-    ]);
-    expect(rows[1]?.[0]).toBe("1");
-    expect(rows[1]?.[1]).toBe("陈文祥");
-    expect(rows[3]?.[8]).toBe("1");
-    expect(rows[3]?.[9]).toBe("2");
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toEqual([...EXCEL_TEMPLATE_HEADERS]);
+    expect(rows[0]).not.toContain("世代");
+    expect(rows[0]).not.toContain("字辈");
+    expect(rows[0]).not.toContain("字/号");
+    expect(rows[0]).toContain("生地");
+    expect(rows[0]).toContain("葬地");
+    expect(rows[0]).toContain("学历");
+    expect(rows[0]).toContain("学校");
+    expect(rows[0]).toContain("专业");
+    expect(rows[0]).toContain("单位");
+    expect(rows[0]).toContain("职务");
+    expect(rows[0]).toContain("头衔");
+
+    // 示例行直接用中文姓名引用父母与配偶
+    expect(rows[1]?.[0]).toBe("陈文祥");
+    expect(rows[1]?.[4]).toBe("林秀英");
+    expect(rows[3]?.[2]).toBe("陈文祥");
+    expect(rows[3]?.[3]).toBe("林秀英");
   });
 
   it("preserves XML special characters and sparse empty cells during round-trip", () => {
     const input = [
-      ["编号", "姓名", "性别", "生平/备注"],
-      ["A1", "陈<明>&远", "", "字\"青松\" & 号'清风'"],
+      ["姓名", "性别", "备注"],
+      ["陈<明>&远", "", "字\"青松\" & 号'清风'"],
     ];
-    const bytes = buildXlsxFromRows(input, "人物表");
+    const bytes = buildXlsxFromRows(input, "人员信息表");
     const parsed = parseXlsxBuffer(bytes);
     expect(parsed).toEqual(input);
   });
@@ -73,7 +79,7 @@ describe("ooxml-xlsx", () => {
 });
 
 describe("tabular-compiler -> GEDCOM 7.0 round-trip", () => {
-  it("compiles default template .xlsx into valid GEDCOM 7.0 parseable by parseGedcomV7", () => {
+  it("losslessly maps birthPlace, residence, burial, education, career, and title through GEDCOM 7.0", () => {
     const bytes = buildExcelTemplateBuffer();
     const compiled = compileTabularFileBuffer({
       fileName: "陈氏采丁表.xlsx",
@@ -85,7 +91,7 @@ describe("tabular-compiler -> GEDCOM 7.0 round-trip", () => {
     expect(compiled.hasBlockingErrors).toBe(false);
     expect(compiled.rowCount).toBe(3);
     expect(compiled.personCount).toBe(3);
-    expect(compiled.relationCount).toBe(3); // 1 spouse + 2 parent-child (father + mother)
+    expect(compiled.relationCount).toBe(3); // 1 spouse + 2 parent-child
     expect(compiled.gedcomText).toBeTruthy();
 
     const parsed = parseGedcomV7(compiled.gedcomText as string);
@@ -95,15 +101,59 @@ describe("tabular-compiler -> GEDCOM 7.0 round-trip", () => {
       "林秀英",
       "陈大明",
     ]);
-    expect(parsed.relations.length).toBeGreaterThanOrEqual(3);
+
+    const wenxiang = parsed.persons[0];
+    expect(wenxiang?.isLiving).toBe(false);
+    expect(wenxiang?.events.find((e) => e.type === "birth")?.place).toContain(
+      "贵州桐梓",
+    );
+    expect(wenxiang?.events.find((e) => e.type === "burial")?.place).toContain(
+      "贵州桐梓毛台山",
+    );
+
+    const daming = parsed.persons[2];
+    expect(daming?.isLiving).toBe(true);
+    expect(daming?.relationTitle).toBe("特级教师");
+    expect(daming?.events.find((e) => e.type === "residence")?.place).toContain(
+      "贵州遵义",
+    );
+    const edu = daming?.events.find((e) => e.type === "education");
+    expect(edu?.subType).toBe("本科");
+    expect(edu?.agency).toBe("贵州大学");
+    expect(edu?.description).toContain("汉语言文学");
+    const career = daming?.events.find((e) => e.type === "career");
+    expect(career?.agency).toBe("遵义市第一中学");
+    expect(career?.subType).toBe("高级教师");
   });
 
-  it("supports resolving parent/spouse by unique name when code is omitted", () => {
+  it("infers deceased when burial place is provided even if death year is blank", () => {
     const rows = [
-      ["姓名", "性别", "父亲", "配偶"],
-      ["张祖", "男", "", "王氏"],
-      ["王氏", "女", "", ""],
-      ["张子", "男", "张祖", ""],
+      ["姓名", "葬地"],
+      ["陈先祖", "贵州桐梓老屋后山"],
+    ];
+    const compiled = compileTabularRowsToGedcom(rows);
+    expect(compiled.hasBlockingErrors).toBe(false);
+    const parsed = parseGedcomV7(compiled.gedcomText as string);
+    expect(parsed.persons[0]?.isLiving).toBe(false);
+    expect(
+      parsed.persons[0]?.events.find((e) => e.type === "burial")?.place,
+    ).toContain("贵州桐梓老屋后山");
+  });
+
+  it("remains backward compatible with legacy 12-column spreadsheets containing 编号/世代/字辈", () => {
+    const rows = [
+      [
+        "编号",
+        "姓名",
+        "性别",
+        "世代",
+        "字辈",
+        "父亲(编号或姓名)",
+        "配偶(编号或姓名)",
+      ],
+      ["1", "张祖", "男", "1", "文", "", "2"],
+      ["2", "王氏", "女", "1", "", "", ""],
+      ["3", "张子", "男", "2", "明", "1", ""],
     ];
     const compiled = compileTabularRowsToGedcom(rows, {
       lineageName: "张氏支系",
@@ -115,7 +165,7 @@ describe("tabular-compiler -> GEDCOM 7.0 round-trip", () => {
 
   it("blocks with exact row & column diagnostics on missing name, duplicate code, self-ref, ambiguity, and parent cycle", () => {
     const rows = [
-      ["编号", "姓名", "父亲(编号或姓名)", "配偶(编号或姓名)"],
+      ["编号", "姓名", "父亲", "配偶"],
       ["1", "", "", ""], // row 2: MISSING_NAME
       ["2", "陈甲", "2", ""], // row 3: SELF_REFERENCE
       ["2", "陈乙", "", ""], // row 4: DUPLICATE_CODE
@@ -142,8 +192,8 @@ describe("tabular-compiler -> GEDCOM 7.0 round-trip", () => {
 
   it("emits non-blocking warning for unresolved parent/spouse reference while still producing GEDCOM", () => {
     const rows = [
-      ["编号", "姓名", "父亲"],
-      ["1", "陈小明", "不存在的人"],
+      ["姓名", "父亲"],
+      ["陈小明", "不存在的人"],
     ];
     const compiled = compileTabularRowsToGedcom(rows);
     expect(compiled.hasBlockingErrors).toBe(false);

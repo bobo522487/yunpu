@@ -119,7 +119,7 @@ function createPersonDetailFlow(ctx) {
     const hasDetailFamily = detailFamilyCount > 0;
 
     const editable = canEditPerson(state.myRole, state.boundPerson, personId);
-    const addable = canAddRelative(state.myRole);
+    const addable = canAddRelative(state.myRole, state.boundPerson, personId);
     const isSelfOnly =
       resolveProjectCapabilities(state.myRole).isViewer && editable;
     detailFullPerson = null;

@@ -141,10 +141,17 @@ function canEditPerson(myRole, boundPerson, personId) {
         boundPerson.personId === personId);
 }
 /**
- * 添加亲属 / 始祖权限：owner / admin / editor（具备 write 权限）可执行。
+ * 添加亲属权限（ADR-0242）：
+ * - owner / admin / editor（具备 write 权限）可为任意族人添加亲属；
+ * - viewer 仅可在已绑定的本人节点（anchorPersonId === boundPerson.personId）添加直系近亲（父母、配偶、兄妹、儿女）。
  */
-function canAddRelative(myRole) {
-    return roleAllowsProjectAction(myRole, "write");
+function canAddRelative(myRole, boundPerson, anchorPersonId) {
+    if (roleAllowsProjectAction(myRole, "write"))
+        return true;
+    return Boolean(myRole === "viewer" &&
+        anchorPersonId &&
+        (boundPerson === null || boundPerson === void 0 ? void 0 : boundPerson.personId) &&
+        boundPerson.personId === anchorPersonId);
 }
 /**
  * 谱书 PDF 转发/保存权限：owner / admin / editor（具备 write 权限）允许，viewer 仅在线只读。

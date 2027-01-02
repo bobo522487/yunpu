@@ -479,14 +479,15 @@ const LineagePage: React.FC = () => {
                   data-testid="lineage-empty-census-btn"
                   onClick={() =>
                     void navigate({
-                      to: '/projects/$projectId/census',
+                      to: '/projects/$projectId/settings',
                       params: { projectId: activeProjectId },
+                      search: { section: 'requests', tab: 'invites' },
                     })
                   }
                   className="gap-1.5"
                 >
                   <QrCode size={14} />
-                  <span>发采丁码</span>
+                  <span>发邀请码</span>
                 </Button>
                 <Button
                   type="button"
@@ -628,14 +629,15 @@ const LineagePage: React.FC = () => {
                     variant="outline"
                     onClick={() =>
                       void navigate({
-                        to: '/projects/$projectId/census',
+                        to: '/projects/$projectId/settings',
                         params: { projectId: activeProjectId },
+                        search: { section: 'requests', tab: 'invites' },
                       })
                     }
                     className="h-7 px-2.5 gap-1 bg-background text-xs"
                   >
                     <QrCode size={12} />
-                    <span>发采丁码</span>
+                    <span>发邀请码</span>
                   </Button>
                   <Button
                     type="button"
@@ -744,9 +746,10 @@ const LineagePage: React.FC = () => {
               width={inspectorWidth}
               onClose={() => handleSelectPerson(null)}
               selfBinding={panelBinding}
-              onAddSpouse={canWrite ? handleOpenAddSpouse : undefined}
-              onAddChild={canWrite ? (pid) => handleOpenAddChild(pid, 'male') : undefined}
-              onAddParent={canWrite ? handleOpenAddParent : undefined}
+              onAddSpouse={canWrite || panelBinding?.isSelfBound ? handleOpenAddSpouse : undefined}
+              onAddChild={canWrite || panelBinding?.isSelfBound ? (pid) => handleOpenAddChild(pid, 'male') : undefined}
+              onAddParent={canWrite || panelBinding?.isSelfBound ? handleOpenAddParent : undefined}
+              onAddSibling={canWrite || panelBinding?.isSelfBound ? handleOpenAddSibling : undefined}
               canSelfBindDirect={Boolean(
                 canWrite &&
                   !myBoundPerson &&
@@ -829,7 +832,7 @@ const LineagePage: React.FC = () => {
 
 
 
-      {canWrite && (
+      {(canWrite || Boolean(addRelativeContext)) && (
         <AddRelativeModal
           projectId={activeProjectId}
           context={addRelativeContext}

@@ -53,6 +53,10 @@ import {
   listPersons,
   querySubgraph,
 } from "./reads";
+import {
+  assertViewerSelfRelativeAllowed,
+  loadViewerSelfRelativeContext,
+} from "./self-relative-guard";
 
 const ALLOWED_VIEWER_PERSON_KEYS = new Set([
   "sex",
@@ -217,8 +221,23 @@ export async function createRelativeForProject(
   projectId: string,
   input: CreateRelativeInput,
 ): Promise<Awaited<ReturnType<typeof createRelativeMutation>>> {
-  return withProjectAction(userId, projectId, "write", (tx) =>
-    createRelativeMutation(tx, input),
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async (tx) => {
+      if (tx.role === "viewer") {
+        const ctx = tx.userId
+          ? await loadViewerSelfRelativeContext(tx.db, tx.projectId, tx.userId)
+          : null;
+        if (!ctx) {
+          throw forbidden("请先完成本人身份绑定后再添加父母、配偶、兄妹或儿女");
+        }
+        assertViewerSelfRelativeAllowed(ctx, input);
+      }
+      return createRelativeMutation(tx, input);
+    },
+    { readOnly: false },
   );
 }
 

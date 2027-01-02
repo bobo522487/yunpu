@@ -6,7 +6,6 @@ export type FamilyManagementSection =
   | 'settings'
   | 'members'
   | 'requests'
-  | 'census'
   | 'announcements'
   | 'stats'
   | 'danger';
@@ -115,7 +114,7 @@ export function parseGenerationSettingsFocus(
 export function parseFamilyManagementSection(
   raw: unknown,
 ): FamilyManagementSection {
-  if (raw === 'clan' || raw === 'clan-requests' || raw === 'clan-bindings') {
+  if (raw === 'clan' || raw === 'clan-requests' || raw === 'clan-bindings' || raw === 'census') {
     return 'requests';
   }
   // 历史深链兼容：collaborators -> info；layout -> style（体例设置）；front_matter -> settings（生成设置）
@@ -134,7 +133,6 @@ export function parseFamilyManagementSection(
     raw === 'settings' ||
     raw === 'members' ||
     raw === 'requests' ||
-    raw === 'census' ||
     raw === 'announcements' ||
     raw === 'stats' ||
     raw === 'danger'
@@ -177,7 +175,9 @@ export function parseFamilyManagementSearch(
     const inferredTab: RequestsWorkbenchTab =
       rawSection === 'clan-bindings'
         ? 'bindings'
-        : parseRequestsWorkbenchTab(search.tab);
+        : rawSection === 'census'
+          ? 'invites'
+          : parseRequestsWorkbenchTab(search.tab);
     return inferredTab === DEFAULT_REQUESTS_TAB
       ? { section }
       : { section, tab: inferredTab };

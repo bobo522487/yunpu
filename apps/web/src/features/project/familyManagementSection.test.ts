@@ -14,7 +14,7 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     expect(parseFamilyManagementSection('settings')).toBe('settings');
     expect(parseFamilyManagementSection('members')).toBe('members');
     expect(parseFamilyManagementSection('requests')).toBe('requests');
-    expect(parseFamilyManagementSection('census')).toBe('census');
+    expect(parseFamilyManagementSection('census')).toBe('requests');
     expect(parseFamilyManagementSection('announcements')).toBe('announcements');
     expect(parseFamilyManagementSection('stats')).toBe('stats');
     expect(parseFamilyManagementSection('danger')).toBe('danger');
@@ -69,7 +69,8 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
       focus: 'lineage_tree',
     });
     expect(parseFamilyManagementSearch({ section: 'census' })).toEqual({
-      section: 'census',
+      section: 'requests',
+      tab: 'invites',
     });
     expect(parseFamilyManagementSearch({ section: 'front_matter' })).toEqual({
       section: 'settings',
@@ -112,7 +113,7 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     });
   });
 
-  it('restricts danger to owner while allowing info, style, settings, census, announcements, and stats for editors', () => {
+  it('restricts danger to owner while allowing info, style, settings, requests, announcements, and stats for editors', () => {
     expect(resolveVisibleFamilyManagementSection('danger', false)).toBe('info');
     expect(resolveVisibleFamilyManagementSection('danger', true)).toBe(
       'danger',
@@ -122,20 +123,17 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     expect(resolveVisibleFamilyManagementSection('settings', false)).toBe(
       'settings',
     );
-    expect(resolveVisibleFamilyManagementSection('census', false)).toBe(
-      'census',
-    );
     expect(resolveVisibleFamilyManagementSection('announcements', false)).toBe(
       'announcements',
     );
     expect(resolveVisibleFamilyManagementSection('stats', false)).toBe('stats');
   });
 
-  it('uses wide container for info/style/settings/census/tables/dashboards and narrow container for danger', () => {
+  it('uses wide container for info/style/settings/requests/tables/dashboards and narrow container for danger', () => {
     expect(isWideFamilyManagementSection('info')).toBe(true);
     expect(isWideFamilyManagementSection('style')).toBe(true);
     expect(isWideFamilyManagementSection('settings')).toBe(true);
-    expect(isWideFamilyManagementSection('census')).toBe(true);
+    expect(isWideFamilyManagementSection('requests')).toBe(true);
     expect(isWideFamilyManagementSection('danger')).toBe(false);
     expect(isWideFamilyManagementSection('members')).toBe(true);
     expect(isWideFamilyManagementSection('requests')).toBe(true);

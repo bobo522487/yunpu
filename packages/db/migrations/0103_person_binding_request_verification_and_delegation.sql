@@ -137,6 +137,7 @@ BEGIN
 END;
 $$;
 
+GRANT SELECT ON public.person_attribute TO rls_definer;
 ALTER FUNCTION app.match_person_binding_phone(uuid, uuid, text) OWNER TO rls_definer;
 REVOKE ALL ON FUNCTION app.match_person_binding_phone(uuid, uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.match_person_binding_phone(uuid, uuid, text) TO genealogy_app;

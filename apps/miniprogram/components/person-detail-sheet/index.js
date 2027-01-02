@@ -258,12 +258,18 @@ Component({
             { projectId },
             { personId },
           );
-          const req = (res && res.request) || {};
-          this.setData({
-            bindStatus: "pending",
-            pendingBindRequestId: req.id || "",
-          });
-          wx.showToast({ title: "已申请", icon: "success" });
+          if (res && res.autoApproved) {
+            this.setData({ bindStatus: "", pendingBindRequestId: "" });
+            wx.showToast({ title: "已自动绑定", icon: "success" });
+            this.triggerEvent("bindingchange");
+          } else {
+            const req = res && res.request;
+            this.setData({
+              bindStatus: "pending",
+              pendingBindRequestId: (req && req.id) || "",
+            });
+            wx.showToast({ title: "已申请", icon: "success" });
+          }
         } else if (status === "pending" && this.data.pendingBindRequestId) {
           await api.withdrawPersonBindingRequest({
             projectId,

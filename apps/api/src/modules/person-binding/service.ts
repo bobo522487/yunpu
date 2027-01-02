@@ -1132,15 +1132,9 @@ export async function approvePersonBindingRequest(
         throw forbidden("不可审批本人提交的绑定申请");
       }
 
-      const bound = await upsertMemberBindingInTx(
-        db,
-        projectId,
-        actorUserId,
-        req.userId,
-        req.personId,
-        "direct",
-      );
-
+      // 先在同一事务内将申请标记为已通过，再写入绑定：
+      // 避免 delegated_approval 下人物变为已绑定后，person_binding_request 的 RLS
+      // 校验 app.can_review_person_binding_request(project_id, person_id) 判定为 false。
       await db
         .update(personBindingRequest)
         .set({
@@ -1154,6 +1148,15 @@ export async function approvePersonBindingRequest(
             eq(personBindingRequest.id, requestId),
           ),
         );
+
+      const bound = await upsertMemberBindingInTx(
+        db,
+        projectId,
+        actorUserId,
+        req.userId,
+        req.personId,
+        "direct",
+      );
 
       return bound;
     },

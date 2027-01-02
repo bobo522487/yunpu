@@ -409,10 +409,13 @@ Page({
     if (!id || this.data.busyId) return;
     this.setData({ busyId: id });
     api
-      .rejectPersonBindingRequest({
-        projectId: this.data.projectId,
-        requestId: id,
-      })
+      .rejectPersonBindingRequest(
+        {
+          projectId: this.data.projectId,
+          requestId: id,
+        },
+        {},
+      )
       .then(() => {
         wx.showToast({ title: "已拒绝", icon: "success" });
         return this.loadAll();

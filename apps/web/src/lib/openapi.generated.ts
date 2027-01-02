@@ -2628,7 +2628,7 @@ export interface OpenApiComponents {
     rowNumber: number;
     column: string;
     severity: "error" | "warning";
-    code: "MISSING_HEADER" | "MISSING_NAME" | "DUPLICATE_CODE" | "AMBIGUOUS_REF" | "UNRESOLVED_REF" | "SELF_REFERENCE" | "PARENT_CYCLE" | "INVALID_DATE";
+    code: "MISSING_HEADER" | "MISSING_NAME" | "DUPLICATE_CODE" | "AMBIGUOUS_REF" | "UNRESOLVED_REF" | "SELF_REFERENCE" | "PARENT_CYCLE" | "INVALID_DATE" | "INVALID_PHONE";
     message: string;
   };
   TimeBranchSchema: "zi" | "chou" | "yin" | "mao" | "chen" | "si" | "wu" | "wei" | "shen" | "you" | "xu" | "hai";

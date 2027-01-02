@@ -204,7 +204,7 @@ export function LineageExcelImportModal({
                 标准人员信息模板（含 3 行示例与填写说明页）
               </div>
               <div className="text-[12px] text-muted-foreground">
-                仅「姓名」必填，亲属直接填姓名，在世留空逝世/葬地；含生地、葬地与学业/履历选填列
+                仅「姓名」必填，亲属直接填姓名；含手机（仅管理员可见，支持自动绑定）、生地/葬地与学业履历选填列
               </div>
             </div>
           </div>

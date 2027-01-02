@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGedcomV7 } from "../gedcom/gedcomParser";
+import { serializeGedcomV7 } from "../gedcom/gedcomSerializer";
 import { parseCsvText } from "./csv-parser";
 import {
   buildExcelTemplateBuffer,
@@ -26,7 +27,7 @@ describe("csv-parser", () => {
 });
 
 describe("ooxml-xlsx", () => {
-  it("builds the redesigned 17-column two-sheet template and round-trips Sheet 1 cleanly", () => {
+  it("builds the redesigned 18-column two-sheet template with phone and round-trips Sheet 1 cleanly", () => {
     const bytes = buildExcelTemplateBuffer();
     // ZIP magic bytes: PK\x03\x04
     expect(bytes[0]).toBe(0x50);
@@ -45,6 +46,8 @@ describe("ooxml-xlsx", () => {
     expect(rows[0]).not.toContain("世代");
     expect(rows[0]).not.toContain("字辈");
     expect(rows[0]).not.toContain("字/号");
+    expect(rows[0]).toHaveLength(18);
+    expect(rows[0]).toContain("手机");
     expect(rows[0]).toContain("生地");
     expect(rows[0]).toContain("葬地");
     expect(rows[0]).toContain("学历");
@@ -124,6 +127,57 @@ describe("tabular-compiler -> GEDCOM 7.0 round-trip", () => {
     const career = daming?.events.find((e) => e.type === "career");
     expect(career?.agency).toBe("遵义市第一中学");
     expect(career?.subType).toBe("高级教师");
+    expect(daming?.attributes).toEqual([
+      { kind: "phone", label: "手机", value: "13800138000" },
+    ]);
+  });
+
+  it("normalizes phone numbers for auto-binding, warns on malformed phone, and omits PHON in public GEDCOM export", () => {
+    const rows = [
+      ["姓名", "手机"],
+      ["陈甲", "+86 138-0013-8000"],
+      ["陈乙", "12345"],
+    ];
+    const compiled = compileTabularRowsToGedcom(rows);
+    expect(compiled.hasBlockingErrors).toBe(false);
+    expect(compiled.diagnostics.some((d) => d.code === "INVALID_PHONE")).toBe(
+      true,
+    );
+
+    const parsed = parseGedcomV7(compiled.gedcomText as string);
+    expect(parsed.persons[0]?.attributes).toEqual([
+      { kind: "phone", label: "手机", value: "13800138000" },
+    ]);
+    expect(parsed.persons[1]?.attributes).toEqual([
+      { kind: "phone", label: "手机", value: "12345" },
+    ]);
+
+    // 默认公开 GEDCOM 导出（includePrivate=false）不得泄露 PHON
+    const publicGedcom = serializeGedcomV7({
+      lineage: { name: "测试世系" },
+      persons: [
+        {
+          id: "p1",
+          displayName: "陈甲",
+          sex: "male",
+          isLiving: true,
+          names: [],
+          events: [],
+          attributes: [
+            {
+              kind: "phone",
+              label: "手机",
+              value: "13800138000",
+              visibility: "editors_only",
+            },
+          ],
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+    });
+    expect(publicGedcom).not.toContain("1 PHON");
+    expect(publicGedcom).not.toContain("13800138000");
   });
 
   it("infers deceased when burial place is provided even if death year is blank", () => {

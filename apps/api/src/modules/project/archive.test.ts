@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildArchiveFileChecksum,
   buildArticleMarkdown,
   buildReadmeText,
   resolveFileExtension,
@@ -179,5 +180,24 @@ describe("buildArticleMarkdown & buildReadmeText", () => {
     expect(readme).toContain("《桐梓毛台陈氏宗谱》家族传世归档包");
     expect(readme).toContain("支系数：1 个（共 120 位族人）");
     expect(readme).toContain("影像数：1 张人物一寸肖像，0 张相册原图");
+  });
+});
+
+describe("buildArchiveFileChecksum", () => {
+  it("计算 UTF-8 文本与二进制数据的准确字节长度与 SHA-256", () => {
+    const textChecksum = buildArchiveFileChecksum("README.txt", "hello");
+    expect(textChecksum).toEqual({
+      path: "README.txt",
+      bytes: 5,
+      sha256:
+        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    });
+
+    const binChecksum = buildArchiveFileChecksum(
+      "media/portraits/a.jpg",
+      new Uint8Array([1, 2, 3, 4]),
+    );
+    expect(binChecksum.bytes).toBe(4);
+    expect(binChecksum.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 });

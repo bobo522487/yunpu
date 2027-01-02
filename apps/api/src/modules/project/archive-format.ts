@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export interface ArchiveLineageSnapshot {
   id: string;
   name: string;
@@ -164,7 +166,7 @@ export function buildReadmeText(
     `目录说明`,
     `--------`,
     `- README.txt           本说明文件`,
-    `- manifest.json        机器可读的完整索引（支系、谱文、人物与影像路径映射）`,
+    `- manifest.json        机器可读的完整索引与逐文件 SHA-256 校验和（可用于离线核验完整性）`,
     `- lineage/             国际标准 GEDCOM 7.0 世系文件（.ged），可用任何主流族谱软件或纯文本编辑器打开`,
     `- articles/            全部谱文与序跋的纯文本 Markdown 文件（.md）`,
     `- media/portraits/     人物 5:7 一寸肖像原图`,
@@ -175,4 +177,26 @@ export function buildReadmeText(
     `建议将本压缩包同时保存在本地硬盘、移动固态硬盘及家人云盘中，以便世代传承。`,
     ``,
   ].join("\n");
+}
+
+export interface ArchiveFileChecksum {
+  path: string;
+  bytes: number;
+  sha256: string;
+}
+
+/**
+ * 计算归档条目的字节长度与 SHA-256（小写十六进制），用于 manifest.json 离线完整性核验（ADR-0241）。
+ */
+export function buildArchiveFileChecksum(
+  path: string,
+  data: string | Uint8Array,
+): ArchiveFileChecksum {
+  const bytes = typeof data === "string" ? Buffer.from(data, "utf8") : data;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  return {
+    path,
+    bytes: bytes.byteLength,
+    sha256,
+  };
 }

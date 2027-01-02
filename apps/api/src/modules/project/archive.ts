@@ -12,9 +12,11 @@ import { serializeGedcomV7 } from "../gedcom/gedcomSerializer";
 import { queryLineageGraphData } from "../person/reads";
 import {
   type ArchiveArticleSnapshot,
+  type ArchiveFileChecksum,
   type ArchiveLineageSnapshot,
   type ArchiveMediaRef,
   type ArchiveProjectSnapshot,
+  buildArchiveFileChecksum,
   buildArticleMarkdown,
   buildReadmeText,
   resolveFileExtension,
@@ -184,39 +186,33 @@ export async function exportProjectHeritageArchive(
   const fileName = `${safeProjectName}-传世归档-${dateTag}.zip`;
 
   async function* streamEntries(): AsyncGenerator<ZipEntryInput> {
-    yield {
-      path: "README.txt",
-      data: buildReadmeText(snapshot, now),
-      compression: "deflate",
-      modifiedAt: now,
+    const fileChecksums: ArchiveFileChecksum[] = [];
+    const emitTracked = (
+      path: string,
+      data: string | Uint8Array,
+      compression: "store" | "deflate",
+    ): ZipEntryInput => {
+      fileChecksums.push(buildArchiveFileChecksum(path, data));
+      return { path, data, compression, modifiedAt: now };
     };
 
+    yield emitTracked("README.txt", buildReadmeText(snapshot, now), "deflate");
+
     for (const item of snapshot.lineages) {
-      yield {
-        path: item.filePath,
-        data: item.gedcomText,
-        compression: "deflate",
-        modifiedAt: now,
-      };
+      yield emitTracked(item.filePath, item.gedcomText, "deflate");
     }
 
     // 单支系时额外在根目录放一份 lineage.ged，方便通用族谱软件一眼识别
     if (snapshot.lineages.length === 1 && snapshot.lineages[0]) {
-      yield {
-        path: "lineage.ged",
-        data: snapshot.lineages[0].gedcomText,
-        compression: "deflate",
-        modifiedAt: now,
-      };
+      yield emitTracked(
+        "lineage.ged",
+        snapshot.lineages[0].gedcomText,
+        "deflate",
+      );
     }
 
     for (const item of snapshot.articles) {
-      yield {
-        path: item.filePath,
-        data: item.markdown,
-        compression: "deflate",
-        modifiedAt: now,
-      };
+      yield emitTracked(item.filePath, item.markdown, "deflate");
     }
 
     const exportedMedia: Array<
@@ -226,12 +222,7 @@ export async function exportProjectHeritageArchive(
     for (const ref of snapshot.mediaRefs) {
       const bytes = await storage.getObject(ref.objectKey);
       if (bytes && bytes.length > 0) {
-        yield {
-          path: ref.zipPath,
-          data: bytes,
-          compression: "store",
-          modifiedAt: now,
-        };
+        yield emitTracked(ref.zipPath, bytes, "store");
         exportedMedia.push({
           kind: ref.kind,
           zipPath: ref.zipPath,
@@ -256,6 +247,7 @@ export async function exportProjectHeritageArchive(
 
     const manifest = {
       schemaVersion: 1,
+      checksumAlgorithm: "sha256" as const,
       exportedAt: now.toISOString(),
       project: {
         id: snapshot.projectId,
@@ -277,6 +269,7 @@ export async function exportProjectHeritageArchive(
         filePath,
       })),
       media: exportedMedia,
+      files: fileChecksums,
     };
 
     yield {

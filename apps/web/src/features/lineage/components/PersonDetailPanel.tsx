@@ -70,6 +70,7 @@ interface PersonDetailPanelProps {
   onAddSpouse?: (personId: string) => void;
   onAddChild?: (personId: string) => void;
   onAddParent?: (personId: string) => void;
+  onAddSibling?: (personId: string) => void;
   canSelfBindDirect?: boolean;
   canRequestBind?: boolean;
   pendingBindRequest?: { id: string; isThisPerson: boolean } | null;
@@ -108,6 +109,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onAddSpouse,
   onAddChild,
   onAddParent,
+  onAddSibling,
   canSelfBindDirect = false,
   canRequestBind = false,
   pendingBindRequest = null,
@@ -206,7 +208,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const { avatarUrl, lifespanText, generation } = header;
   const topErrorMessage = mutationError || personDetail.actionError;
   const isSelfBound = Boolean(selfBinding?.isSelfBound);
-  const hasMoreMenuActions = !readOnly || Boolean(onAdminBindMember);
+  const canAddRelative = Boolean(onAddSpouse || onAddChild || onAddParent || onAddSibling);
+  const hasMoreMenuActions = !readOnly || Boolean(onAdminBindMember) || canAddRelative;
 
   const activeSubViewLabel = subView.title;
 
@@ -292,14 +295,30 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                     {!readOnly && <DropdownMenuSeparator />}
                   </>
                 )}
-                {!readOnly && (
+                {canAddRelative && (
                   <>
+                    {onAddParent && (
+                      <DropdownMenuItem
+                        data-testid="person-drawer-add-parent-item"
+                        onSelect={() => onAddParent(person.id)}
+                      >
+                        添加父母
+                      </DropdownMenuItem>
+                    )}
                     {onAddSpouse && (
                       <DropdownMenuItem
                         data-testid="person-drawer-add-spouse-item"
                         onSelect={() => onAddSpouse(person.id)}
                       >
                         添加配偶
+                      </DropdownMenuItem>
+                    )}
+                    {onAddSibling && (
+                      <DropdownMenuItem
+                        data-testid="person-drawer-add-sibling-item"
+                        onSelect={() => onAddSibling(person.id)}
+                      >
+                        添加兄妹
                       </DropdownMenuItem>
                     )}
                     {onAddChild && (
@@ -310,14 +329,10 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         添加子女
                       </DropdownMenuItem>
                     )}
-                    {onAddParent && (
-                      <DropdownMenuItem
-                        data-testid="person-drawer-add-parent-item"
-                        onSelect={() => onAddParent(person.id)}
-                      >
-                        添加父母
-                      </DropdownMenuItem>
-                    )}
+                  </>
+                )}
+                {!readOnly && (
+                  <>
                     {canReorderSiblings && (
                       <DropdownMenuItem
                         data-testid="person-drawer-reorder-siblings-item"
@@ -334,9 +349,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                         调整儿女排行
                       </DropdownMenuItem>
                     )}
-                    {(onAddSpouse ||
-                      onAddChild ||
-                      onAddParent ||
+                    {(canAddRelative ||
                       canReorderSiblings ||
                       canReorderChildren) && <DropdownMenuSeparator />}
                     <DropdownMenuItem

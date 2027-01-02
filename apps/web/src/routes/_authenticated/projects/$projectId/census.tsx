@@ -1,6 +1,11 @@
-import { createFileRoute } from '@tanstack/react-router'
-import CensusWorkspacePage from '@/features/census/pages/CensusWorkspacePage'
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/_authenticated/projects/$projectId/census')({
-  component: CensusWorkspacePage,
-})
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/projects/$projectId/settings',
+      params: { projectId: params.projectId },
+      search: { section: 'requests', tab: 'invites' },
+    });
+  },
+});

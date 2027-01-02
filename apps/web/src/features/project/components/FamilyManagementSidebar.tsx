@@ -10,7 +10,6 @@ import {
   Lock,
   Megaphone,
   Palette,
-  QrCode,
   Search,
   SlidersHorizontal,
   TableProperties,
@@ -27,7 +26,6 @@ import {
   NocoFolderOpenIcon,
 } from '@/components/icons/nocodb-tree-icons';
 import type { FlattenedItem, TreeItem } from '@/components/common/Tree/types';
-import { useCensusPendingCountQuery } from '@/features/census/queries';
 import {
   BOOK_STYLE_PRESETS,
   resolveBookStylePresetId,
@@ -142,10 +140,6 @@ export const FamilyManagementSidebar: React.FC<
   const joinRequestsQuery = useProjectJoinRequestsQuery(targetProjectId, {
     enabled: mode === 'family' && Boolean(targetProjectId) && canManageMembers,
   });
-  const censusPendingQuery = useCensusPendingCountQuery(
-    targetProjectId,
-    mode === 'family' && Boolean(targetProjectId) && canAccessSettings,
-  );
 
   const personalTreeItems = useMemo<TreeItem[]>(
     () =>
@@ -162,7 +156,6 @@ export const FamilyManagementSidebar: React.FC<
   const pendingJoinCount = canManageMembers
     ? (joinRequestsQuery.data?.items?.length ?? 0)
     : 0;
-  const pendingCensusCount = censusPendingQuery.data?.pendingCount ?? 0;
 
   const isProjectSettingsRoute =
     Boolean(targetProjectId) &&
@@ -225,7 +218,6 @@ export const FamilyManagementSidebar: React.FC<
         children: [],
         data: { name: '申请管理' },
       },
-      { id: 'census', type: 'item', children: [], data: { name: '采丁管理' } },
     ],
     [],
   );
@@ -412,8 +404,6 @@ export const FamilyManagementSidebar: React.FC<
         return <Users size={15} className="shrink-0" />;
       case 'requests':
         return <Inbox size={15} className="shrink-0" />;
-      case 'census':
-        return <QrCode size={15} className="shrink-0" />;
       case 'announcements':
         return <Megaphone size={15} className="shrink-0" />;
       case 'stats':
@@ -434,17 +424,13 @@ export const FamilyManagementSidebar: React.FC<
           ? pendingJoinCount > 0
             ? pendingJoinCount
             : undefined
-          : id === 'census'
-            ? pendingCensusCount > 0
-              ? pendingCensusCount
-              : undefined
-            : undefined;
+          : undefined;
     if (typeof badge !== 'number') return null;
     return (
       <span
         className={cn(
           'shrink-0 rounded-full px-1.5 py-0.5 text-[12px] font-semibold leading-none tabular-nums',
-          id === 'requests' || id === 'census'
+          id === 'requests'
             ? 'bg-primary text-primary-foreground'
             : 'bg-muted text-muted-foreground',
         )}

@@ -21,7 +21,6 @@ import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsS
 import { ProjectMembersDirectorySection } from '../components/ProjectMembersDirectorySection';
 import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
 import { ProjectStatsSection } from '../components/ProjectStatsSection';
-import CensusWorkspacePage from '@/features/census/pages/CensusWorkspacePage';
 import { FamilyInfoSettingsSection } from '../components/FamilyInfoSettingsSection';
 import { FamilyLayoutSettingsSection } from '../components/FamilyLayoutSettingsSection';
 import { FamilyPresetStyleSection } from '../components/FamilyPresetStyleSection';
@@ -289,9 +288,6 @@ const ProjectSettingsPage: React.FC = () => {
             onTabChange={handleRequestsTabChange}
           />
         )}
-
-        {/* 分区 4：采丁管理（ADR-0180 归口至家族管理） */}
-        {activeSection === 'census' && <CensusWorkspacePage embedded />}
 
         {/* 分区 5：家族公告（owner & editor 均可管理，ADR-0143 §4） */}
         {activeSection === 'announcements' && (

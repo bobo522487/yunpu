@@ -198,10 +198,22 @@ export function canEditPerson(
 }
 
 /**
- * 添加亲属 / 始祖权限：owner / admin / editor（具备 write 权限）可执行。
+ * 添加亲属权限（ADR-0242）：
+ * - owner / admin / editor（具备 write 权限）可为任意族人添加亲属；
+ * - viewer 仅可在已绑定的本人节点（anchorPersonId === boundPerson.personId）添加直系近亲（父母、配偶、兄妹、儿女）。
  */
-export function canAddRelative(myRole: string | null | undefined): boolean {
-  return roleAllowsProjectAction(myRole, "write");
+export function canAddRelative(
+  myRole: string | null | undefined,
+  boundPerson?: CoreBoundPersonRef | null,
+  anchorPersonId?: string | null,
+): boolean {
+  if (roleAllowsProjectAction(myRole, "write")) return true;
+  return Boolean(
+    myRole === "viewer" &&
+      anchorPersonId &&
+      boundPerson?.personId &&
+      boundPerson.personId === anchorPersonId,
+  );
 }
 
 /**

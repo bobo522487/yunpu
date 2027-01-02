@@ -14,7 +14,7 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     expect(parseFamilyManagementSection('settings')).toBe('settings');
     expect(parseFamilyManagementSection('members')).toBe('members');
     expect(parseFamilyManagementSection('requests')).toBe('requests');
-    expect(parseFamilyManagementSection('census')).toBe('census');
+    expect(parseFamilyManagementSection('census')).toBe('requests');
     expect(parseFamilyManagementSection('announcements')).toBe('announcements');
     expect(parseFamilyManagementSection('stats')).toBe('stats');
     expect(parseFamilyManagementSection('danger')).toBe('danger');
@@ -69,7 +69,8 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
       focus: 'lineage_tree',
     });
     expect(parseFamilyManagementSearch({ section: 'census' })).toEqual({
-      section: 'census',
+      section: 'requests',
+      tab: 'invites',
     });
     expect(parseFamilyManagementSearch({ section: 'front_matter' })).toEqual({
       section: 'settings',
@@ -135,7 +136,7 @@ describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0180 / ADR-0194)', 
     expect(isWideFamilyManagementSection('info')).toBe(true);
     expect(isWideFamilyManagementSection('style')).toBe(true);
     expect(isWideFamilyManagementSection('settings')).toBe(true);
-    expect(isWideFamilyManagementSection('census')).toBe(true);
+    expect(isWideFamilyManagementSection('requests')).toBe(true);
     expect(isWideFamilyManagementSection('danger')).toBe(false);
     expect(isWideFamilyManagementSection('members')).toBe(true);
     expect(isWideFamilyManagementSection('requests')).toBe(true);

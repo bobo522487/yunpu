@@ -77,9 +77,11 @@ export declare function canLocateSelfInLineage(boundPerson: CoreBoundPersonRef |
  */
 export declare function canEditPerson(myRole: string | null | undefined, boundPerson: CoreBoundPersonRef | null | undefined, personId: string | null | undefined): boolean;
 /**
- * 添加亲属 / 始祖权限：owner / admin / editor（具备 write 权限）可执行。
+ * 添加亲属权限（ADR-0242）：
+ * - owner / admin / editor（具备 write 权限）可为任意族人添加亲属；
+ * - viewer 仅可在已绑定的本人节点（anchorPersonId === boundPerson.personId）添加直系近亲（父母、配偶、兄妹、儿女）。
  */
-export declare function canAddRelative(myRole: string | null | undefined): boolean;
+export declare function canAddRelative(myRole: string | null | undefined, boundPerson?: CoreBoundPersonRef | null, anchorPersonId?: string | null): boolean;
 /**
  * 谱书 PDF 转发/保存权限：owner / admin / editor（具备 write 权限）允许，viewer 仅在线只读。
  */

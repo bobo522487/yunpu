@@ -1186,6 +1186,51 @@ export const MergeGedcomSchema = z.object({
 });
 export type MergeGedcomInput = z.infer<typeof MergeGedcomSchema>;
 
+export const EXCEL_IMPORT_MODES = ["create", "merge"] as const;
+export type ExcelImportMode = (typeof EXCEL_IMPORT_MODES)[number];
+
+export const PreviewExcelLineageSchema = z.object({
+  fileName: z.string().trim().min(1, "文件名不能为空").max(255),
+  contentBase64: z
+    .string()
+    .min(1, "表格文件内容不能为空")
+    .max(8 * 1024 * 1024, "表格文件不能超过 5MB"),
+  lineageName: z.string().trim().min(1).max(120).optional(),
+  mode: z.enum(EXCEL_IMPORT_MODES).optional(),
+  targetLineageId: z.uuid().optional(),
+});
+export type PreviewExcelLineageInput = z.infer<
+  typeof PreviewExcelLineageSchema
+>;
+
+export const CommitExcelLineageSchema = z
+  .object({
+    fileName: z.string().trim().min(1, "文件名不能为空").max(255),
+    contentBase64: z
+      .string()
+      .min(1, "表格文件内容不能为空")
+      .max(8 * 1024 * 1024, "表格文件不能超过 5MB"),
+    lineageName: z
+      .string()
+      .trim()
+      .min(1, "世系名称不能为空")
+      .max(120)
+      .optional(),
+    folderId: z.uuid().nullable().optional(),
+    mode: z.enum(EXCEL_IMPORT_MODES).default("create"),
+    targetLineageId: z.uuid().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.mode === "merge" && !val.targetLineageId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["targetLineageId"],
+        message: "追加合并到已有世系时必须指定目标世系",
+      });
+    }
+  });
+export type CommitExcelLineageInput = z.infer<typeof CommitExcelLineageSchema>;
+
 // ---- Person Binding (ADR-0077 / ADR-0104) ----
 
 export const AdminBindMemberPersonSchema = z.object({

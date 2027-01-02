@@ -1067,6 +1067,39 @@ export const PreviewGedcomPayloadSchema = z.object({
     .optional(),
 });
 export type PreviewGedcomPayload = z.infer<typeof PreviewGedcomPayloadSchema>;
+
+export const TabularRowDiagnosticSchema = z.object({
+  rowNumber: z.number().int().min(1),
+  column: z.string(),
+  severity: z.enum(["error", "warning"]),
+  code: z.enum([
+    "MISSING_HEADER",
+    "MISSING_NAME",
+    "DUPLICATE_CODE",
+    "AMBIGUOUS_REF",
+    "UNRESOLVED_REF",
+    "SELF_REFERENCE",
+    "PARENT_CYCLE",
+    "INVALID_DATE",
+  ]),
+  message: z.string(),
+});
+export type TabularRowDiagnosticDto = z.infer<
+  typeof TabularRowDiagnosticSchema
+>;
+
+export const PreviewExcelLineagePayloadSchema = z.object({
+  rowCount: z.number().int().min(0),
+  personCount: z.number().int().min(0),
+  relationCount: z.number().int().min(0),
+  diagnostics: z.array(TabularRowDiagnosticSchema),
+  hasBlockingErrors: z.boolean(),
+  gedcomPreview: PreviewGedcomPayloadSchema.nullable(),
+});
+export type PreviewExcelLineagePayload = z.infer<
+  typeof PreviewExcelLineagePayloadSchema
+>;
+
 export type GedcomMergePreview = NonNullable<
   PreviewGedcomPayload["mergePreview"]
 >;

@@ -16,6 +16,11 @@ import {
   replaceLineageGedcom,
 } from "../gedcom/service";
 import {
+  commitExcelLineageImport,
+  downloadExcelImportTemplate,
+  previewExcelLineageImport,
+} from "../tabular-import/service";
+import {
   createLineageForProject,
   deleteLineageForProject,
   getLineageGraphForProject,
@@ -259,6 +264,55 @@ route(
       user.id,
       params.projectId,
       params.lineageId,
+      body,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/lineages/import-excel/template",
+  async (_c, { user, params }) => {
+    const { fileName, bytes } = await downloadExcelImportTemplate(
+      user.id,
+      params.projectId,
+    );
+    const asciiFallback = "yunpu-census-template.xlsx";
+    const encodedFileName = encodeURIComponent(fileName);
+    return new Response(new Uint8Array(bytes), {
+      status: 200,
+      headers: {
+        "content-type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "content-disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedFileName}`,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/lineages/import-excel/preview",
+  async (c, { user, params, body }) => {
+    const result = await previewExcelLineageImport(
+      user.id,
+      params.projectId,
+      body,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/lineages/import-excel/commit",
+  async (c, { user, params, body }) => {
+    const result = await commitExcelLineageImport(
+      user.id,
+      params.projectId,
       body,
     );
     return c.json({ ok: true, data: result });

@@ -534,7 +534,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onSetDefault={handleSetDefaultPageSetup}
       />
 
-      {activeProjectId && (
+      {activeProjectId && revisionModalOpen && (
         <ArticleRevisionModal
           open={revisionModalOpen}
           onClose={() => setRevisionModalOpen(false)}

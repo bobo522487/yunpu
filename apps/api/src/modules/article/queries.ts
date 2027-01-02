@@ -139,28 +139,26 @@ export async function syncArticleRefs(
   articleId: string,
   refs: { personIds: string[]; lineageIds: string[] },
 ): Promise<{ linkedPersonIds: string[]; linkedChartIds: string[] }> {
-  const [currentPersonRows, currentLineageRows] = await Promise.all([
-    db
-      .select({ personId: articlePersonRef.personId })
-      .from(articlePersonRef)
-      .where(
-        and(
-          eq(articlePersonRef.projectId, projectId),
-          eq(articlePersonRef.articleId, articleId),
-        ),
-      )
-      .orderBy(asc(articlePersonRef.personId)),
-    db
-      .select({ lineageId: articleLineageRef.lineageId })
-      .from(articleLineageRef)
-      .where(
-        and(
-          eq(articleLineageRef.projectId, projectId),
-          eq(articleLineageRef.articleId, articleId),
-        ),
-      )
-      .orderBy(asc(articleLineageRef.lineageId)),
-  ]);
+  const currentPersonRows = await db
+    .select({ personId: articlePersonRef.personId })
+    .from(articlePersonRef)
+    .where(
+      and(
+        eq(articlePersonRef.projectId, projectId),
+        eq(articlePersonRef.articleId, articleId),
+      ),
+    )
+    .orderBy(asc(articlePersonRef.personId));
+  const currentLineageRows = await db
+    .select({ lineageId: articleLineageRef.lineageId })
+    .from(articleLineageRef)
+    .where(
+      and(
+        eq(articleLineageRef.projectId, projectId),
+        eq(articleLineageRef.articleId, articleId),
+      ),
+    )
+    .orderBy(asc(articleLineageRef.lineageId));
   const currentPersonIds = currentPersonRows.map((row) => row.personId);
   const currentLineageIds = currentLineageRows.map((row) => row.lineageId);
 

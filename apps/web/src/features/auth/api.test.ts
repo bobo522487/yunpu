@@ -6,8 +6,8 @@ import {
   acceptInviteRequest,
   fetchSession,
   signInRequest,
+  signInWithSmsRequest,
   signOutRequest,
-  signUpRequest,
 } from './api.ts';
 
 const win = new Window({ url: 'https://localhost/' });
@@ -50,7 +50,7 @@ test('fetchSession requests GET /api/v1/auth/session with credentials and unwrap
   assert.equal(session.user?.email, 'a@example.com');
 });
 
-test('signInRequest and signUpRequest send JSON payloads and omit empty inviteToken', async () => {
+test('signInRequest and signInWithSmsRequest send JSON payloads and omit empty inviteToken', async () => {
   const calls: Array<{ url: string; method?: string; body?: string; contentType?: string }> = [];
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -65,30 +65,30 @@ test('signInRequest and signUpRequest send JSON payloads and omit empty inviteTo
       JSON.stringify({
         ok: true,
         data: {
-          user: { id: 'u1', email: 'u@example.com', name: 'u' },
+          user: { id: 'u1', email: '', name: 'u', phoneNumber: '13800138000' },
         },
       }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     );
   }) as typeof fetch;
 
-  await signInRequest('u@example.com', 'secret123');
-  await signUpRequest('new@example.com', 'secret123');
-  await signUpRequest('invited@example.com', 'secret123', 'inv-999');
+  await signInRequest('13800138000', 'secret123');
+  await signInWithSmsRequest('13800138000', '123456');
+  await signInWithSmsRequest('13800138001', '654321', 'inv-999');
 
   assert.equal(calls.length, 3);
   assert.equal(calls[0].url, '/api/v1/auth/sign-in');
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].contentType, 'application/json');
-  assert.deepEqual(JSON.parse(calls[0].body!), { email: 'u@example.com', password: 'secret123' });
+  assert.deepEqual(JSON.parse(calls[0].body!), { email: '13800138000', password: 'secret123' });
 
-  assert.equal(calls[1].url, '/api/v1/auth/sign-up');
-  assert.deepEqual(JSON.parse(calls[1].body!), { email: 'new@example.com', password: 'secret123' });
+  assert.equal(calls[1].url, '/api/v1/auth/sms/sign-in');
+  assert.deepEqual(JSON.parse(calls[1].body!), { phone: '13800138000', code: '123456' });
 
-  assert.equal(calls[2].url, '/api/v1/auth/sign-up');
+  assert.equal(calls[2].url, '/api/v1/auth/sms/sign-in');
   assert.deepEqual(JSON.parse(calls[2].body!), {
-    email: 'invited@example.com',
-    password: 'secret123',
+    phone: '13800138001',
+    code: '654321',
     inviteToken: 'inv-999',
   });
 });

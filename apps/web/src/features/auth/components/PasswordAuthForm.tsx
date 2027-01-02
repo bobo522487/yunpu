@@ -2,24 +2,20 @@ import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Eye, EyeOff } from 'lucide-react';
 import { errorMessage } from '../../../lib/api';
-import type { SignInPayload, SignUpPayload } from '../api';
+import type { SignInPayload } from '../api';
 import { useAuthStore } from '../useAuthStore';
 
 interface PasswordAuthFormProps {
-  mode: 'login' | 'register';
-  inviteToken?: string;
   onLoginSuccess: (payload: SignInPayload) => void;
-  onRegisterSuccess: (payload: SignUpPayload) => void;
 }
 
+/**
+ * 密码登录表单（ADR-0245）：仅用于已有账号的手机号/存量邮箱密码登录，不提供邮箱注册。
+ */
 export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
-  mode,
-  inviteToken,
   onLoginSuccess,
-  onRegisterSuccess,
 }) => {
   const signIn = useAuthStore((s) => s.signIn);
-  const signUp = useAuthStore((s) => s.signUp);
   const clearStoreError = useAuthStore((s) => s.clearError);
 
   const [identifier, setIdentifier] = useState('');
@@ -35,23 +31,14 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
 
     const trimmed = identifier.trim();
     if (!trimmed) {
-      setLocalError(mode === 'login' ? '请输入邮箱或手机号' : '请输入邮箱地址');
-      return;
-    }
-    if (mode === 'register' && password.length < 8) {
-      setLocalError('密码至少需要 8 位字符');
+      setLocalError('请输入手机号或邮箱');
       return;
     }
 
     setSubmitting(true);
     try {
-      if (mode === 'login') {
-        const result = await signIn(trimmed, password);
-        onLoginSuccess(result);
-      } else {
-        const result = await signUp(trimmed, password, inviteToken);
-        onRegisterSuccess(result);
-      }
+      const result = await signIn(trimmed, password);
+      onLoginSuccess(result);
     } catch (error) {
       setLocalError(errorMessage(error));
     } finally {
@@ -69,17 +56,17 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="password-identifier" className="yp-auth-label">
-          {mode === 'login' ? '邮箱或手机号' : '电子邮件'}
+          手机号或邮箱
         </label>
         <input
           id="password-identifier"
-          type={mode === 'register' ? 'email' : 'text'}
+          type="text"
           value={identifier}
           onChange={(e) => {
             setIdentifier(e.target.value);
             if (localError) setLocalError(null);
           }}
-          autoComplete={mode === 'login' ? 'username' : 'email'}
+          autoComplete="username"
           className={`yp-auth-input ${localError ? 'yp-auth-input--error' : ''}`}
           required
         />
@@ -90,14 +77,12 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
           <label htmlFor="password-secret" className="yp-auth-label">
             密码
           </label>
-          {mode === 'login' && (
-            <Link
-              to="/forgot-password"
-              className="yp-auth-link text-[12px] font-medium"
-            >
-              忘记密码？
-            </Link>
-          )}
+          <Link
+            to="/forgot-password"
+            className="yp-auth-link text-[12px] font-medium"
+          >
+            忘记密码？
+          </Link>
         </div>
         <div className="relative">
           <input
@@ -108,10 +93,7 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
               setPassword(e.target.value);
               if (localError) setLocalError(null);
             }}
-            autoComplete={
-              mode === 'login' ? 'current-password' : 'new-password'
-            }
-            minLength={mode === 'register' ? 8 : undefined}
+            autoComplete="current-password"
             className={`yp-auth-input ${localError ? 'yp-auth-input--error' : ''}`}
             style={{ paddingRight: 40 }}
             required
@@ -137,13 +119,7 @@ export const PasswordAuthForm: React.FC<PasswordAuthFormProps> = ({
         className="yp-auth-primary mt-2 cursor-pointer"
         disabled={submitting}
       >
-        {submitting
-          ? mode === 'login'
-            ? '登录中…'
-            : '注册中…'
-          : mode === 'login'
-            ? '登录'
-            : '注册'}
+        {submitting ? '登录中…' : '登录'}
       </button>
     </form>
   );

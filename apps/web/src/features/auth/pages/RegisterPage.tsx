@@ -1,20 +1,26 @@
-import React from 'react';
-import { useSearch } from '@tanstack/react-router';
-import { UnifiedAuthView } from './LoginPage';
+import { useEffect } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 
 /**
- * 注册态（对齐 NocoDB signup 视图，ADR-0222）：
- * 复用统一认证视图，手机号 / 微信未注册自动建号，密码注册走邮箱通道。
+ * ADR-0245: /register 已统一收口至 /login「登录 / 注册一体页」，
+ * 路由层 beforeLoad 会直接重定向；此处保留组件兜底以兼容直接渲染。
  */
-const RegisterPage: React.FC = () => {
+const RegisterPage = () => {
+  const navigate = useNavigate();
   const search = useSearch({ from: '/register' });
-  return (
-    <UnifiedAuthView
-      mode="register"
-      inviteToken={search.invite}
-      redirectTarget={search.redirect}
-    />
-  );
+
+  useEffect(() => {
+    void navigate({
+      to: '/login',
+      search: {
+        ...(search.invite ? { invite: search.invite } : {}),
+        ...(search.redirect ? { redirect: search.redirect } : {}),
+      },
+      replace: true,
+    });
+  }, [navigate, search.invite, search.redirect]);
+
+  return null;
 };
 
 export default RegisterPage;

@@ -5,8 +5,6 @@ import { useAuthStore } from '../useAuthStore';
 import { OtpCodeInput } from './OtpCodeInput';
 
 interface SmsLoginFormProps {
-  /** 登录态 / 注册态（手机号未注册时均自动建号）。 */
-  mode?: 'login' | 'register';
   inviteToken?: string;
   onSuccess: (payload: SignInPayload) => void;
 }
@@ -18,7 +16,6 @@ function normalizePhoneInput(raw: string): string {
 }
 
 export const SmsLoginForm: React.FC<SmsLoginFormProps> = ({
-  mode = 'login',
   inviteToken,
   onSuccess,
 }) => {
@@ -194,14 +191,15 @@ export const SmsLoginForm: React.FC<SmsLoginFormProps> = ({
         className="yp-auth-primary mt-2 cursor-pointer"
         disabled={submitting || !isPhoneValid || code.length !== 6}
       >
-        {submitting
-          ? mode === 'login'
-            ? '登录中…'
-            : '注册中…'
-          : mode === 'login'
-            ? '登录'
-            : '注册'}
+        {submitting ? '登录中…' : '登录 / 注册'}
       </button>
+
+      <p
+        className="m-0 text-center text-[12px] lg:text-left"
+        style={{ color: 'var(--auth-ink-3)' }}
+      >
+        未注册手机号验证后将自动创建账号
+      </p>
     </form>
   );
 };

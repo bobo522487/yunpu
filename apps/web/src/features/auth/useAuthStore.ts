@@ -6,10 +6,8 @@ import {
   signInRequest,
   signInWithSmsRequest,
   signOutRequest,
-  signUpRequest,
   type AuthUser,
   type SignInPayload,
-  type SignUpPayload,
 } from './api';
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous';
@@ -29,11 +27,6 @@ interface AuthState {
     inviteToken?: string,
   ) => Promise<SignInPayload>;
   completeExternalAuth: (payload: SignInPayload) => void;
-  signUp: (
-    email: string,
-    password: string,
-    inviteToken?: string,
-  ) => Promise<SignUpPayload>;
   signOut: () => Promise<void>;
   markUnauthorized: () => void;
   setUserName: (name: string) => void;
@@ -92,18 +85,6 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   completeExternalAuth: (payload) => {
     set({ status: 'authenticated', user: payload.user, error: null });
-  },
-
-  signUp: async (email, password, inviteToken) => {
-    set({ error: null });
-    try {
-      const payload = await signUpRequest(email, password, inviteToken);
-      set({ status: 'authenticated', user: payload.user, error: null });
-      return payload;
-    } catch (error) {
-      set({ error: errorMessage(error) });
-      throw error;
-    }
   },
 
   signOut: async () => {

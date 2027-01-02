@@ -1,5 +1,4 @@
-import type React from 'react';
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 
 /**

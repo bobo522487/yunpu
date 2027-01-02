@@ -736,6 +736,33 @@ export const PROJECT_OPERATIONS = [
     errors: ErrorResponseSchema,
   },
   {
+    method: "post",
+    route: "/projects/import-archive",
+    path: "/api/v1/projects/import-archive",
+    source: project,
+    summary: "从家族传世归档包（ZIP）一键还原为新家族（ADR-0246）",
+    query: z.object({
+      name: z.string().trim().min(1).max(100).optional(),
+    }),
+    successStatus: 201,
+    success: okDataSchema(
+      z.object({
+        project: ProjectSchema,
+        stats: z.object({
+          lineageCount: z.number().int().nonnegative(),
+          personCount: z.number().int().nonnegative(),
+          relationCount: z.number().int().nonnegative(),
+          eventCount: z.number().int().nonnegative(),
+          articleCount: z.number().int().nonnegative(),
+          portraitsRestored: z.number().int().nonnegative(),
+          galleryRestored: z.number().int().nonnegative(),
+        }),
+        warnings: z.array(z.string()),
+      }),
+    ),
+    errors: ErrorResponseSchema,
+  },
+  {
     method: "get",
     route: "/projects/:projectId/media-links",
     path: "/api/v1/projects/{projectId}/media-links",

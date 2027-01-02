@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ModalShell } from '@/components/ui/modal';
+import type { HeritageArchiveRestoreResult } from '../api';
+import { RestoreHeritageArchivePanel } from './RestoreHeritageArchivePanel';
 import { cn } from '@/lib/utils';
 import { FrontMatterPage } from '../../books/components/FrontMatterPage';
 import {
@@ -43,6 +45,7 @@ export interface CreateFamilyWizardModalProps {
   error?: string | null;
   onClose: () => void;
   onSubmit: (values: CreateFamilyWizardSubmitValues) => void;
+  onRestored?: (result: HeritageArchiveRestoreResult) => void;
 }
 
 const COVER_BASE_WIDTH = 518;
@@ -177,7 +180,9 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
   error = null,
   onClose,
   onSubmit,
+  onRestored,
 }) => {
+  const [mode, setMode] = useState<'blank' | 'restore'>('blank');
   const [step, setStep] = useState<CreateFamilyStepId>('cover');
   const [state, setState] = useState<CreateFamilyWizardState>(
     createInitialWizardState,
@@ -186,6 +191,7 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
 
   useEffect(() => {
     if (!open) return;
+    setMode('blank');
     setStep('cover');
     setState(createInitialWizardState());
     setFieldErrors({});
@@ -278,7 +284,65 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
       data-testid="create-family-wizard-modal"
       className="h-[min(740px,90vh)] overflow-hidden p-0"
     >
-      <div className="flex h-full min-h-0 flex-col lg:flex-row">
+      <div className="flex h-full min-h-0 flex-col">
+        {onRestored && (
+          <div className="flex flex-none items-center justify-between border-b border-border bg-muted/30 px-6 py-2.5">
+            <div
+              role="tablist"
+              aria-label="创建家族方式"
+              className="inline-flex rounded-lg bg-muted p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                role="tab"
+                data-testid="create-family-tab-blank"
+                aria-selected={mode === 'blank'}
+                onClick={() => setMode('blank')}
+                className={cn(
+                  'rounded-md px-3 py-1 font-medium transition-colors cursor-pointer',
+                  mode === 'blank'
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                新建空白家族
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="create-family-tab-restore"
+                aria-selected={mode === 'restore'}
+                onClick={() => setMode('restore')}
+                className={cn(
+                  'rounded-md px-3 py-1 font-medium transition-colors cursor-pointer',
+                  mode === 'restore'
+                    ? 'bg-background text-foreground shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                从传世归档恢复
+              </button>
+            </div>
+            <button
+              type="button"
+              aria-label="关闭弹窗"
+              disabled={submitting}
+              onClick={onClose}
+              className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+        {mode === 'restore' && onRestored ? (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <RestoreHeritageArchivePanel
+              onRestored={onRestored}
+              onCancel={onClose}
+            />
+          </div>
+        ) : (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* 左侧：三步配置向导（对齐 NocoDB nc-wizard-side） */}
         <aside
           data-testid="create-family-wizard-side"
@@ -860,6 +924,8 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
             </div>
           </div>
         </section>
+        </div>
+        )}
       </div>
     </ModalShell>
   );

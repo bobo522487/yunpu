@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { toReplaceLineageGraphInput } from "../gedcom/adapter";
+import { parseGedcomV7 } from "../gedcom/gedcomParser";
+import { serializeGedcomV7 } from "../gedcom/gedcomSerializer";
 import {
   buildArchiveFileChecksum,
   buildArticleMarkdown,
   buildReadmeText,
+  parseArticleMarkdownFallback,
   resolveFileExtension,
+  resolveMimeTypeFromExtension,
   sanitizeArchiveSegment,
   tiptapJsonToMarkdown,
 } from "./archive-format";
@@ -199,5 +204,79 @@ describe("buildArchiveFileChecksum", () => {
     );
     expect(binChecksum.bytes).toBe(4);
     expect(binChecksum.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("ADR-0246 GEDCOM 7.0 OBJE/UID & Markdown 降级还原", () => {
+  it("serializeGedcomV7 为原生 UUID 人物输出标准 UID 与顶层 OBJE/FILE 肖像引用", () => {
+    const personUuid = "11111111-2222-4333-8444-555555555555";
+    const gedcom = serializeGedcomV7({
+      lineage: { name: "文祥公支", surname: "陈" },
+      persons: [
+        {
+          id: personUuid,
+          surname: "陈",
+          displayName: "陈文祥",
+          sex: "male",
+          isLiving: false,
+          names: [{ kind: "genealogy", value: "陈文祥", isPrimary: true }],
+          events: [],
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+      portraitMediaByPersonId: new Map([
+        [
+          personUuid,
+          {
+            filePath: "media/portraits/陈文祥-11111111.jpg",
+            mimeType: resolveMimeTypeFromExtension("jpg"),
+            title: "陈文祥 肖像",
+          },
+        ],
+      ]),
+    });
+
+    expect(gedcom).toContain(`1 UID ${personUuid}`);
+    expect(gedcom).toContain("1 OBJE @O1@");
+    expect(gedcom).toContain("0 @O1@ OBJE");
+    expect(gedcom).toContain("1 FILE media/portraits/陈文祥-11111111.jpg");
+    expect(gedcom).toContain("2 FORM image/jpeg");
+    expect(gedcom).toContain("2 TITL 陈文祥 肖像");
+
+    // 验证往返解析后 UID 完整保留在 provenance 及落库 extras.gedcom 中
+    const parsed = parseGedcomV7(gedcom);
+    expect(parsed.persons).toHaveLength(1);
+    expect(parsed.persons[0]?.provenance?.uid).toBe(personUuid);
+    const replaceInput = toReplaceLineageGraphInput(parsed);
+    const prov = (
+      replaceInput.persons[0]?.input.extras as { gedcom?: { uid?: string } }
+    )?.gedcom;
+    expect(prov?.uid).toBe(personUuid);
+  });
+
+  it("parseArticleMarkdownFallback 能将历史 v1 纯 Markdown 谱文降级还原为 TipTap 结构", () => {
+    const md = [
+      "# 修谱序",
+      "> 丙午重修",
+      "作者：陈博 · 更新时间：2027-01-01",
+      "",
+      "## 一、源流",
+      "",
+      "明末清初入黔。",
+      "",
+      "> 慎终追远",
+      "",
+      "- 长房",
+      "- 二房",
+    ].join("\n");
+
+    const restored = parseArticleMarkdownFallback(md);
+    expect(restored.title).toBe("修谱序");
+    expect(restored.subtitle).toBe("丙午重修");
+    expect(restored.author).toBe("陈博");
+    expect(restored.wordCount).toBeGreaterThan(0);
+    expect(tiptapJsonToMarkdown(restored.contentJson)).toContain("## 一、源流");
+    expect(tiptapJsonToMarkdown(restored.contentJson)).toContain("- 长房");
   });
 });

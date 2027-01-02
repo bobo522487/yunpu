@@ -2552,6 +2552,62 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
+    "/api/v1/projects/import-archive": {
+      "post": {
+        "operationId": "post_api_v1_projects_import_archive",
+        "summary": "从家族传世归档包（ZIP）一键还原为新家族（ADR-0246）",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"string","minLength":1,"maxLength":100}
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "从家族传世归档包（ZIP）一键还原为新家族（ADR-0246）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "project": {"$ref":"#/components/schemas/ProjectSchema"},
+                        "stats": {
+                          "type": "object",
+                          "properties": {
+                            "lineageCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                            "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                            "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                            "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                            "articleCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                            "portraitsRestored": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                            "galleryRestored": {"type":"integer","minimum":0,"maximum":9007199254740991}
+                          },
+                          "required": ["lineageCount","personCount","relationCount","eventCount","articleCount","portraitsRestored","galleryRestored"]
+                        },
+                        "warnings": {"type":"array","items":{"type":"string"}}
+                      },
+                      "required": ["project","stats","warnings"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/media-links": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_media_links",

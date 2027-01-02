@@ -3741,6 +3741,28 @@ export interface OpenApiOperations {
       };
     };
   };
+  "/api/v1/projects/import-archive": {
+    POST: {
+      params: undefined;
+      query: {
+        name?: string;
+      };
+      body: undefined;
+      response: {
+        project: Shared.SchemaOutput<typeof Shared.ProjectSchema>;
+        stats: {
+          lineageCount: number;
+          personCount: number;
+          relationCount: number;
+          eventCount: number;
+          articleCount: number;
+          portraitsRestored: number;
+          galleryRestored: number;
+        };
+        warnings: Array<string>;
+      };
+    };
+  };
   "/api/v1/projects/{projectId}/media-links": {
     GET: {
       params: {

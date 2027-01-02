@@ -546,3 +546,19 @@ _Avoid_: 谱书内选中谱文只能只读预览、在谱书中分叉保存独�
 **谱书总览页（Book Overview Hub）**:
 谱书模块的默认前置入口页面，位于编辑工作台之前，集中展示当前谱书封面缩略图、基础元数据与体例摘要、「立即生成 / 编辑谱书」主操作、永久在线阅读地址与小程序分享码，以及历史生成版本列表（含尺寸规格、页数、世系人数、总字数、在线预览、下载校对稿与生成高清印刷版等交付动作）；仅在用户主动点击「编辑谱书」或通过深链携带编辑参数时才进入三栏排版编辑工作台（详见 ADR-0229）。
 _Avoid_: 进入谱书模块直接暴露复杂三栏编辑器、把版本交付列表藏在二级弹窗里
+
+**GEDCOM 7.0 世系文件（GEDCOM 7.0 File, `.ged`）**:
+单支系纯文本国际标准族谱交换文件（UTF-8 带 BOM、`HEAD → GEDC → VERS 7.0`、`SCHMA` 扩展声明及 `INDI`/`FAM`/`SOUR`/`OBJE`/`TRLR` 记录），用于跨族谱软件迁移或单支系追加合并导入（详见 ADR-0040、ADR-0145、ADR-0146）。
+_Avoid_: 把包含谱文和相册的整族压缩包统称为 GEDCOM 文件
+
+**GEDZIP 7.0 归档包（GEDZIP Container, `.gdz`）**:
+FamilySearch GEDCOM 7.0 官方定义的多媒体打包容器规范：本质为 ZIP 压缩包，要求根目录包含固定命名的 `gedcom.ged` 且内部通过顶层 `OBJE → FILE` 相对路径关联包内媒体文件（详见 ADR-0246）。
+_Avoid_: 混淆自定义 ZIP 归档包与标准 GEDZIP 容器规范
+
+**传世归档包（Heritage Archive, `.zip`）**:
+天天族谱面向单家族生成的全量离线冷备与迁移压缩包（详见 ADR-0239、ADR-0241、ADR-0246）：包含 `README.txt`、`manifest.json`（含逐文件 SHA-256 校验和）、全部支系标准 GEDCOM 7.0 文件（`lineage/*.ged`，单支系同步附根目录 `gedcom.ged` 并写入 `UID` 与 `OBJE/FILE` 肖像引用）、可读谱文（`articles/*.md`）与无损还原元数据（`.yunpu/articles/*.tiptap.json`），以及去重后的肖像与相册原图（`media/portraits/`、`media/gallery/`）。
+_Avoid_: 仅导出单支系 `.ged` 即称传世归档
+
+**传世归档整族还原（Heritage Archive Restore）**:
+通过服务端单一深度模块（`POST /api/v1/projects/import-archive`）将传世归档包（`.zip`，上限 300 MB）流式落盘解析并一键还原为独立「新家族（Project）」的能力：浏览器端先本地完成 SHA-256 核验与清单预览，服务端按 `ArchiveZipReader` Seam 逐条目读取并还原全族元数据、多支系世系、`UID` 精确重映射的人物肖像、双轨无损谱文与家族相册，支持失败自动清理对象存储与单用户并发互斥（详见 ADR-0246）。
+_Avoid_: 在浏览器端拆散为数十次串行接口拼装还原、直接覆盖既有家族数据

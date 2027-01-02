@@ -24,6 +24,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import {
   acceptInvite,
   createProject,
+  type HeritageArchiveRestoreResult,
   updateProject,
   type ProjectRecord,
 } from '../api';
@@ -177,6 +178,19 @@ const DashboardPage: React.FC = () => {
     } finally {
       setSavingProject(false);
     }
+  };
+
+  const handleArchiveRestored = async (result: HeritageArchiveRestoreResult) => {
+    await invalidateVisibleProjects(queryClient);
+    setActiveProjectId(result.project.id);
+    setModalOpen(false);
+    toast.success(
+      `已还原家族「${result.project.name}」：${result.stats.lineageCount} 个支系、${result.stats.personCount} 位族人、${result.stats.articleCount} 篇谱文`,
+    );
+    void navigate({
+      to: '/projects/$projectId/lineage',
+      params: { projectId: result.project.id },
+    });
   };
 
   const handleAcceptInvite = async (event: React.FormEvent) => {
@@ -355,6 +369,7 @@ const DashboardPage: React.FC = () => {
             }
           }}
           onSubmit={(values) => void handleCreateProject(values)}
+          onRestored={(res) => void handleArchiveRestored(res)}
         />
       )}
 

@@ -90,6 +90,15 @@ export interface GedcomExportRelation {
   notes?: string | null;
 }
 
+export interface GedcomExportPortraitMedia {
+  /** 归档包内相对路径，如 media/portraits/陈文祥-12345678.jpg */
+  filePath: string;
+  /** 标准 MIME 类型，如 image/jpeg、image/png、image/webp */
+  mimeType: string;
+  /** 可选肖像标题（对应 OBJE.FILE.TITL） */
+  title?: string;
+}
+
 export interface GedcomExportBundle {
   lineage: GedcomExportLineage;
   persons: GedcomExportPerson[];
@@ -98,6 +107,8 @@ export interface GedcomExportBundle {
   exportedAt?: Date;
   /** 是否包含 editors_only 事件（开启时会输出 2 RESN CONFIDENTIAL，默认 false 裁剪） */
   includePrivate?: boolean;
+  /** 可选：归档导出时为人物挂载 GEDCOM 7.0 OBJE/FILE 相对路径肖像引用（ADR-0246） */
+  portraitMediaByPersonId?: Map<string, GedcomExportPortraitMedia>;
 }
 
 // ---- 导入解析输出模型 ----

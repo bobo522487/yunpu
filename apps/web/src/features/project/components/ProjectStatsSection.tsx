@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Archive,
+  ArchiveRestore,
   BookOpen,
   CheckCircle2,
   Download,
@@ -13,15 +14,23 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '../../../lib/api';
-import { downloadProjectHeritageArchive } from '../../dashboard/api';
+import {
+  downloadProjectHeritageArchive,
+  importProjectHeritageArchive,
+} from '../../dashboard/api';
 import {
   verifyHeritageArchiveFile,
   type HeritageArchiveVerificationReport,
 } from '../domain/heritageArchiveVerifier';
-import { useProjectStatsQuery } from '../../dashboard/queries';
+import {
+  invalidateVisibleProjects,
+  useProjectStatsQuery,
+} from '../../dashboard/queries';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
 
@@ -46,8 +55,12 @@ export const ProjectStatsSection: React.FC<ProjectStatsSectionProps> = ({
   const statsQuery = useProjectStatsQuery(projectId);
   const [exportingArchive, setExportingArchive] = useState(false);
   const [verifyingArchive, setVerifyingArchive] = useState(false);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [verifyReport, setVerifyReport] =
     useState<HeritageArchiveVerificationReport | null>(null);
+  const [verifiedFile, setVerifiedFile] = useState<File | null>(null);
+  const [restoringFromVerified, setRestoringFromVerified] = useState(false);
   const verifyInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleVerifyArchiveFile = async (
@@ -60,6 +73,7 @@ export const ProjectStatsSection: React.FC<ProjectStatsSectionProps> = ({
     try {
       const report = await verifyHeritageArchiveFile(file);
       setVerifyReport(report);
+      setVerifiedFile(report.ok ? file : null);
       if (report.ok) {
         toast.success(`归档包核验通过：${report.fileName}`);
       } else {
@@ -69,6 +83,26 @@ export const ProjectStatsSection: React.FC<ProjectStatsSectionProps> = ({
       toast.error(errorMessage(err));
     } finally {
       setVerifyingArchive(false);
+    }
+  };
+
+  const handleRestoreFromVerified = async () => {
+    if (!verifiedFile || restoringFromVerified) return;
+    setRestoringFromVerified(true);
+    try {
+      const result = await importProjectHeritageArchive(verifiedFile);
+      await invalidateVisibleProjects(queryClient);
+      toast.success(
+        `已从归档包还原为新家族「${result.project.name}」（${result.stats.personCount} 位族人）`,
+      );
+      void navigate({
+        to: '/projects/$projectId/lineage',
+        params: { projectId: result.project.id },
+      });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setRestoringFromVerified(false);
     }
   };
 
@@ -463,6 +497,36 @@ export const ProjectStatsSection: React.FC<ProjectStatsSectionProps> = ({
                         {verifyReport.manifest.personCount} 位族人 /{' '}
                         {verifyReport.manifest.articleCount} 篇谱文 /{' '}
                         {verifyReport.manifest.includedMediaCount} 张影像
+                      </div>
+                    )}
+                    {verifyReport.ok && verifiedFile && (
+                      <div className="pt-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          data-testid="project-heritage-archive-quick-restore-btn"
+                          disabled={restoringFromVerified}
+                          onClick={() => void handleRestoreFromVerified()}
+                          className="h-7 gap-1.5 text-xs"
+                        >
+                          {restoringFromVerified ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <ArchiveRestore
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>
+                            {restoringFromVerified
+                              ? '正在还原为新家族…'
+                              : '以此归档包恢复为新家族'}
+                          </span>
+                        </Button>
                       </div>
                     )}
                     {verifyReport.issues.length > 0 && (

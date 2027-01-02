@@ -9,8 +9,13 @@ import {
 import { defaultObjectStorage, type ObjectStorageAdapter } from "../../storage";
 import { toGedcomExportBundle } from "../gedcom/adapter";
 import { serializeGedcomV7 } from "../gedcom/gedcomSerializer";
+import {
+  extractGedcomProvenance,
+  type GedcomExportPortraitMedia,
+} from "../gedcom/gedcomTypes";
 import { queryLineageGraphData } from "../person/reads";
 import {
+  type ArchiveArticleRawPayload,
   type ArchiveArticleSnapshot,
   type ArchiveFileChecksum,
   type ArchiveLineageSnapshot,
@@ -20,10 +25,15 @@ import {
   buildArticleMarkdown,
   buildReadmeText,
   resolveFileExtension,
+  resolveMimeTypeFromExtension,
   sanitizeArchiveSegment,
 } from "./archive-format";
 
-export { sanitizeArchiveSegment, tiptapJsonToMarkdown } from "./archive-format";
+export {
+  parseArticleMarkdownFallback,
+  sanitizeArchiveSegment,
+  tiptapJsonToMarkdown,
+} from "./archive-format";
 
 export interface HeritageArchiveExportOptions {
   storage?: ObjectStorageAdapter;
@@ -31,9 +41,10 @@ export interface HeritageArchiveExportOptions {
 }
 
 /**
- * 导出家族传世归档包（ADR-0239）：
- * 1. 在严格租户 RLS 事务内（owner/editor 写权限）快速读取元数据、GEDCOM 7.0 与谱文 Markdown 后立即释放数据库连接；
- * 2. 通过零依赖流式 ZIP 逐个拉取对象存储中的肖像与相册原图并边读边写，保持 2C1G 内存平稳。
+ * 导出家族传世归档包（ADR-0239 / ADR-0241 / ADR-0246）：
+ * 1. 在严格租户 RLS 事务内（owner/editor 写权限）读取元数据、GEDCOM 7.0（含 UID 与 OBJE/FILE 肖像相对路径）
+ *    以及谱文双轨内容（可读 Markdown + 无损 .yunpu/articles/*.tiptap.json）后立即释放数据库连接；
+ * 2. 通过零依赖流式 ZIP 逐个拉取对象存储中的肖像与相册原图并边读边写，保持单机内存平稳。
  */
 export async function exportProjectHeritageArchive(
   userId: string,
@@ -68,6 +79,7 @@ export async function exportProjectHeritageArchive(
         .orderBy(asc(lineage.seq), asc(lineage.createdAt));
 
       const seenObjectKeys = new Set<string>();
+      const objectKeyToZipPath = new Map<string, string>();
       const mediaRefs: ArchiveMediaRef[] = [];
       const lineageSnapshots: ArchiveLineageSnapshot[] = [];
 
@@ -77,7 +89,70 @@ export async function exportProjectHeritageArchive(
         const graph = await queryLineageGraphData(tx, row.id, {
           includeEvents: true,
         });
-        const gedcomText = serializeGedcomV7(toGedcomExportBundle(row, graph));
+
+        // 先收集本支系肖像路径映射，使 GEDCOM 7.0 导出能输出标准 OBJE/FILE 相对路径
+        const portraitMediaByPersonId = new Map<
+          string,
+          GedcomExportPortraitMedia
+        >();
+
+        for (const p of graph.persons) {
+          const avatarKey = p.avatarKey?.trim();
+          if (!avatarKey) continue;
+          const objectKey = avatarKey.startsWith("projects/")
+            ? avatarKey
+            : `projects/${projectId}/${avatarKey}`;
+          const ext = resolveFileExtension(avatarKey, "jpg");
+          let zipPath = objectKeyToZipPath.get(objectKey);
+          if (!zipPath) {
+            const safePerson = sanitizeArchiveSegment(p.displayName, "person");
+            const shortId = p.id.slice(0, 8);
+            zipPath = `media/portraits/${safePerson}-${shortId}.${ext}`;
+            objectKeyToZipPath.set(objectKey, zipPath);
+          }
+
+          portraitMediaByPersonId.set(p.id, {
+            filePath: zipPath,
+            mimeType: resolveMimeTypeFromExtension(ext),
+            title: `${p.displayName} 肖像`,
+          });
+
+          const provenance = extractGedcomProvenance(
+            p.extras as Record<string, unknown> | null | undefined,
+          );
+          const personUid = provenance?.uid || p.id;
+
+          if (!seenObjectKeys.has(objectKey)) {
+            seenObjectKeys.add(objectKey);
+            mediaRefs.push({
+              kind: "portrait",
+              objectKey,
+              zipPath,
+              personId: p.id,
+              personUid,
+              personName: p.displayName,
+            });
+          } else {
+            // 同一肖像若被多人复用，仍需在 manifest.media 中记录 personId 映射但不重复写文件
+            const existingRef = mediaRefs.find(
+              (m) => m.objectKey === objectKey && m.personId === p.id,
+            );
+            if (!existingRef) {
+              mediaRefs.push({
+                kind: "portrait",
+                objectKey,
+                zipPath,
+                personId: p.id,
+                personUid,
+                personName: p.displayName,
+              });
+            }
+          }
+        }
+
+        const exportBundle = toGedcomExportBundle(row, graph);
+        exportBundle.portraitMediaByPersonId = portraitMediaByPersonId;
+        const gedcomText = serializeGedcomV7(exportBundle);
         const seqPrefix = String(i + 1).padStart(2, "0");
         const safeName = sanitizeArchiveSegment(row.name, `lineage-${i + 1}`);
         lineageSnapshots.push({
@@ -87,34 +162,20 @@ export async function exportProjectHeritageArchive(
           personCount: graph.persons.length,
           gedcomText,
         });
-
-        for (const p of graph.persons) {
-          const avatarKey = p.avatarKey?.trim();
-          if (!avatarKey) continue;
-          const objectKey = avatarKey.startsWith("projects/")
-            ? avatarKey
-            : `projects/${projectId}/${avatarKey}`;
-          if (seenObjectKeys.has(objectKey)) continue;
-          seenObjectKeys.add(objectKey);
-          const safePerson = sanitizeArchiveSegment(p.displayName, "person");
-          const shortId = p.id.slice(0, 8);
-          const ext = resolveFileExtension(avatarKey, "jpg");
-          mediaRefs.push({
-            kind: "portrait",
-            objectKey,
-            zipPath: `media/portraits/${safePerson}-${shortId}.${ext}`,
-            personId: p.id,
-            personName: p.displayName,
-          });
-        }
       }
 
       const articleRows = await tx.db
         .select({
           id: article.id,
+          seq: article.seq,
           title: article.title,
           subtitle: article.subtitle,
           author: article.author,
+          docType: article.docType,
+          status: article.status,
+          privacy: article.privacy,
+          citations: article.citations,
+          wordCount: article.wordCount,
           contentJson: article.contentJson,
           updatedAt: article.updatedAt,
         })
@@ -129,11 +190,26 @@ export async function exportProjectHeritageArchive(
             item.title,
             `article-${idx + 1}`,
           );
+          const rawPayload: ArchiveArticleRawPayload = {
+            schemaVersion: 1,
+            title: item.title,
+            subtitle: item.subtitle,
+            author: item.author,
+            docType: item.docType,
+            status: item.status,
+            privacy: item.privacy,
+            seq: item.seq,
+            citations: Array.isArray(item.citations) ? item.citations : [],
+            wordCount: item.wordCount,
+            contentJson: item.contentJson,
+          };
           return {
             id: item.id,
             title: item.title,
             filePath: `articles/${seqPrefix}-${safeTitle}.md`,
+            rawJsonPath: `.yunpu/articles/${seqPrefix}-${safeTitle}.tiptap.json`,
             markdown: buildArticleMarkdown(item),
+            rawJson: `${JSON.stringify(rawPayload, null, 2)}\n`,
           };
         },
       );
@@ -202,10 +278,10 @@ export async function exportProjectHeritageArchive(
       yield emitTracked(item.filePath, item.gedcomText, "deflate");
     }
 
-    // 单支系时额外在根目录放一份 lineage.ged，方便通用族谱软件一眼识别
+    // 单支系时在根目录放标准 gedcom.ged（符合 FamilySearch GEDZIP 7.0 规范，ADR-0246）
     if (snapshot.lineages.length === 1 && snapshot.lineages[0]) {
       yield emitTracked(
-        "lineage.ged",
+        "gedcom.ged",
         snapshot.lineages[0].gedcomText,
         "deflate",
       );
@@ -213,30 +289,53 @@ export async function exportProjectHeritageArchive(
 
     for (const item of snapshot.articles) {
       yield emitTracked(item.filePath, item.markdown, "deflate");
+      if (item.rawJsonPath && item.rawJson) {
+        yield emitTracked(item.rawJsonPath, item.rawJson, "deflate");
+      }
     }
 
     const exportedMedia: Array<
       Omit<ArchiveMediaRef, "objectKey"> & { status: "included" | "missing" }
     > = [];
+    const writtenZipPaths = new Map<string, "included" | "missing">();
 
     for (const ref of snapshot.mediaRefs) {
-      const bytes = await storage.getObject(ref.objectKey);
-      if (bytes && bytes.length > 0) {
-        yield emitTracked(ref.zipPath, bytes, "store");
+      const priorStatus = writtenZipPaths.get(ref.zipPath);
+      if (priorStatus) {
         exportedMedia.push({
           kind: ref.kind,
           zipPath: ref.zipPath,
           personId: ref.personId,
+          personUid: ref.personUid,
+          personName: ref.personName,
+          assetId: ref.assetId,
+          title: ref.title,
+          status: priorStatus,
+        });
+        continue;
+      }
+
+      const bytes = await storage.getObject(ref.objectKey);
+      if (bytes && bytes.length > 0) {
+        yield emitTracked(ref.zipPath, bytes, "store");
+        writtenZipPaths.set(ref.zipPath, "included");
+        exportedMedia.push({
+          kind: ref.kind,
+          zipPath: ref.zipPath,
+          personId: ref.personId,
+          personUid: ref.personUid,
           personName: ref.personName,
           assetId: ref.assetId,
           title: ref.title,
           status: "included",
         });
       } else {
+        writtenZipPaths.set(ref.zipPath, "missing");
         exportedMedia.push({
           kind: ref.kind,
           zipPath: ref.zipPath,
           personId: ref.personId,
+          personUid: ref.personUid,
           personName: ref.personName,
           assetId: ref.assetId,
           title: ref.title,
@@ -246,7 +345,7 @@ export async function exportProjectHeritageArchive(
     }
 
     const manifest = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       checksumAlgorithm: "sha256" as const,
       exportedAt: now.toISOString(),
       project: {
@@ -263,11 +362,14 @@ export async function exportProjectHeritageArchive(
           personCount,
         }),
       ),
-      articles: snapshot.articles.map(({ id, title, filePath }) => ({
-        id,
-        title,
-        filePath,
-      })),
+      articles: snapshot.articles.map(
+        ({ id, title, filePath, rawJsonPath }) => ({
+          id,
+          title,
+          filePath,
+          ...(rawJsonPath ? { rawJsonPath } : {}),
+        }),
+      ),
       media: exportedMedia,
       files: fileChecksums,
     };

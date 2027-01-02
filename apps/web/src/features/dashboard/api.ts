@@ -400,3 +400,65 @@ export async function downloadProjectHeritageArchive(
   downloadBlob(blob, fileName);
   return { fileName, sizeBytes: blob.size };
 }
+
+export interface HeritageArchiveRestoreStats {
+  lineageCount: number;
+  personCount: number;
+  relationCount: number;
+  eventCount: number;
+  articleCount: number;
+  portraitsRestored: number;
+  galleryRestored: number;
+}
+
+export interface HeritageArchiveRestoreResult {
+  project: ProjectRecord;
+  stats: HeritageArchiveRestoreStats;
+  warnings: string[];
+}
+
+/**
+ * 上传家族传世归档包（.zip）并一键还原为独立新家族（ADR-0246）：
+ * 以二进制流直传后端落盘解析，保持 2C2G 服务端 O(1) 堆内存。
+ */
+export async function importProjectHeritageArchive(
+  file: File,
+  options?: { name?: string },
+): Promise<HeritageArchiveRestoreResult> {
+  const params = new URLSearchParams();
+  const trimmedName = options?.name?.trim();
+  if (trimmedName) {
+    params.set('name', trimmedName);
+  }
+  const qs = params.toString();
+  const url = `/api/v1/projects/import-archive${qs ? `?${qs}` : ''}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/zip',
+    },
+    body: file,
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | { ok: true; data: HeritageArchiveRestoreResult }
+    | { ok: false; message?: string; details?: Record<string, unknown> }
+    | null;
+
+  if (!response.ok || !payload || !payload.ok) {
+    const detailMsg =
+      payload && !payload.ok && payload.details
+        ? Object.values(payload.details)
+            .flat()
+            .find((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        : undefined;
+    const msg =
+      detailMsg ||
+      (payload && !payload.ok && payload.message) ||
+      `传世归档恢复失败（HTTP ${response.status}）`;
+    throw new Error(msg);
+  }
+
+  return payload.data;
+}

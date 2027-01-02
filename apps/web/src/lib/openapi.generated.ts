@@ -926,6 +926,11 @@ export interface OpenApiComponents {
     hallName: string;
     writingDirection?: "vertical" | "horizontal";
   } & Record<string, unknown>;
+  ConfirmPersonBindingSmsSchema: {
+    personId: OpenApiComponents["Uuid"];
+    phone: string;
+    code: string;
+  };
   CreateArticleRevisionSchema: {
     summary?: string;
     authorName?: string;
@@ -1035,6 +1040,11 @@ export interface OpenApiComponents {
     validPeriod?: OpenApiComponents["GenealogyDateSchema"] | null;
     metadata?: Record<string, unknown> | null;
     sortOrder?: number;
+  };
+  CreatePersonBindingRequestSchema: {
+    personId: OpenApiComponents["Uuid"];
+    contactPhone?: string;
+    verificationNote?: string;
   };
   CreatePersonEventSchema: {
     type: "birth" | "death" | "burial" | "reburial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
@@ -2008,13 +2018,26 @@ export interface OpenApiComponents {
     personName: string;
     lineageId: OpenApiComponents["Uuid"];
     lineageName?: string | null;
+    contactPhone?: string | null;
+    verificationNote?: string | null;
     createdAt: OpenApiComponents["IsoDateTime"];
   };
   MyPersonBindingPayloadSchema: {
     boundPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
     suggestedBindPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
     pendingRequest?: OpenApiComponents["MyPendingPersonBindingRequestSchema"] | null;
+    lastRejectedRequest?: OpenApiComponents["MyRejectedPersonBindingRequestSchema"] | null;
+    canReviewBindingRequests?: boolean;
     boundPersonIds?: Array<OpenApiComponents["Uuid"]>;
+  };
+  MyRejectedPersonBindingRequestSchema: {
+    id: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+    personName: string;
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName?: string | null;
+    rejectionReason?: string | null;
+    reviewedAt?: OpenApiComponents["IsoDateTime"] | null;
   };
   PageQuerySchema: {
     cursor?: string;
@@ -2179,14 +2202,30 @@ export interface OpenApiComponents {
     userName: string;
     userEmail: string;
     userPhone?: string | null;
+    contactPhone?: string | null;
+    verificationNote?: string | null;
     personId: OpenApiComponents["Uuid"];
     personName: string;
     lineageId: OpenApiComponents["Uuid"];
     lineageName?: string | null;
+    generation?: number | null;
     birthYear?: number | null;
     generationWord?: string | null;
+    fatherName?: string | null;
+    motherName?: string | null;
+    spouseNames?: Array<string>;
+    personPhone?: string | null;
+    phoneMatched?: boolean;
     status: "pending" | "approved" | "rejected";
+    rejectionReason?: string | null;
     createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  PersonBindingSmsSendPayloadSchema: {
+    matched: boolean;
+    message: string;
+    expiresInSeconds?: number;
+    resendAfterSeconds?: number;
+    devCode?: string;
   };
   PersonEventIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
@@ -2495,6 +2534,9 @@ export interface OpenApiComponents {
   RejectCensusSubmissionInputSchema: {
     reason: string;
   };
+  RejectPersonBindingRequestSchema: {
+    reason?: string;
+  };
   RelationIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     relationId: OpenApiComponents["Uuid"];
@@ -2545,6 +2587,10 @@ export interface OpenApiComponents {
     authorName?: string;
   };
   RoleSchema: "owner" | "admin" | "editor" | "viewer";
+  SendPersonBindingSmsSchema: {
+    personId: OpenApiComponents["Uuid"];
+    phone: string;
+  };
   SendSmsCodeSchema: {
     phone: OpenApiComponents["normalizedCnPhone"];
     purpose?: OpenApiComponents["SmsPurposeSchema"];
@@ -3330,9 +3376,33 @@ export interface OpenApiOperations {
         projectId: OpenApiComponents["Uuid"];
       };
       query: undefined;
-      body: OpenApiComponents["AdminBindMemberPersonSchema"];
+      body: OpenApiComponents["CreatePersonBindingRequestSchema"];
       response: {
-        request: Shared.SchemaOutput<typeof Shared.MyPendingPersonBindingRequestSchema>;
+        autoApproved?: boolean;
+        boundPerson?: Shared.SchemaOutput<typeof Shared.BoundPersonSummarySchema> | null;
+        request?: Shared.SchemaOutput<typeof Shared.MyPendingPersonBindingRequestSchema> | null;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding-requests/sms/send": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["SendPersonBindingSmsSchema"];
+      response: Shared.SchemaOutput<typeof Shared.PersonBindingSmsSendPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding-requests/sms/confirm": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["ConfirmPersonBindingSmsSchema"];
+      response: {
+        boundPerson: Shared.SchemaOutput<typeof Shared.BoundPersonSummarySchema>;
       };
     };
   };
@@ -3369,7 +3439,7 @@ export interface OpenApiOperations {
         requestId: OpenApiComponents["Uuid"];
       };
       query: undefined;
-      body: undefined;
+      body: OpenApiComponents["RejectPersonBindingRequestSchema"] | null;
       response: {
         rejected: true;
       };

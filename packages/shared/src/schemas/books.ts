@@ -1240,6 +1240,42 @@ export type AdminBindMemberPersonInput = z.infer<
   typeof AdminBindMemberPersonSchema
 >;
 
+export const CreatePersonBindingRequestSchema = z.object({
+  personId: z.uuid(),
+  contactPhone: z.string().trim().max(32).optional(),
+  verificationNote: z.string().trim().max(500).optional(),
+});
+export type CreatePersonBindingRequestInput = z.infer<
+  typeof CreatePersonBindingRequestSchema
+>;
+
+export const RejectPersonBindingRequestSchema = z.object({
+  reason: z.string().trim().max(200).optional(),
+});
+export type RejectPersonBindingRequestInput = z.infer<
+  typeof RejectPersonBindingRequestSchema
+>;
+
+export const SendPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: z.string().trim().min(7).max(32),
+});
+export type SendPersonBindingSmsInput = z.infer<
+  typeof SendPersonBindingSmsSchema
+>;
+
+export const ConfirmPersonBindingSmsSchema = z.object({
+  personId: z.uuid(),
+  phone: z.string().trim().min(7).max(32),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "请输入 6 位数字验证码"),
+});
+export type ConfirmPersonBindingSmsInput = z.infer<
+  typeof ConfirmPersonBindingSmsSchema
+>;
+
 export const PersonBindingRequestIdParamsSchema = z.object({
   projectId: z.uuid(),
   requestId: z.uuid(),

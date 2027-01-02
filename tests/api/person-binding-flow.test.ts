@@ -236,4 +236,292 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
     );
     expect(adminListAfter.data?.items).toEqual([]);
   });
+
+  test("supports ADR-0244 verification context, rejection reason echo, L2 SMS self-verify, and delegated relative approval", async () => {
+    const { cookie: ownerCookie, projectId } =
+      await seedOwnerProject("bind-adr0244");
+    const relativeViewer = await addMember(
+      projectId,
+      uniqueEmail("bind-rel-viewer"),
+      "viewer",
+    );
+    const applicantViewer = await addMember(
+      projectId,
+      uniqueEmail("bind-applicant"),
+      "viewer",
+    );
+    const smsViewer = await addMember(
+      projectId,
+      uniqueEmail("bind-sms-viewer"),
+      "viewer",
+    );
+
+    const linRes = await call(
+      `/api/v1/projects/${projectId}/lineages`,
+      ownerCookie,
+      { method: "POST", body: JSON.stringify({ name: "桐梓毛台箕公" }) },
+    );
+    expect(linRes.status).toBe(201);
+    const lineageId = (linRes.data?.lineage as { id: string }).id;
+
+    // 父（张建国）、子女（李婉琳）、另一成员（张敏，预留手机号用于 L2 短信秒过）
+    const fatherRes = await call(
+      `/api/v1/projects/${projectId}/persons`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          lineageId,
+          displayName: "张建国",
+          sex: "male",
+          isLiving: true,
+        }),
+      },
+    );
+    const fatherId = (fatherRes.data?.person as { id: string }).id;
+
+    const childRes = await call(
+      `/api/v1/projects/${projectId}/persons`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          lineageId,
+          displayName: "李婉琳",
+          sex: "female",
+          isLiving: true,
+          birthYear: 1981,
+        }),
+      },
+    );
+    const childId = (childRes.data?.person as { id: string }).id;
+
+    const smsPersonRes = await call(
+      `/api/v1/projects/${projectId}/persons`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          lineageId,
+          displayName: "张敏",
+          sex: "female",
+          isLiving: true,
+        }),
+      },
+    );
+    const smsPersonId = (smsPersonRes.data?.person as { id: string }).id;
+
+    // 建立父子关系，使张建国成为李婉琳的亲属锚点与直系委托审批人
+    const relRes = await call(
+      `/api/v1/projects/${projectId}/relations`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          fromPersonId: fatherId,
+          toPersonId: childId,
+          kind: "biological_parent",
+          isPrimary: true,
+        }),
+      },
+    );
+    expect(relRes.status).toBe(201);
+
+    // 为李婉琳和张敏登记预留手机号属性
+    await call(
+      `/api/v1/projects/${projectId}/persons/${childId}/attributes`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "phone",
+          label: "手机",
+          value: "13800138111",
+          visibility: "editors_only",
+        }),
+      },
+    );
+    await call(
+      `/api/v1/projects/${projectId}/persons/${smsPersonId}/attributes`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "phone",
+          label: "手机",
+          value: "13900139222",
+          visibility: "editors_only",
+        }),
+      },
+    );
+
+    // 1. L3 申请携带 contactPhone + verificationNote，管理员可看到亲属锚点、谱内手机与匹配标记
+    const req1 = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests`,
+      applicantViewer.cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          personId: childId,
+          contactPhone: "13800138111",
+          verificationNote: "父张建国，1981年生",
+        }),
+      },
+    );
+    expect(req1.status).toBe(201);
+    expect(req1.data?.autoApproved).toBe(false);
+    const req1Id = (req1.data?.request as { id: string }).id;
+
+    const adminList = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests`,
+      ownerCookie,
+    );
+    expect(adminList.status).toBe(200);
+    const adminItems = adminList.data?.items as Array<{
+      id: string;
+      contactPhone: string | null;
+      verificationNote: string | null;
+      fatherName: string | null;
+      personPhone: string | null;
+      phoneMatched: boolean;
+    }>;
+    expect(adminItems).toHaveLength(1);
+    expect(adminItems[0]?.contactPhone).toBe("13800138111");
+    expect(adminItems[0]?.verificationNote).toBe("父张建国，1981年生");
+    expect(adminItems[0]?.fatherName).toBe("张建国");
+    expect(adminItems[0]?.personPhone).toBe("13800138111");
+    expect(adminItems[0]?.phoneMatched).toBe(true);
+
+    // 2. 管理员附带理由拒绝后，申请人 GET /person-binding 可看到 lastRejectedRequest
+    const rejectRes = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests/${req1Id}/reject`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ reason: "请补充母亲姓名便于确认" }),
+      },
+    );
+    expect(rejectRes.status).toBe(200);
+
+    const applicantState = await call(
+      `/api/v1/projects/${projectId}/person-binding`,
+      applicantViewer.cookie,
+    );
+    expect(applicantState.status).toBe(200);
+    expect(
+      (
+        applicantState.data?.lastRejectedRequest as {
+          personId: string;
+          rejectionReason: string;
+        }
+      )?.rejectionReason,
+    ).toBe("请补充母亲姓名便于确认");
+
+    // 3. 开启 delegated_approval 并把 relativeViewer 绑定到父亲张建国 -> 近亲可查看并代审（且不泄露 personPhone）
+    const projRes = await call(`/api/v1/projects/${projectId}`, ownerCookie);
+    const projVersion = (projRes.data?.project as { version: number }).version;
+    const policyRes = await call(`/api/v1/projects/${projectId}`, ownerCookie, {
+      method: "PATCH",
+      body: JSON.stringify({
+        memberInvitePolicy: "delegated_approval",
+        version: projVersion,
+      }),
+    });
+    expect(policyRes.status).toBe(200);
+
+    const bindFather = await call(
+      `/api/v1/projects/${projectId}/members/${relativeViewer.userId}/person-binding`,
+      ownerCookie,
+      { method: "PUT", body: JSON.stringify({ personId: fatherId }) },
+    );
+    expect(bindFather.status).toBe(200);
+
+    const req2 = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests`,
+      applicantViewer.cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          personId: childId,
+          contactPhone: "13800138111",
+          verificationNote: "父张建国，补充核验",
+        }),
+      },
+    );
+    expect(req2.status).toBe(201);
+    const req2Id = (req2.data?.request as { id: string }).id;
+
+    const delegatedList = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests`,
+      relativeViewer.cookie,
+    );
+    expect(delegatedList.status).toBe(200);
+    const delegatedItems = delegatedList.data?.items as Array<{
+      id: string;
+      personPhone: string | null;
+      phoneMatched: boolean;
+    }>;
+    expect(delegatedItems).toHaveLength(1);
+    expect(delegatedItems[0]?.id).toBe(req2Id);
+    expect(delegatedItems[0]?.personPhone).toBeNull();
+    expect(delegatedItems[0]?.phoneMatched).toBe(true);
+
+    const delegatedApprove = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests/${req2Id}/approve`,
+      relativeViewer.cookie,
+      { method: "POST" },
+    );
+    expect(delegatedApprove.status).toBe(200);
+    expect(
+      (delegatedApprove.data?.boundPerson as { personId: string }).personId,
+    ).toBe(childId);
+
+    // 4. L2 短信自助核验：不匹配手机号返回 matched=false；匹配手机号发码并验证即刻绑定
+    const smsMiss = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests/sms/send`,
+      smsViewer.cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ personId: smsPersonId, phone: "13700137000" }),
+      },
+    );
+    expect(smsMiss.status).toBe(200);
+    expect(smsMiss.data?.matched).toBe(false);
+
+    const smsHit = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests/sms/send`,
+      smsViewer.cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({ personId: smsPersonId, phone: "13900139222" }),
+      },
+    );
+    expect(smsHit.status).toBe(200);
+    expect(smsHit.data?.matched).toBe(true);
+    const devCode = smsHit.data?.devCode as string;
+    expect(devCode).toMatch(/^\d{6}$/);
+
+    const smsConfirm = await call(
+      `/api/v1/projects/${projectId}/person-binding-requests/sms/confirm`,
+      smsViewer.cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          personId: smsPersonId,
+          phone: "13900139222",
+          code: devCode,
+        }),
+      },
+    );
+    expect(smsConfirm.status).toBe(200);
+    expect(
+      smsConfirm.data?.boundPerson as {
+        personId: string;
+        verificationMethod: string;
+      },
+    ).toMatchObject({
+      personId: smsPersonId,
+      verificationMethod: "sms_phone",
+    });
+  });
 });

@@ -1,16 +1,26 @@
 import type {
   BoundPersonSummary,
+  ConfirmPersonBindingSmsInput,
+  CreatePersonBindingRequestInput,
   MyPendingPersonBindingRequest,
   MyPersonBindingPayload,
+  MyRejectedPersonBindingRequest,
   PersonBindingRequestRecord,
+  PersonBindingSmsSendPayload,
+  SendPersonBindingSmsInput,
 } from '@yunpu/shared'
 import { contractRequest } from '../../lib/contract-client'
 
 export type {
   BoundPersonSummary,
+  ConfirmPersonBindingSmsInput,
+  CreatePersonBindingRequestInput,
   MyPendingPersonBindingRequest,
   MyPersonBindingPayload,
+  MyRejectedPersonBindingRequest,
   PersonBindingRequestRecord,
+  PersonBindingSmsSendPayload,
+  SendPersonBindingSmsInput,
 }
 
 export function fetchMyPersonBinding(projectId: string) {
@@ -42,14 +52,42 @@ export function fetchPersonBindingRequests(projectId: string) {
 
 export function createPersonBindingRequest(
   projectId: string,
-  personId: string
+  input: CreatePersonBindingRequestInput
 ) {
   return contractRequest(
     'POST',
     '/api/v1/projects/{projectId}/person-binding-requests',
     {
       params: { projectId },
-      body: { personId },
+      body: input,
+    }
+  )
+}
+
+export function sendPersonBindingVerifySms(
+  projectId: string,
+  input: SendPersonBindingSmsInput
+) {
+  return contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/person-binding-requests/sms/send',
+    {
+      params: { projectId },
+      body: input,
+    }
+  )
+}
+
+export function confirmPersonBindingVerifySms(
+  projectId: string,
+  input: ConfirmPersonBindingSmsInput
+) {
+  return contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/person-binding-requests/sms/confirm',
+    {
+      params: { projectId },
+      body: input,
     }
   )
 }
@@ -82,13 +120,15 @@ export function approvePersonBindingRequest(
 
 export function rejectPersonBindingRequest(
   projectId: string,
-  requestId: string
+  requestId: string,
+  reason?: string
 ) {
   return contractRequest(
     'POST',
     '/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject',
     {
       params: { projectId, requestId },
+      body: reason?.trim() ? { reason: reason.trim() } : {},
     }
   )
 }

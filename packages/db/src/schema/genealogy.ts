@@ -742,6 +742,9 @@ export const personBindingRequest = pgTable(
     status: text("status", { enum: PERSON_BINDING_REQUEST_STATUSES })
       .notNull()
       .default("pending"),
+    contactPhone: text("contact_phone"),
+    verificationNote: text("verification_note"),
+    rejectionReason: text("rejection_reason"),
     reviewedBy: uuid("reviewed_by").references(() => authUser.id, {
       onDelete: "set null",
     }),

@@ -1409,11 +1409,11 @@
     "/api/v1/projects/{projectId}/person-binding-requests": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_person_binding_requests",
-        "summary": "管理员查询家族待审批绑定申请（含所属世系名称）",
+        "summary": "管理员或委托近亲查询待审批绑定申请（含核验说明与目标人物亲属锚点）",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "200": {
-            "description": "管理员查询家族待审批绑定申请（含所属世系名称）",
+            "description": "管理员或委托近亲查询待审批绑定申请（含核验说明与目标人物亲属锚点）",
             "content": {
               "application/json": {
                 "schema": {
@@ -1440,11 +1440,11 @@
       },
       "post": {
         "operationId": "post_api_v1_projects_projectId_person_binding_requests",
-        "summary": "成员申请绑定在世未绑定世系人物",
+        "summary": "成员申请绑定在世未绑定世系人物（账号已验证手机号命中时自动直通）",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "201": {
-            "description": "成员申请绑定在世未绑定世系人物",
+            "description": "成员申请绑定在世未绑定世系人物（账号已验证手机号命中时自动直通）",
             "content": {
               "application/json": {
                 "schema": {
@@ -1453,8 +1453,11 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {
                       "type": "object",
-                      "properties": {"request":{"$ref":"#/components/schemas/MyPendingPersonBindingRequestSchema"}},
-                      "required": ["request"]
+                      "properties": {
+                        "autoApproved": {"type":"boolean"},
+                        "boundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
+                        "request": {"anyOf":[{"$ref":"#/components/schemas/MyPendingPersonBindingRequestSchema"},{"type":"null"}]}
+                      }
                     }
                   },
                   "required": ["ok","data"]
@@ -1470,7 +1473,77 @@
         "x-source": "apps/api/src/modules/person-binding/router.ts",
         "requestBody": {
           "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/AdminBindMemberPersonSchema"}}}
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreatePersonBindingRequestSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding-requests/sms/send": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_binding_requests_sms_send",
+        "summary": "发送绑定人物自助核验短信验证码（手机号命中目标人物预留手机号时）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "发送绑定人物自助核验短信验证码（手机号命中目标人物预留手机号时）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/PersonBindingSmsSendPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/SendPersonBindingSmsSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding-requests/sms/confirm": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_binding_requests_sms_confirm",
+        "summary": "校验短信验证码并自动完成人物绑定",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "校验短信验证码并自动完成人物绑定",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"boundPerson":{"$ref":"#/components/schemas/BoundPersonSummarySchema"}},
+                      "required": ["boundPerson"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ConfirmPersonBindingSmsSchema"}}}
         }
       }
     },
@@ -1513,14 +1586,14 @@
     "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/approve": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_person_binding_requests_requestId_approve",
-        "summary": "管理员通过绑定申请",
+        "summary": "管理员或委托近亲通过绑定申请",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "管理员通过绑定申请",
+            "description": "管理员或委托近亲通过绑定申请",
             "content": {
               "application/json": {
                 "schema": {
@@ -1549,14 +1622,14 @@
     "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_person_binding_requests_requestId_reject",
-        "summary": "管理员拒绝绑定申请",
+        "summary": "管理员或委托近亲拒绝绑定申请（可选填拒绝原因）",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "管理员拒绝绑定申请",
+            "description": "管理员或委托近亲拒绝绑定申请（可选填拒绝原因）",
             "content": {
               "application/json": {
                 "schema": {
@@ -1575,7 +1648,15 @@
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
           }
         },
-        "x-source": "apps/api/src/modules/person-binding/router.ts"
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"anyOf":[{"$ref":"#/components/schemas/RejectPersonBindingRequestSchema"},{"type":"null"}]}
+            }
+          }
+        }
       }
     },
     "/api/v1/projects/{projectId}/members/{userId}/person-binding": {
@@ -7064,6 +7145,15 @@
         "required": ["pageNo","type","sectionCode","headerTitle","eyebrowTitle","hallName"],
         "additionalProperties": {}
       },
+      "ConfirmPersonBindingSmsSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "phone": {"type":"string","minLength":7,"maxLength":32},
+          "code": {"type":"string","pattern":"^\\d{6}$"}
+        },
+        "required": ["personId","phone","code"]
+      },
       "CreateArticleRevisionSchema": {
         "type": "object",
         "properties": {"summary":{"type":"string","maxLength":300},"authorName":{"type":"string","maxLength":120}}
@@ -7225,6 +7315,15 @@
           "sortOrder": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
         "required": ["kind","value"]
+      },
+      "CreatePersonBindingRequestSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "contactPhone": {"type":"string","maxLength":32},
+          "verificationNote": {"type":"string","maxLength":500}
+        },
+        "required": ["personId"]
       },
       "CreatePersonEventSchema": {
         "type": "object",
@@ -8624,6 +8723,8 @@
           "personName": {"type":"string"},
           "lineageId": {"$ref":"#/components/schemas/Uuid"},
           "lineageName": {"type":["string","null"]},
+          "contactPhone": {"type":["string","null"]},
+          "verificationNote": {"type":["string","null"]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["id","personId","personName","lineageId","createdAt"]
@@ -8634,9 +8735,24 @@
           "boundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "pendingRequest": {"anyOf":[{"$ref":"#/components/schemas/MyPendingPersonBindingRequestSchema"},{"type":"null"}]},
+          "lastRejectedRequest": {"anyOf":[{"$ref":"#/components/schemas/MyRejectedPersonBindingRequestSchema"},{"type":"null"}]},
+          "canReviewBindingRequests": {"type":"boolean"},
           "boundPersonIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
         },
         "required": ["boundPerson","suggestedBindPerson"]
+      },
+      "MyRejectedPersonBindingRequestSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "personName": {"type":"string"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":["string","null"]},
+          "rejectionReason": {"type":["string","null"]},
+          "reviewedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]}
+        },
+        "required": ["id","personId","personName","lineageId"]
       },
       "PageQuerySchema": {
         "type": "object",
@@ -8856,18 +8972,40 @@
           "userName": {"type":"string"},
           "userEmail": {"type":"string"},
           "userPhone": {"type":["string","null"]},
+          "contactPhone": {"type":["string","null"]},
+          "verificationNote": {"type":["string","null"]},
           "personId": {"$ref":"#/components/schemas/Uuid"},
           "personName": {"type":"string"},
           "lineageId": {"$ref":"#/components/schemas/Uuid"},
           "lineageName": {"type":["string","null"]},
+          "generation": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
           "birthYear": {
             "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
           },
           "generationWord": {"type":["string","null"]},
+          "fatherName": {"type":["string","null"]},
+          "motherName": {"type":["string","null"]},
+          "spouseNames": {"type":"array","items":{"type":"string"}},
+          "personPhone": {"type":["string","null"]},
+          "phoneMatched": {"type":"boolean"},
           "status": {"type":"string","enum":["pending","approved","rejected"]},
+          "rejectionReason": {"type":["string","null"]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["id","projectId","userId","userName","userEmail","personId","personName","lineageId","status","createdAt"]
+      },
+      "PersonBindingSmsSendPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "matched": {"type":"boolean"},
+          "message": {"type":"string"},
+          "expiresInSeconds": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
+          "resendAfterSeconds": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
+          "devCode": {"type":"string"}
+        },
+        "required": ["matched","message"]
       },
       "PersonEventIdParamsSchema": {
         "type": "object",
@@ -9349,6 +9487,7 @@
         "properties": {"reason":{"type":"string","minLength":1,"maxLength":500}},
         "required": ["reason"]
       },
+      "RejectPersonBindingRequestSchema": {"type":"object","properties":{"reason":{"type":"string","maxLength":200}}},
       "RelationIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"relationId":{"$ref":"#/components/schemas/Uuid"}},
@@ -9430,6 +9569,14 @@
         "required": ["version"]
       },
       "RoleSchema": {"type":"string","enum":["owner","admin","editor","viewer"]},
+      "SendPersonBindingSmsSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "phone": {"type":"string","minLength":7,"maxLength":32}
+        },
+        "required": ["personId","phone"]
+      },
       "SendSmsCodeSchema": {
         "type": "object",
         "properties": {

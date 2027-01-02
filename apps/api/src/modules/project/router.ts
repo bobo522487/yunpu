@@ -1,7 +1,15 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Hono } from "hono";
 import { config } from "../../config";
 import { createContractBinder } from "../../lib/contract";
+import {
+  MAX_HERITAGE_ARCHIVE_UPLOAD_BYTES,
+  openDiskZipReader,
+} from "../../lib/zip-reader";
 import type { ApiEnv } from "../../types";
 import {
   createMediaLinkForProject,
@@ -11,6 +19,7 @@ import {
   uploadProjectMedia,
 } from "../media/service";
 import { exportProjectHeritageArchive } from "./archive";
+import { importProjectHeritageArchive } from "./archive-restore";
 import {
   acceptInvite,
   acceptMyInviteById,
@@ -92,6 +101,99 @@ route("get", "/projects", async (c, { user }) => {
 route("post", "/projects", async (c, { user, body }) => {
   const project = await createProject(user.id, body);
   return c.json({ ok: true, data: { project } }, 201);
+});
+
+async function streamRequestBodyToTempZip(
+  request: Request,
+  tmpPath: string,
+): Promise<
+  | { ok: true; sizeBytes: number }
+  | { ok: false; status: 400 | 413; message: string }
+> {
+  const declaredLen = Number(request.headers.get("content-length") ?? "0");
+  if (
+    Number.isFinite(declaredLen) &&
+    declaredLen > MAX_HERITAGE_ARCHIVE_UPLOAD_BYTES
+  ) {
+    return {
+      ok: false,
+      status: 413,
+      message: "传世归档包体积不能超过 300MB",
+    };
+  }
+  const body = request.body;
+  if (!body) {
+    return { ok: false, status: 400, message: "请上传有效的 .zip 传世归档包" };
+  }
+  const ws = createWriteStream(tmpPath);
+  const reader = body.getReader();
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > MAX_HERITAGE_ARCHIVE_UPLOAD_BYTES) {
+        await reader.cancel().catch(() => {});
+        ws.destroy();
+        return {
+          ok: false,
+          status: 413,
+          message: "传世归档包体积不能超过 300MB",
+        };
+      }
+      if (!ws.write(value)) {
+        await new Promise<void>((resolve, reject) => {
+          ws.once("drain", resolve);
+          ws.once("error", reject);
+        });
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      ws.once("finish", resolve);
+      ws.once("error", reject);
+      ws.end();
+    });
+  } catch (err) {
+    ws.destroy();
+    throw err;
+  }
+  if (total === 0) {
+    return { ok: false, status: 400, message: "上传的传世归档包为空文件" };
+  }
+  return { ok: true, sizeBytes: total };
+}
+
+route("post", "/projects/import-archive", async (c, { user, query }) => {
+  const tmpPath = join(tmpdir(), `yunpu-archive-${randomUUID()}.zip`);
+  let reader: Awaited<ReturnType<typeof openDiskZipReader>> | null = null;
+  try {
+    const streamed = await streamRequestBodyToTempZip(c.req.raw, tmpPath);
+    if (!streamed.ok) {
+      return c.json(
+        { ok: false, code: "VALIDATION", message: streamed.message },
+        streamed.status,
+      );
+    }
+    reader = await openDiskZipReader(tmpPath);
+    const result = await importProjectHeritageArchive(user.id, reader, {
+      projectNameOverride: query.name,
+    });
+    return c.json({ ok: true, data: result }, 201);
+  } catch (err) {
+    // ZIP 结构解析错误统一映射为 400 校验错误，AppError 由全局错误中间件处理
+    if (err instanceof Error && !("status" in err) && !("code" in err)) {
+      return c.json(
+        { ok: false, code: "VALIDATION", message: err.message },
+        400,
+      );
+    }
+    throw err;
+  } finally {
+    await reader?.close().catch(() => {});
+    await unlink(tmpPath).catch(() => {});
+  }
 });
 
 route("get", "/projects/:projectId", async (c, { user, params }) => {

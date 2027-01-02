@@ -20,6 +20,7 @@ import {
   type GedcomExportBundle,
   type GedcomExportEvent,
   type GedcomExportPerson,
+  type GedcomExportPortraitMedia,
   type GedcomExportRelation,
   LABEL_TO_NAME_KIND,
   PARENT_RELATION_SET,
@@ -337,6 +338,16 @@ function buildFamRecords(
   return { fams, famsBySpouse, famcByChild };
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface ObjeEntry {
+  xref: string;
+  filePath: string;
+  mimeType: string;
+  title?: string;
+}
+
 function writePersonRecord(
   lines: string[],
   person: GedcomExportPerson,
@@ -346,6 +357,8 @@ function writePersonRecord(
   usedExtTags: Set<string>,
   sourceRegistry: Map<string, string>,
   dynamicSchmaTags: Map<string, string>,
+  objeRegistry: Map<string, ObjeEntry>,
+  portraitMediaByPersonId?: Map<string, GedcomExportPortraitMedia>,
   includePrivate?: boolean,
 ): void {
   pushLine(lines, 0, "INDI", undefined, xref);
@@ -494,9 +507,25 @@ function writePersonRecord(
     }
   }
 
-  // 回写外部溯源标识（ADR-0146：UID / EXID 无损往返）
-  if (provenance?.uid) {
-    pushLine(lines, 1, "UID", escapeGedcomPayload(provenance.uid));
+  // 回写溯源标识（ADR-0146 / ADR-0246：有外部 UID 优先保留，原生 UUID 人物兜底输出标准 GEDCOM 7.0 UID）
+  const effectiveUid =
+    provenance?.uid || (UUID_RE.test(person.id) ? person.id : undefined);
+  if (effectiveUid) {
+    pushLine(lines, 1, "UID", escapeGedcomPayload(effectiveUid));
+  }
+  const portraitMedia = portraitMediaByPersonId?.get(person.id);
+  if (portraitMedia?.filePath) {
+    let obje = objeRegistry.get(portraitMedia.filePath);
+    if (!obje) {
+      obje = {
+        xref: `@O${objeRegistry.size + 1}@`,
+        filePath: portraitMedia.filePath,
+        mimeType: portraitMedia.mimeType,
+        title: portraitMedia.title,
+      };
+      objeRegistry.set(portraitMedia.filePath, obje);
+    }
+    pushLine(lines, 1, "OBJE", obje.xref);
   }
   for (const exid of provenance?.exids ?? []) {
     pushLine(lines, 1, "EXID", escapeGedcomPayload(exid.value));
@@ -618,6 +647,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
   const usedExtTags = new Set<string>();
   const sourceRegistry = new Map<string, string>();
   const dynamicSchmaTags = new Map<string, string>();
+  const objeRegistry = new Map<string, ObjeEntry>();
   const exportedAt = bundle.exportedAt ?? new Date();
 
   const personById = new Map<string, GedcomExportPerson>(
@@ -645,6 +675,8 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       usedExtTags,
       sourceRegistry,
       dynamicSchmaTags,
+      objeRegistry,
+      bundle.portraitMediaByPersonId,
       bundle.includePrivate,
     );
   }
@@ -663,6 +695,15 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
   for (const [sourceText, sourXref] of sourceRegistry.entries()) {
     pushLine(lines, 0, "SOUR", undefined, sourXref);
     pushLine(lines, 1, "TITL", escapeGedcomPayload(sourceText));
+  }
+
+  for (const obje of objeRegistry.values()) {
+    pushLine(lines, 0, "OBJE", undefined, obje.xref);
+    pushLine(lines, 1, "FILE", escapeGedcomPayload(obje.filePath));
+    pushLine(lines, 2, "FORM", escapeGedcomPayload(obje.mimeType));
+    if (obje.title?.trim()) {
+      pushLine(lines, 2, "TITL", escapeGedcomPayload(obje.title.trim()));
+    }
   }
 
   pushLine(lines, 0, "TRLR");

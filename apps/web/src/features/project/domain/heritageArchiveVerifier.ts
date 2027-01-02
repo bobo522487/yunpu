@@ -7,6 +7,9 @@
  * 3. 解析 manifest.json 校验家族元数据、导出缺失媒体项以及逐文件 SHA-256 与字节长度。
  */
 
+/** 2C2G 服务端单包流式落盘上限（ADR-0246） */
+export const MAX_HERITAGE_ARCHIVE_BYTES = 300 * 1024 * 1024;
+
 export type ArchiveVerifySeverity = 'error' | 'warning';
 
 export type ArchiveVerifyIssueCode =

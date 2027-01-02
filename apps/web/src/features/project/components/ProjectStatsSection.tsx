@@ -1,5 +1,17 @@
-import React from 'react';
-import { BookOpen, GitBranch, UserCheck, Users } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Archive,
+  BookOpen,
+  Download,
+  GitBranch,
+  Loader2,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { errorMessage } from '../../../lib/api';
+import { downloadProjectHeritageArchive } from '../../dashboard/api';
 import { useProjectStatsQuery } from '../../dashboard/queries';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
@@ -11,6 +23,7 @@ function pct(part: number, total: number): number {
 
 export interface ProjectStatsSectionProps {
   projectId: string;
+  canExportArchive?: boolean;
 }
 
 /**
@@ -19,8 +32,23 @@ export interface ProjectStatsSectionProps {
  */
 export const ProjectStatsSection: React.FC<ProjectStatsSectionProps> = ({
   projectId,
+  canExportArchive = false,
 }) => {
   const statsQuery = useProjectStatsQuery(projectId);
+  const [exportingArchive, setExportingArchive] = useState(false);
+
+  const handleExportArchive = async () => {
+    if (exportingArchive) return;
+    setExportingArchive(true);
+    try {
+      const result = await downloadProjectHeritageArchive(projectId);
+      toast.success(`已导出传世归档包：${result.fileName}`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExportingArchive(false);
+    }
+  };
 
   if (statsQuery.isPending) {
     return <PageSkeleton variant="cards" />;
@@ -279,6 +307,60 @@ export const ProjectStatsSection: React.FC<ProjectStatsSectionProps> = ({
           </div>
         </div>
       </div>
+
+      {canExportArchive && (
+        <div
+          data-testid="project-heritage-archive-card"
+          className="rounded-xl border border-border bg-card p-5"
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Archive
+                  className="h-4 w-4 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <h3 className="text-sm font-semibold text-foreground">
+                  家族传世归档包（ZIP）
+                </h3>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                一键打包全部国际标准 GEDCOM 7.0 世系、谱文 Markdown、人物一寸肖像与相册原图，脱离平台亦可世代保存。
+              </p>
+              <div className="flex flex-wrap gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
+                <span className="rounded-md bg-muted/60 px-2 py-0.5">
+                  GEDCOM 7.0 世系
+                </span>
+                <span className="rounded-md bg-muted/60 px-2 py-0.5">
+                  谱文 Markdown
+                </span>
+                <span className="rounded-md bg-muted/60 px-2 py-0.5">
+                  肖像与相册原图
+                </span>
+                <span className="rounded-md bg-muted/60 px-2 py-0.5">
+                  manifest.json 索引
+                </span>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="project-heritage-archive-export-btn"
+              disabled={exportingArchive}
+              onClick={() => void handleExportArchive()}
+              className="shrink-0 gap-1.5"
+            >
+              {exportingArchive ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{exportingArchive ? '正在打包下载…' : '导出传世归档包'}</span>
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -5,6 +5,7 @@ import {
 } from '@yunpu/shared';
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   BookOpen,
   Check,
   CheckCircle2,
@@ -25,6 +26,8 @@ import {
 import { toast } from 'sonner';
 import { useEmbeddedSidebarToggle } from '@/components/layout/project-shell-context';
 import { Button } from '@/components/ui/button';
+import { errorMessage } from '../../../lib/api';
+import { downloadProjectHeritageArchive } from '../../dashboard/api';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import {
   BINDING_LABELS,
@@ -73,6 +76,7 @@ export interface BookOverviewHubProps {
   auditIssues?: BookArticleAuditIssue[];
   preflightReport?: BookPreflightReport;
   onPreflightAction?: (action: BookPreflightAction) => void;
+  canExportArchive?: boolean;
   bookQrCode?: ResolvedBookQrCode;
   onSelectBook: (bookId: string) => void;
   onOpenCreateBook: () => void;
@@ -188,6 +192,7 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
   auditIssues = [],
   preflightReport,
   onPreflightAction,
+  canExportArchive = true,
   bookQrCode,
   onSelectBook,
   onOpenCreateBook,
@@ -197,6 +202,7 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
   const sidebarToggle = useEmbeddedSidebarToggle();
   const actions = useBookActions(projectId);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [exportingArchive, setExportingArchive] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{
     edition: BookEditionSummary;
     seq: number;
@@ -396,17 +402,49 @@ export const BookOverviewHub: React.FC<BookOverviewHubProps> = ({
             </select>
           )}
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          data-testid="book-overview-create-btn"
-          onClick={onOpenCreateBook}
-          className="h-7 gap-1 px-2.5 text-[12px]"
-        >
-          <Plus size={13} aria-hidden="true" />
-          <span>新建谱书</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          {canExportArchive && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-testid="book-overview-archive-btn"
+              disabled={exportingArchive}
+              title="导出家族传世归档包（GEDCOM 7.0 + 谱文 Markdown + 肖像与相册原图）"
+              onClick={async () => {
+                if (exportingArchive) return;
+                setExportingArchive(true);
+                try {
+                  const result = await downloadProjectHeritageArchive(projectId);
+                  toast.success(`已导出传世归档包：${result.fileName}`);
+                } catch (err) {
+                  toast.error(errorMessage(err));
+                } finally {
+                  setExportingArchive(false);
+                }
+              }}
+              className="h-7 gap-1 px-2.5 text-[12px]"
+            >
+              {exportingArchive ? (
+                <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Archive size={13} aria-hidden="true" />
+              )}
+              <span>{exportingArchive ? '打包中…' : '传世归档'}</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="book-overview-create-btn"
+            onClick={onOpenCreateBook}
+            className="h-7 gap-1 px-2.5 text-[12px]"
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>新建谱书</span>
+          </Button>
+        </div>
       </div>
 
       <div className="mx-auto max-w-[1160px] space-y-6 px-4 py-6 lg:px-8">

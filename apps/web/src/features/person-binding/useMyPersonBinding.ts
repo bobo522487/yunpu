@@ -1,13 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type {
+  ConfirmPersonBindingSmsInput,
+  CreatePersonBindingRequestInput,
+  SendPersonBindingSmsInput,
+} from '@yunpu/shared'
 import {
   adminBindMemberPerson,
   adminUnbindMemberPerson,
   approvePersonBindingRequest,
+  confirmPersonBindingVerifySms,
   createPersonBindingRequest,
   fetchMyPersonBinding,
   fetchPersonBindingRequests,
   rejectPersonBindingRequest,
   selfBindPerson,
+  sendPersonBindingVerifySms,
   withdrawPersonBindingRequest,
 } from './api'
 
@@ -42,7 +49,9 @@ export function usePersonBindingRequestsQuery(
   })
 }
 
-export function usePersonBindingMutations(projectId: string | null | undefined) {
+export function usePersonBindingMutations(
+  projectId: string | null | undefined
+) {
   const queryClient = useQueryClient()
 
   const invalidateAll = () => {
@@ -66,8 +75,19 @@ export function usePersonBindingMutations(projectId: string | null | undefined) 
   })
 
   const requestBindMutation = useMutation({
-    mutationFn: (personId: string) =>
-      createPersonBindingRequest(projectId!, personId),
+    mutationFn: (input: CreatePersonBindingRequestInput) =>
+      createPersonBindingRequest(projectId!, input),
+    onSuccess: invalidateAll,
+  })
+
+  const sendBindSmsMutation = useMutation({
+    mutationFn: (input: SendPersonBindingSmsInput) =>
+      sendPersonBindingVerifySms(projectId!, input),
+  })
+
+  const confirmBindSmsMutation = useMutation({
+    mutationFn: (input: ConfirmPersonBindingSmsInput) =>
+      confirmPersonBindingVerifySms(projectId!, input),
     onSuccess: invalidateAll,
   })
 
@@ -84,8 +104,13 @@ export function usePersonBindingMutations(projectId: string | null | undefined) 
   })
 
   const rejectRequestMutation = useMutation({
-    mutationFn: (requestId: string) =>
-      rejectPersonBindingRequest(projectId!, requestId),
+    mutationFn: ({
+      requestId,
+      reason,
+    }: {
+      requestId: string
+      reason?: string
+    }) => rejectPersonBindingRequest(projectId!, requestId, reason),
     onSuccess: invalidateAll,
   })
 
@@ -103,6 +128,8 @@ export function usePersonBindingMutations(projectId: string | null | undefined) 
   return {
     selfBindMutation,
     requestBindMutation,
+    sendBindSmsMutation,
+    confirmBindSmsMutation,
     withdrawRequestMutation,
     approveRequestMutation,
     rejectRequestMutation,

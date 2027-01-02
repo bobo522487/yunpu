@@ -122,13 +122,22 @@ export const PersonBindingRequestSchema = z.object({
   userName: z.string(),
   userEmail: z.string(),
   userPhone: z.string().nullable().optional(),
+  contactPhone: z.string().nullable().optional(),
+  verificationNote: z.string().nullable().optional(),
   personId: id,
   personName: z.string(),
   lineageId: id,
   lineageName: z.string().nullable().optional(),
+  generation: z.number().int().nullable().optional(),
   birthYear: z.number().int().nullable().optional(),
   generationWord: z.string().nullable().optional(),
+  fatherName: z.string().nullable().optional(),
+  motherName: z.string().nullable().optional(),
+  spouseNames: z.array(z.string()).optional(),
+  personPhone: z.string().nullable().optional(),
+  phoneMatched: z.boolean().optional(),
   status: z.enum(PERSON_BINDING_REQUEST_STATUS_VALUES),
+  rejectionReason: z.string().nullable().optional(),
   createdAt: timestamp,
 });
 export type PersonBindingRequestRecord = z.infer<
@@ -141,16 +150,45 @@ export const MyPendingPersonBindingRequestSchema = z.object({
   personName: z.string(),
   lineageId: id,
   lineageName: z.string().nullable().optional(),
+  contactPhone: z.string().nullable().optional(),
+  verificationNote: z.string().nullable().optional(),
   createdAt: timestamp,
 });
 export type MyPendingPersonBindingRequest = z.infer<
   typeof MyPendingPersonBindingRequestSchema
 >;
 
+export const MyRejectedPersonBindingRequestSchema = z.object({
+  id,
+  personId: id,
+  personName: z.string(),
+  lineageId: id,
+  lineageName: z.string().nullable().optional(),
+  rejectionReason: z.string().nullable().optional(),
+  reviewedAt: timestamp.nullable().optional(),
+});
+export type MyRejectedPersonBindingRequest = z.infer<
+  typeof MyRejectedPersonBindingRequestSchema
+>;
+
+export const PersonBindingSmsSendPayloadSchema = z.object({
+  matched: z.boolean(),
+  message: z.string(),
+  expiresInSeconds: z.number().int().optional(),
+  resendAfterSeconds: z.number().int().optional(),
+  devCode: z.string().optional(),
+});
+export type PersonBindingSmsSendPayload = z.infer<
+  typeof PersonBindingSmsSendPayloadSchema
+>;
+
 export const MyPersonBindingPayloadSchema = z.object({
   boundPerson: BoundPersonSummarySchema.nullable(),
   suggestedBindPerson: BoundPersonSummarySchema.nullable(),
   pendingRequest: MyPendingPersonBindingRequestSchema.nullable().optional(),
+  lastRejectedRequest:
+    MyRejectedPersonBindingRequestSchema.nullable().optional(),
+  canReviewBindingRequests: z.boolean().optional(),
   boundPersonIds: z.array(id).optional(),
 });
 export type MyPersonBindingPayload = z.infer<

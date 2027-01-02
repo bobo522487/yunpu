@@ -181,8 +181,8 @@ function createMiniProgramApi(transport) {
     approvePersonBindingRequest: function approvePersonBindingRequest(params) {
       return transport.mutate("POST", buildPath("/api/v1/projects/{projectId}/person-binding-requests/{requestId}/approve", params));
     },
-    rejectPersonBindingRequest: function rejectPersonBindingRequest(params) {
-      return transport.mutate("POST", buildPath("/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject", params));
+    rejectPersonBindingRequest: function rejectPersonBindingRequest(params, body) {
+      return transport.mutate("POST", buildPath("/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject", params), body);
     },
     listLineages: function listLineages(params, opts) {
       return transport.get(buildPath("/api/v1/projects/{projectId}/lineages", params), undefined, opts);

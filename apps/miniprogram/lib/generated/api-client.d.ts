@@ -612,6 +612,11 @@ export interface ApiComponents {
     metadata?: Record<string, unknown> | null;
     sortOrder?: number;
   };
+  CreatePersonBindingRequestSchema: {
+    personId: ApiComponents["Uuid"];
+    contactPhone?: string;
+    verificationNote?: string;
+  };
   CreatePersonEventSchema: {
     type: "birth" | "death" | "burial" | "reburial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
     subType?: string | null;
@@ -1270,13 +1275,26 @@ export interface ApiComponents {
     personName: string;
     lineageId: ApiComponents["Uuid"];
     lineageName?: string | null;
+    contactPhone?: string | null;
+    verificationNote?: string | null;
     createdAt: ApiComponents["IsoDateTime"];
   };
   MyPersonBindingPayloadSchema: {
     boundPerson: ApiComponents["BoundPersonSummarySchema"] | null;
     suggestedBindPerson: ApiComponents["BoundPersonSummarySchema"] | null;
     pendingRequest?: ApiComponents["MyPendingPersonBindingRequestSchema"] | null;
+    lastRejectedRequest?: ApiComponents["MyRejectedPersonBindingRequestSchema"] | null;
+    canReviewBindingRequests?: boolean;
     boundPersonIds?: Array<ApiComponents["Uuid"]>;
+  };
+  MyRejectedPersonBindingRequestSchema: {
+    id: ApiComponents["Uuid"];
+    personId: ApiComponents["Uuid"];
+    personName: string;
+    lineageId: ApiComponents["Uuid"];
+    lineageName?: string | null;
+    rejectionReason?: string | null;
+    reviewedAt?: ApiComponents["IsoDateTime"] | null;
   };
   PersonAggregateAttributeUpdateSchema: {
     id: ApiComponents["Uuid"];
@@ -1349,13 +1367,22 @@ export interface ApiComponents {
     userName: string;
     userEmail: string;
     userPhone?: string | null;
+    contactPhone?: string | null;
+    verificationNote?: string | null;
     personId: ApiComponents["Uuid"];
     personName: string;
     lineageId: ApiComponents["Uuid"];
     lineageName?: string | null;
+    generation?: number | null;
     birthYear?: number | null;
     generationWord?: string | null;
+    fatherName?: string | null;
+    motherName?: string | null;
+    spouseNames?: Array<string>;
+    personPhone?: string | null;
+    phoneMatched?: boolean;
     status: "pending" | "approved" | "rejected";
+    rejectionReason?: string | null;
     createdAt: ApiComponents["IsoDateTime"];
   };
   PersonEventSchema: {
@@ -1522,6 +1549,9 @@ export interface ApiComponents {
     personId: ApiComponents["Uuid"];
     primaryPath: string;
     generation: number;
+  };
+  RejectPersonBindingRequestSchema: {
+    reason?: string;
   };
   RelationSchema: {
     id: ApiComponents["Uuid"];
@@ -1843,8 +1873,10 @@ export interface MiniProgramApi {
       }>;
   createPersonBindingRequest(params: {
     projectId: ApiComponents["Uuid"];
-  }, body: ApiComponents["AdminBindMemberPersonSchema"]): Promise<{
-        request: ApiComponents["MyPendingPersonBindingRequestSchema"];
+  }, body: ApiComponents["CreatePersonBindingRequestSchema"]): Promise<{
+        autoApproved?: boolean;
+        boundPerson?: ApiComponents["BoundPersonSummarySchema"] | null;
+        request?: ApiComponents["MyPendingPersonBindingRequestSchema"] | null;
       }>;
   withdrawPersonBindingRequest(params: {
     projectId: ApiComponents["Uuid"];
@@ -1861,7 +1893,7 @@ export interface MiniProgramApi {
   rejectPersonBindingRequest(params: {
     projectId: ApiComponents["Uuid"];
     requestId: ApiComponents["Uuid"];
-  }): Promise<{
+  }, body: ApiComponents["RejectPersonBindingRequestSchema"] | null): Promise<{
         rejected: true;
       }>;
   listLineages(params: {

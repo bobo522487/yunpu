@@ -611,7 +611,7 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
     );
     await waitForPaint(150);
 
-    const firstCell = container.querySelector('td, th') as HTMLElement | null;
+    const firstCell = container.querySelector('td') as HTMLElement | null;
     expect(firstCell).not.toBeNull();
     if (firstCell) {
       await userEvent.click(firstCell);

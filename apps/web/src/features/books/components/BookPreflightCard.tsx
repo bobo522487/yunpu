@@ -6,15 +6,20 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Download,
   ShieldCheck,
 } from 'lucide-react';
-import type {
-  BookPreflightAction,
-  BookPreflightIssue,
-  BookPreflightReport,
+import { toast } from 'sonner';
+import { downloadBlob } from '../../../lib/browserFileActions';
+import {
+  formatBookPreflightReportMarkdown,
+  type BookPreflightAction,
+  type BookPreflightIssue,
+  type BookPreflightReport,
 } from '../domain/bookPreflightAudit';
 
 export interface BookPreflightCardProps {
+  bookName?: string;
   report: BookPreflightReport;
   expanded: boolean;
   onExpandedChange: (next: boolean) => void;
@@ -24,6 +29,7 @@ export interface BookPreflightCardProps {
 type FilterKey = 'all' | 'error' | 'warning';
 
 export const BookPreflightCard: React.FC<BookPreflightCardProps> = ({
+  bookName = '谱书',
   report,
   expanded,
   onExpandedChange,
@@ -229,28 +235,50 @@ export const BookPreflightCard: React.FC<BookPreflightCardProps> = ({
           data-testid="preflight-detail-body"
           className="border-t border-border/70 px-4 py-3.5 lg:px-5"
         >
-          <div className="mb-3 flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { key: 'all', label: `全部 (${report.totalCount})` },
-                { key: 'error', label: `严重问题 (${report.errorCount})` },
-                { key: 'warning', label: `建议完善 (${report.warningCount})` },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                data-testid={`preflight-filter-${tab.key}`}
-                onClick={() => setFilter(tab.key)}
-                className={
-                  filter === tab.key
-                    ? 'h-7 cursor-pointer rounded-md bg-primary/10 px-2.5 text-[12px] font-medium text-primary'
-                    : 'h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
-                }
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { key: 'all', label: `全部 (${report.totalCount})` },
+                  { key: 'error', label: `严重问题 (${report.errorCount})` },
+                  { key: 'warning', label: `建议完善 (${report.warningCount})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  data-testid={`preflight-filter-${tab.key}`}
+                  onClick={() => setFilter(tab.key)}
+                  className={
+                    filter === tab.key
+                      ? 'h-7 cursor-pointer rounded-md bg-primary/10 px-2.5 text-[12px] font-medium text-primary'
+                      : 'h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
+                  }
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              data-testid="preflight-export-btn"
+              onClick={() => {
+                const md = formatBookPreflightReportMarkdown(bookName, report);
+                const safeName =
+                  bookName.replace(/[/\\:*?"<>|]/g, '_').trim() || '谱书';
+                const dateTag = new Date().toISOString().slice(0, 10);
+                const fileName = `${safeName}-印前体检清单-${dateTag}.md`;
+                downloadBlob(
+                  new Blob([md], { type: 'text/markdown;charset=utf-8' }),
+                  fileName,
+                );
+                toast.success(`已导出体检清单：${fileName}`);
+              }}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              <Download size={12} aria-hidden="true" />
+              <span>导出清单</span>
+            </button>
           </div>
 
           {filteredIssues.length === 0 ? (

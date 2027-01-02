@@ -111,6 +111,11 @@ describe('BookPreflightCard', () => {
       label: '去修复',
     });
 
+    // 存在问题时应展示「导出清单」按钮
+    await expect
+      .element(screen.getByTestId('preflight-export-btn'))
+      .toBeVisible();
+
     // 切换到「建议完善」筛选，只保留缺肖像项
     await userEvent.click(screen.getByTestId('preflight-filter-warning'));
     await expect

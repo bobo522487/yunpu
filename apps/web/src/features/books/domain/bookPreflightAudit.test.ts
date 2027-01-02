@@ -8,7 +8,10 @@ import {
   type IndexRelation,
 } from '../../lineage/domain/lineageGraphIndex';
 import type { BookRecord } from '../types';
-import { runBookPreflightAudit } from './bookPreflightAudit';
+import {
+  formatBookPreflightReportMarkdown,
+  runBookPreflightAudit,
+} from './bookPreflightAudit';
 
 function makeSections(
   prefaceItems: BookRecord['sections']['preface']['items'] = [],
@@ -316,5 +319,88 @@ describe('runBookPreflightAudit (ADR-0238)', () => {
       personId: 'p-isolated',
       label: '传肖像',
     });
+  });
+
+  it('检出代际年龄差异常、超常寿命、在世超高龄与多人断链分支（ADR-0240）', () => {
+    const mainRoot = makePerson({
+      id: 'p-root',
+      displayName: '陈始祖',
+      birthYear: 1800,
+      deathYear: 1940, // 享年 140 岁 -> implausible_lifespan
+    });
+    const youngFather = makePerson({
+      id: 'p-mid',
+      displayName: '陈中',
+      birthYear: 1885, // 父亲比儿子大 85 岁 -> implausible_parent_age
+      deathYear: 1960,
+    });
+    const veryYoungChild = makePerson({
+      id: 'p-leaf',
+      displayName: '陈幼',
+      isLiving: true,
+      birthYear: 1894, // 父亲 9 岁生子 -> implausible_parent_age；且 2027 - 1894 = 133 岁仍在世 -> likely_deceased_living
+      deathYear: null,
+    });
+
+    // 另一支 2 人互相相连但与主树断开 -> disconnected_branch
+    const branchFather = makePerson({
+      id: 'p-branch-1',
+      displayName: '陈支父',
+      birthYear: 1940,
+      deathYear: 2010,
+    });
+    const branchSon = makePerson({
+      id: 'p-branch-2',
+      displayName: '陈支子',
+      isLiving: true,
+      birthYear: 1970,
+      deathYear: null,
+    });
+
+    const persons = [mainRoot, youngFather, veryYoungChild, branchFather, branchSon];
+    const graphIndex = buildLineageGraphIndex({
+      persons,
+      relations: [
+        makeFatherRel('rel-m1', 'p-root', 'p-mid'),
+        makeFatherRel('rel-m2', 'p-mid', 'p-leaf'),
+        makeFatherRel('rel-b1', 'p-branch-1', 'p-branch-2'),
+      ],
+    });
+
+    const report = runBookPreflightAudit({
+      projectId: 'proj-1',
+      book: makeBook(),
+      surname: '陈',
+      livePageCount: 20,
+      nowYear: 2027,
+      articlesByKey: {
+        [makeArticleStorageKey('proj-1', 'art-1')]:
+          makeArticle('先祖自江西迁黔。'),
+      },
+      lineageTree: DEFAULT_LINEAGE_TREE,
+      personsByChart: { 'proj-1::chart-1': persons },
+      graphIndexByChart: { 'proj-1::chart-1': graphIndex },
+    });
+
+    const codes = report.issues.map((i) => i.code);
+    expect(codes).toContain('implausible_lifespan');
+    expect(codes).toContain('likely_deceased_living');
+    expect(codes.filter((c) => c === 'implausible_parent_age')).toHaveLength(2);
+    expect(codes).toContain('disconnected_branch');
+    expect(codes).not.toContain('isolated_person');
+
+    const branchIssue = report.issues.find((i) => i.code === 'disconnected_branch');
+    expect(branchIssue?.totalAffectedCount).toBe(2);
+    expect(branchIssue?.items?.map((i) => i.label)).toEqual(['陈支父', '陈支子']);
+
+    const md = formatBookPreflightReportMarkdown(
+      '桐梓毛台陈氏宗谱',
+      report,
+      new Date('2027-01-02T00:00:00Z'),
+    );
+    expect(md).toContain('# 《桐梓毛台陈氏宗谱》印前体检校对清单');
+    expect(md).toContain('导出日期：2027-01-02');
+    expect(md).toContain('世系断链分支：陈支父、陈支子');
+    expect(md).toContain('涉及名单：陈支父、陈支子');
   });
 });

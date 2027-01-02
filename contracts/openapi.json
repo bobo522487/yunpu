@@ -2456,6 +2456,21 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/archive": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_archive",
+        "summary": "导出家族传世归档包（流式 ZIP）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {"description":"导出家族传世归档包（流式 ZIP）","content":{"application/zip":{"schema":{"type":"string"}}}},
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/media-links": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_media_links",

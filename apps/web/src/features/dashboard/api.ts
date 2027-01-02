@@ -32,6 +32,8 @@ import type {
   UpdateProjectInput,
   VisibleProjectsPayload,
 } from '@yunpu/shared';
+import { ApiError } from '../../lib/api';
+import { downloadBlob } from '../../lib/browserFileActions';
 import { contractRequest } from '../../lib/contract-client';
 
 export type {
@@ -340,3 +342,61 @@ export const markFamilyRemindersRead = (projectId: string) =>
   contractRequest('POST', '/api/v1/projects/{projectId}/reminders/read', {
     params: { projectId },
   });
+
+function extractArchiveFileName(contentDisposition: string | null): string {
+  const fallback = `家族传世归档-${new Date().toISOString().slice(0, 10)}.zip`;
+  if (!contentDisposition) return fallback;
+  const utf8Match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      return fallback;
+    }
+  }
+  const plainMatch = contentDisposition.match(/filename="([^"]+)"/i);
+  if (plainMatch?.[1]) {
+    return plainMatch[1].trim() || fallback;
+  }
+  return fallback;
+}
+
+/**
+ * 下载家族传世归档包（流式 ZIP，ADR-0239）：
+ * 仅 Owner / Editor 可触发，内含 GEDCOM 7.0 世系、谱文 Markdown、肖像与相册原图及 manifest.json。
+ */
+export async function downloadProjectHeritageArchive(
+  projectId: string,
+): Promise<{ fileName: string; sizeBytes: number }> {
+  const url = `/api/v1/projects/${encodeURIComponent(projectId)}/archive`;
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    let message = `导出归档包失败（HTTP ${response.status}）`;
+    let code = 'INTERNAL';
+    try {
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        code?: string;
+        message?: string;
+      };
+      if (payload.ok === false && payload.message) {
+        message = payload.message;
+        if (payload.code) code = payload.code;
+      }
+    } catch {
+      // Non-JSON error response; keep default message.
+    }
+    throw new ApiError(message, code, response.status);
+  }
+
+  const fileName = extractArchiveFileName(
+    response.headers.get('content-disposition'),
+  );
+  const blob = await response.blob();
+  downloadBlob(blob, fileName);
+  return { fileName, sizeBytes: blob.size };
+}

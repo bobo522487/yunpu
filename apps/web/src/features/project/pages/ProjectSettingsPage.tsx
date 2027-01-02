@@ -300,7 +300,7 @@ const ProjectSettingsPage: React.FC = () => {
 
         {/* 分区 6：数据统计 */}
         {activeSection === 'stats' && (
-          <ProjectStatsSection projectId={activeProjectId} />
+          <ProjectStatsSection projectId={activeProjectId} canExportArchive={canEdit} />
         )}
 
         {/* 分区 7：删除家族（仅族长可见） */}

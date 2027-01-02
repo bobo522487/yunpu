@@ -690,6 +690,18 @@ export const PROJECT_OPERATIONS = [
   },
   {
     method: "get",
+    route: "/projects/:projectId/archive",
+    path: "/api/v1/projects/{projectId}/archive",
+    source: project,
+    summary: "导出家族传世归档包（流式 ZIP）",
+    params: ProjectIdParamsSchema,
+    successStatus: 200,
+    successContentType: "application/zip",
+    success: z.string().describe("binary zip stream"),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "get",
     route: "/projects/:projectId/media-links",
     path: "/api/v1/projects/{projectId}/media-links",
     source: project,

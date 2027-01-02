@@ -10,6 +10,7 @@ import {
   listTargetMediaLinksForProject,
   uploadProjectMedia,
 } from "../media/service";
+import { exportProjectHeritageArchive } from "./archive";
 import {
   acceptInvite,
   acceptMyInviteById,
@@ -102,6 +103,10 @@ route("get", "/projects/:projectId/stats", async (c, { user, params }) => {
   const stats = await getProjectStats(user.id, params.projectId);
   return c.json({ ok: true, data: stats });
 });
+
+route("get", "/projects/:projectId/archive", async (_c, { user, params }) =>
+  exportProjectHeritageArchive(user.id, params.projectId),
+);
 
 route(
   "get",

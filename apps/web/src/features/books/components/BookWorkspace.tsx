@@ -654,6 +654,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           auditIssues={catalogAuditIssues}
           preflightReport={preflightReport}
           onPreflightAction={handlePreflightAction}
+          canExportArchive={canWrite}
           bookQrCode={bookQrCode}
           onSelectBook={(nextBookId) => {
             selectBook(activeProjectId, nextBookId);

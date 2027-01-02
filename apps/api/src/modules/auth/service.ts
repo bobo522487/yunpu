@@ -5,6 +5,8 @@ import type {
   SignUpInput,
 } from "@yunpu/shared";
 import { eq } from "drizzle-orm";
+import { config } from "../../config";
+import type { AppEnv } from "../../env";
 import { AppError, tryMapDatabaseError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
 import type { SessionUser } from "../../types";
@@ -34,6 +36,15 @@ type BetterAuthUser = {
 
 const CN_PHONE_RE = /^1[3-9]\d{9}$/;
 
+/**
+ * ADR-0245: 公开邮箱注册已下线，仅测试环境保留 POST /api/v1/auth/sign-up 供测试夹具使用。
+ */
+export function isEmailSignUpAllowed(
+  yunpuEnv: AppEnv["YUNPU_ENV"] = config().YUNPU_ENV,
+): boolean {
+  return yunpuEnv === "test";
+}
+
 function toSessionUser(
   user: BetterAuthUser,
   phoneNumber?: string | null,
@@ -49,7 +60,15 @@ function toSessionUser(
 export async function register(
   input: SignUpInput,
   requestId?: string,
+  options?: { yunpuEnv?: AppEnv["YUNPU_ENV"] },
 ): Promise<AuthResponse> {
+  if (!isEmailSignUpAllowed(options?.yunpuEnv)) {
+    throw new AppError(
+      "FORBIDDEN",
+      "暂不支持邮箱注册，请使用手机号或微信登录注册",
+    );
+  }
+
   let created: { headers: Headers; response: { user: BetterAuthUser } };
   try {
     created = (await auth.api.signUpEmail({

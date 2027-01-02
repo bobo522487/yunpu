@@ -1,7 +1,36 @@
 import { describe, expect, test } from "vitest";
 import app from "../src/app";
+import { isEmailSignUpAllowed, register } from "../src/modules/auth/service";
 
 describe("auth router contract", () => {
+  test("email sign-up is only allowed in test environment (ADR-0245)", async () => {
+    expect(isEmailSignUpAllowed("production")).toBe(false);
+    expect(isEmailSignUpAllowed("development")).toBe(false);
+    expect(isEmailSignUpAllowed("test")).toBe(true);
+
+    await expect(
+      register(
+        { email: "blocked@example.com", password: "ValidPassword123!" },
+        "req-prod",
+        { yunpuEnv: "production" },
+      ),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      status: 403,
+    });
+
+    await expect(
+      register(
+        { email: "blocked-dev@example.com", password: "ValidPassword123!" },
+        "req-dev",
+        { yunpuEnv: "development" },
+      ),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      status: 403,
+    });
+  });
+
   test("sign-up rejects a missing body with 400", async () => {
     const response = await app.request("/api/v1/auth/sign-up", {
       method: "POST",
@@ -32,7 +61,10 @@ describe("auth router contract", () => {
     const response = await app.request("/api/v1/auth/sign-up", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "blank2@example.com", password: "\t\t\t\t\t\t\t\t" }),
+      body: JSON.stringify({
+        email: "blank2@example.com",
+        password: "\t\t\t\t\t\t\t\t",
+      }),
     });
     expect(response.status).toBe(400);
   });
@@ -54,7 +86,9 @@ describe("auth router contract", () => {
   });
 
   test("sign-out without a session returns 401", async () => {
-    const response = await app.request("/api/v1/auth/sign-out", { method: "POST" });
+    const response = await app.request("/api/v1/auth/sign-out", {
+      method: "POST",
+    });
     expect(response.status).toBe(401);
   });
 });

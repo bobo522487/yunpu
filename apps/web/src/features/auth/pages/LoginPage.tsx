@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import type { SignInPayload, SignUpPayload } from '../api';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import type { SignInPayload } from '../api';
 import { PasswordAuthForm } from '../components/PasswordAuthForm';
 import { SmsLoginForm } from '../components/SmsLoginForm';
 import { WechatGlyph } from '../components/WechatGlyph';
@@ -8,11 +8,9 @@ import { WechatQrPanel } from '../components/WechatQrPanel';
 import AuthLayout from '../layouts/AuthLayout';
 import { useAuthStore } from '../useAuthStore';
 
-export type AuthMode = 'login' | 'register';
 export type AuthMethod = 'sms' | 'password';
 
 interface UnifiedAuthViewProps {
-  mode: AuthMode;
   initialMethod?: AuthMethod;
   initialWechatOpen?: boolean;
   redirectTarget?: string;
@@ -20,12 +18,11 @@ interface UnifiedAuthViewProps {
 }
 
 /**
- * NocoDB 认证页复刻视图（ADR-0222）：
- * 顶部微信服务商按钮（点击展开内联扫码面板）+「或」+ 手机号验证码表单（默认）
- * 或密码表单（次级链接切换）；/login 与 /register 通过 mode 区分登录 / 注册双态。
+ * 统一登录 / 注册视图（ADR-0222、ADR-0245）：
+ * 顶部微信扫码登录 / 注册（未注册自动建号）+「或」+ 手机号验证码登录 / 注册（默认），
+ * 次级入口保留「密码登录」兼容存量邮箱/已设密码账号，不再提供公开邮箱注册。
  */
 export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
-  mode,
   initialMethod = 'sms',
   initialWechatOpen = false,
   redirectTarget,
@@ -59,16 +56,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
     return null;
   }
 
-  const switchSearch = {
-    ...(redirectTarget ? { redirect: redirectTarget } : {}),
-    ...(inviteToken ? { invite: inviteToken } : {}),
-  };
-
   const handleSignInSuccess = (_payload: SignInPayload) => {
-    navigateAfterAuth();
-  };
-
-  const handleRegisterSuccess = (_payload: SignUpPayload) => {
     navigateAfterAuth();
   };
 
@@ -90,10 +78,9 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
   };
 
   const errorText = localError || storeError;
-  const isLogin = mode === 'login';
 
   return (
-    <AuthLayout title={isLogin ? '登录天天族谱' : '注册天天族谱'}>
+    <AuthLayout title="登录 / 注册天天族谱">
       <div className="flex flex-col">
         {inviteToken && (
           <div
@@ -114,7 +101,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
           </div>
         )}
 
-        {/* 微信服务商按钮（点击展开内联扫码面板） */}
+        {/* 微信服务商按钮（点击展开内联扫码面板，未注册自动建号） */}
         <div className="flex flex-col gap-2">
           <button
             type="button"
@@ -123,7 +110,7 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
             className="yp-auth-provider-btn cursor-pointer"
           >
             <WechatGlyph size={18} className="text-[#07c160]" />
-            {isLogin ? '微信登录' : '微信注册'}
+            微信扫码登录 / 注册
           </button>
           {wechatOpen && (
             <WechatQrPanel
@@ -155,58 +142,22 @@ export const UnifiedAuthView: React.FC<UnifiedAuthViewProps> = ({
 
         {method === 'sms' ? (
           <SmsLoginForm
-            mode={mode}
             inviteToken={inviteToken}
             onSuccess={handleSignInSuccess}
           />
         ) : (
-          <PasswordAuthForm
-            mode={mode}
-            inviteToken={inviteToken}
-            onLoginSuccess={handleSignInSuccess}
-            onRegisterSuccess={handleRegisterSuccess}
-          />
+          <PasswordAuthForm onLoginSuccess={handleSignInSuccess} />
         )}
 
-        {/* 密码 / 验证码次级通道切换 */}
+        {/* 密码登录 / 验证码登录次级通道切换 */}
         <div className="mt-4 flex justify-center lg:justify-start">
           <button
             type="button"
             onClick={handleToggleMethod}
             className="yp-auth-link text-[13px] font-medium"
           >
-            {method === 'sms'
-              ? isLogin
-                ? '密码登录'
-                : '密码注册'
-              : '验证码登录'}
+            {method === 'sms' ? '密码登录' : '验证码登录 / 注册'}
           </button>
-        </div>
-
-        {/* 登录 / 注册双态切换 */}
-        <div
-          className="mt-4 text-center text-[14px] lg:text-left"
-          style={{ color: 'var(--auth-ink-2)' }}
-        >
-          {isLogin ? (
-            <>
-              还没有账号？{' '}
-              <Link to="/register" search={switchSearch} className="yp-auth-link">
-                注册
-              </Link>
-            </>
-          ) : (
-            <>
-              已有账号？{' '}
-              <Link
-                to="/login"
-                search={{ ...switchSearch, ...(method === 'password' ? { tab: 'password' } : {}) }}
-                className="yp-auth-link"
-              >
-                登录
-              </Link>
-            </>
-          )}
         </div>
       </div>
     </AuthLayout>
@@ -219,7 +170,6 @@ const LoginPage: React.FC = () => {
     search.tab === 'password' ? 'password' : 'sms';
   return (
     <UnifiedAuthView
-      mode="login"
       initialMethod={initialMethod}
       initialWechatOpen={search.tab === 'wechat'}
       redirectTarget={search.redirect}

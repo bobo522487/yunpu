@@ -19,7 +19,6 @@ export type {
 
 export type SessionPayload = SessionDataPayload;
 export type SignInPayload = Awaited<ReturnType<typeof signInRequest>>;
-export type SignUpPayload = Awaited<ReturnType<typeof signUpRequest>>;
 export type InviteResult = SignInPayload['invite'];
 
 export const fetchSession = () => contractRequest('GET', '/api/v1/auth/session');
@@ -27,15 +26,6 @@ export const fetchSession = () => contractRequest('GET', '/api/v1/auth/session')
 export const signInRequest = (email: string, password: string) =>
   contractRequest('POST', '/api/v1/auth/sign-in', {
     body: { email, password },
-  });
-
-export const signUpRequest = (
-  email: string,
-  password: string,
-  inviteToken?: string,
-) =>
-  contractRequest('POST', '/api/v1/auth/sign-up', {
-    body: { email, password, inviteToken: inviteToken || undefined },
   });
 
 export const sendSmsCodeRequest = (

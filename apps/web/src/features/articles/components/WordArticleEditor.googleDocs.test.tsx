@@ -561,4 +561,69 @@ describe('Google Docs single-row toolbar, page setup & right-drawer outline (ADR
 
     await unmount();
   });
+
+  it('does not render contextual table subbar in WordToolbar when cursor is inside a table', async () => {
+    const TABLE_ARTICLE: ArticleDocument = {
+      ...SAMPLE_ARTICLE,
+      id: 'art-gdocs-table-1',
+      contentJson: {
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              {
+                type: 'tableRow',
+                content: [
+                  {
+                    type: 'tableHeader',
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: '列一' }] }],
+                  },
+                  {
+                    type: 'tableHeader',
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: '列二' }] }],
+                  },
+                ],
+              },
+              {
+                type: 'tableRow',
+                content: [
+                  {
+                    type: 'tableCell',
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: '内容A' }] }],
+                  },
+                  {
+                    type: 'tableCell',
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: '内容B' }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const { container, unmount } = await render(
+      <div style={{ width: 1200, height: 760, display: 'flex', flexDirection: 'column' }}>
+        <WordArticleEditor article={TABLE_ARTICLE} bookName="测试族谱" volumeNo="卷一" />
+      </div>,
+    );
+    await waitForPaint(150);
+
+    const firstCell = container.querySelector('td, th') as HTMLElement | null;
+    expect(firstCell).not.toBeNull();
+    if (firstCell) {
+      await userEvent.click(firstCell);
+    }
+    await waitForPaint(150);
+
+    expect(container.querySelector('[data-testid="word-table-subbar"]')).toBeNull();
+    const toolbarEl = container.querySelector('[data-testid="word-editor-toolbar"]') as HTMLElement | null;
+    expect(toolbarEl).not.toBeNull();
+    expect(toolbarEl?.textContent ?? '').not.toContain('表格操作');
+    expect(toolbarEl?.textContent ?? '').not.toContain('+行');
+
+    await unmount();
+  });
 });

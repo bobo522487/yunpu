@@ -33,7 +33,6 @@ import {
   Bold,
   ChevronUp,
   Code2,
-  Columns3,
   ExternalLink,
   Image as ImageIcon,
   Italic,
@@ -51,10 +50,8 @@ import {
   Quote,
   Redo2,
   RemoveFormatting,
-  Rows3,
   Strikethrough,
   Table as TableIcon,
-  Trash2,
   Underline,
   Undo2,
   Unlink,
@@ -361,7 +358,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   } = resolveActiveBlockTypography(editor);
   const currentColor =
     (editor?.getAttributes('textStyle')?.color as string) || '';
-  const isInTable = Boolean(editor?.isActive('table'));
   const isInLink = Boolean(editor?.isActive('link'));
 
   const fontFamilyOptions = FONT_FAMILIES.some(
@@ -1085,64 +1081,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         )}
       </div>
 
-      {/* Contextual Table Sub-bar (shown only when cursor is inside a table) */}
-      {isInTable && (
-        <div
-          data-testid="word-table-subbar"
-          className="border-t border-border/70 bg-white dark:bg-card px-3 py-1 flex items-center justify-center gap-1 overflow-x-auto no-scrollbar"
-        >
-          <span className="text-[12px] font-medium text-muted-foreground mr-1 shrink-0">
-            表格操作
-          </span>
-          <ToolbarButton
-            title="下方插入行"
-            onClick={() => editor?.chain().focus().addRowAfter().run()}
-          >
-            <Rows3 size={13} />
-            <span>+行</span>
-          </ToolbarButton>
-          <ToolbarButton
-            title="删除当前行"
-            onClick={() => editor?.chain().focus().deleteRow().run()}
-          >
-            <span>-行</span>
-          </ToolbarButton>
-          <ToolbarButton
-            title="复制当前行 (Table Plus)"
-            onClick={() => editor?.chain().focus().duplicateRow().run()}
-          >
-            <span>复制行</span>
-          </ToolbarButton>
-          <MiniDivider />
-          <ToolbarButton
-            title="右侧插入列"
-            onClick={() => editor?.chain().focus().addColumnAfter().run()}
-          >
-            <Columns3 size={13} />
-            <span>+列</span>
-          </ToolbarButton>
-          <ToolbarButton
-            title="删除当前列"
-            onClick={() => editor?.chain().focus().deleteColumn().run()}
-          >
-            <span>-列</span>
-          </ToolbarButton>
-          <ToolbarButton
-            title="复制当前列 (Table Plus)"
-            onClick={() => editor?.chain().focus().duplicateColumn().run()}
-          >
-            <span>复制列</span>
-          </ToolbarButton>
-          <MiniDivider />
-          <ToolbarButton
-            title="删除整个表格"
-            onClick={() => editor?.chain().focus().deleteTable().run()}
-          >
-            <Trash2 size={13} className="text-destructive" />
-            <span className="text-destructive">删除表格</span>
-          </ToolbarButton>
-        </div>
-      )}
     </div>
   );
 };
